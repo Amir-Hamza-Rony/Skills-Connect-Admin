@@ -13,9 +13,9 @@ export default function Loading() {
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
             <Skeleton className="h-8 w-32" />
           </h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">
+          <div className="mt-0.5 text-sm text-muted-foreground">
             <Skeleton className="h-4 w-1/3" />
-          </p>
+          </div>
         </div>
       </div>
       <div className="space-y-4">
