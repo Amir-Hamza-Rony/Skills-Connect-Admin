@@ -49,8 +49,8 @@ export default function SalesPortal() {
           tRes.json(),
         ])
         setStats([
-          { label: "My Clients", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "My Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
           { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
           { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
         ])
@@ -102,8 +102,8 @@ export default function SalesPortal() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Clients & Orders</CardTitle>
-              <CardDescription>Track your clients and their certificate orders</CardDescription>
+              <CardTitle>Applicants & Enrolments</CardTitle>
+              <CardDescription>Track your applicants and their certificate enrolments</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               <NavLinkItem icon={Users} label="Applicants" href="/candidates" />

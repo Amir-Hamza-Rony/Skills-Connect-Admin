@@ -232,12 +232,12 @@ export function DocumentsPage() {
           </button>
         ))}
         <select
-          aria-label="Filter by order"
+          aria-label="Filter by enrolment"
           value={orderFilter}
           onChange={(e) => setOrderFilter(e.target.value)}
           className={`${inputCls} w-auto`}
         >
-          <option value="">All orders</option>
+          <option value="">All enrolments</option>
           {orders.map((o) => (
             <option key={o.id} value={o.id}>
               {clientById.get(o.clientId)?.legalName ?? o.id} ·{" "}
@@ -394,7 +394,7 @@ export function DocumentsPage() {
           {verdict === "Rejected" && (
             <div className="space-y-1.5">
               <label htmlFor="doc-reason" className="text-sm font-medium">Rejection reason</label>
-              <input id="doc-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What the client must fix…" className={inputCls} />
+              <input id="doc-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What the applicant must fix…" className={inputCls} />
             </div>
           )}
           {formError && (

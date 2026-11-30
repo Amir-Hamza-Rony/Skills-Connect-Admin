@@ -41,8 +41,8 @@ export default function BDCAgentDashboard() {
           tRes.json(),
         ])
         setStats([
-          { label: "My Clients", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "My Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
           { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
           { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
         ])
@@ -66,7 +66,7 @@ export default function BDCAgentDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">My Assignments</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Assigned clients and orders, processing stage and follow-ups · BDC Agent</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Assigned applicants and enrolments, processing stage and follow-ups · BDC Agent</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="default">BDC</Badge>
@@ -91,12 +91,12 @@ export default function BDCAgentDashboard() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>Clients & Orders</CardTitle>
-            <CardDescription>Track your clients and their certificate orders</CardDescription>
+            <CardTitle>Applicants & Enrolments</CardTitle>
+            <CardDescription>Track your applicants and their certificate enrolments</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <NavLinkItem icon={Users} label="Clients" href="/clients" />
-            <NavLinkItem icon={ClipboardList} label="Orders" href="/orders" />
+            <NavLinkItem icon={Users} label="Applicants" href="/clients" />
+            <NavLinkItem icon={ClipboardList} label="Enrolments" href="/orders" />
             <NavLinkItem icon={GraduationCap} label="Qualifications" href="/qualifications" />
           </CardContent>
         </Card>

@@ -50,7 +50,7 @@ import { cn } from "@/lib/utils"
 const aud = (n: number) => `AUD ${n.toLocaleString("en-AU")}`
 
 const TABS = [
-  "Orders",
+  "Enrolments",
   "Contacts",
   "Communications",
   "Documents",
@@ -76,7 +76,7 @@ export function ClientProfilePage() {
   const [agents, setAgents] = useState<Agent[]>([])
   const [rtos, setRtos] = useState<Rto[]>([])
   const [users, setUsers] = useState<UserRef[]>([])
-  const [tab, setTab] = useState<Tab>("Orders")
+  const [tab, setTab] = useState<Tab>("Enrolments")
   const [finPaid, setFinPaid] = useState<number | null>(null)
   const [finInvoiced, setFinInvoiced] = useState<number | null>(null)
   const [finInvoices, setFinInvoices] = useState<Invoice[]>([])
@@ -143,9 +143,9 @@ export function ClientProfilePage() {
   if (client === null) {
     return (
       <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
-        <p className="font-medium">Client not found.</p>
+        <p className="font-medium">Applicant not found.</p>
         <Link href="/clients" className="text-sm text-primary underline-offset-4 hover:underline">
-          Back to clients
+          Back to applicants
         </Link>
       </div>
     )
@@ -157,7 +157,7 @@ export function ClientProfilePage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">
-            <Link href="/clients" className="underline-offset-4 hover:underline">Clients</Link>
+            <Link href="/clients" className="underline-offset-4 hover:underline">Applicants</Link>
             {" / "}{client.id}
           </p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">
@@ -175,7 +175,7 @@ export function ClientProfilePage() {
       {/* Financial strip */}
       <div className="grid grid-cols-2 gap-3 pt-4 lg:grid-cols-4">
         {[
-          { label: "Orders value", value: aud(quoted) },
+          { label: "Enrolments value", value: aud(quoted) },
           { label: "Est. margin", value: aud(margin) },
           { label: "Invoiced", value: finInvoiced === null ? "…" : aud(finInvoiced) },
           { label: "Paid", value: finPaid === null ? "…" : aud(finPaid) },
@@ -188,7 +188,7 @@ export function ClientProfilePage() {
       </div>
       {finInvoiced !== null && finPaid !== null && (
         <p className="pt-2 text-xs text-muted-foreground">
-          Outstanding across {orders.length} order{orders.length === 1 ? "" : "s"}:{" "}
+          Outstanding across {orders.length} enrolment{orders.length === 1 ? "" : "s"}:{" "}
           <span className="font-semibold text-foreground tabular-nums">
             {aud(Math.max(0, finInvoiced - finPaid))}
           </span>
@@ -196,7 +196,7 @@ export function ClientProfilePage() {
       )}
 
       {/* Tabs */}
-      <div role="tablist" aria-label="Client sections" className="flex gap-1 overflow-x-auto border-b pt-4">
+      <div role="tablist" aria-label="Applicant sections" className="flex gap-1 overflow-x-auto border-b pt-4">
         {TABS.map((t) => (
           <button
             key={t}
@@ -216,16 +216,16 @@ export function ClientProfilePage() {
       </div>
 
       <div className="pt-4">
-        {tab === "Orders" && (
+        {tab === "Enrolments" && (
           <div className="space-y-2.5">
             <div className="flex justify-end">
               <Link href={`/orders?client=${client.id}`} className={buttonVariants({ size: "sm" })}>
-                New order
+                New enrolment
               </Link>
             </div>
             {orders.length === 0 && (
               <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-                No orders yet — create the first qualification order.
+                No enrolments yet — create the first qualification enrolment.
               </p>
             )}
             {orders.map((o) => (
@@ -321,7 +321,7 @@ export function ClientProfilePage() {
                 <div>
                   <p className="text-sm font-medium">{d.type} <span className="text-muted-foreground">· v{d.version}</span></p>
                   <p className="text-xs text-muted-foreground">
-                    Order {d.orderId}
+                    Enrolment {d.orderId}
                     {d.rejectionReason ? ` · ${d.rejectionReason}` : ""}
                   </p>
                 </div>
@@ -343,7 +343,7 @@ export function ClientProfilePage() {
                 <div>
                   <p className="font-medium tabular-nums">{aud(p.amount)} · {p.method}</p>
                   <p className="text-xs text-muted-foreground">
-                    {p.date} · {p.reference} · order {p.orderId}
+                    {p.date} · {p.reference} · enrolment {p.orderId}
                   </p>
                 </div>
                 <Badge variant={p.status === "Allocated" ? "success" : "warning"}>
@@ -366,7 +366,7 @@ export function ClientProfilePage() {
                 <div>
                   <p className="font-medium tabular-nums">{i.invoiceNumber} · {aud(i.total)}</p>
                   <p className="text-xs text-muted-foreground">
-                    Due {i.dueDate} · order {i.orderId}
+                    Due {i.dueDate} · enrolment {i.orderId}
                   </p>
                 </div>
                 <Badge variant={i.status === "Paid" ? "success" : i.status === "Void" ? "outline" : "info"}>
@@ -388,7 +388,7 @@ export function ClientProfilePage() {
                     <span className="font-medium">{h.after}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Order {h.orderId} · {userById.get(h.actorId)?.name ?? h.actorId} ·{" "}
+                    Enrolment {h.orderId} · {userById.get(h.actorId)?.name ?? h.actorId} ·{" "}
                     {new Date(h.timestamp).toLocaleString()}
                   </p>
                 </div>
@@ -420,7 +420,7 @@ export function ClientProfilePage() {
                 {timeline.map((h, i) => (
                   <li key={i} className="border-b py-2 text-sm last:border-b-0">
                     <code className="text-xs">{h.timestamp}</code> · {h.actorId} ·{" "}
-                    {h.field}: {h.before} → {h.after} <span className="text-muted-foreground">(order {h.orderId})</span>
+                    {h.field}: {h.before} → {h.after} <span className="text-muted-foreground">(enrolment {h.orderId})</span>
                   </li>
                 ))}
               </ol>

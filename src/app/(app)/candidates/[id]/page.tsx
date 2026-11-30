@@ -298,17 +298,17 @@ export default function ClientDetailPage() {
           <DataTable<Order>
             rows={orders}
             emptyMessage="No applications linked to this candidate yet."
-            rowLabel={(o) => `Order ${o.id}`}
+            rowLabel={(o) => `Enrolment ${o.id}`}
             columns={[
               {
                 key: "id",
-                label: "Order",
+                label: "Enrolment",
                 render: (o) => (
                   <Link
                     href={`/orders/${o.id}`}
                     className="font-medium text-primary underline-offset-4 hover:underline"
                   >
-                    Order {o.id}
+                    Enrolment {o.id}
                   </Link>
                 ),
               },

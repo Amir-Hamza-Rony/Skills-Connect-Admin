@@ -149,7 +149,7 @@ export const POST = withAuth("finance.manage",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: orderOid });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
 
     // Duplicate prevention: one draft/issued invoice per order.
     const existing = await (await collection("invoices")).findOne({

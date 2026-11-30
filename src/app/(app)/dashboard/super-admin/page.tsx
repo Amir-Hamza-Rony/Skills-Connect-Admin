@@ -49,10 +49,10 @@ export default function SuperAdminDashboard() {
         ])
         setStats([
           { label: "Qualifications", value: String(q?.items?.length ?? q?.length ?? 0) },
-          { label: "RTOs & Colleges", value: String(r?.items?.length ?? r?.length ?? 0) },
+          { label: "RTO / RTO Partners", value: String(r?.items?.length ?? r?.length ?? 0) },
           { label: "Agents", value: String(a?.items?.length ?? a?.length ?? 0) },
           { label: "Staff / Users", value: String(u?.users?.length ?? u?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
         ])
       } catch {
         /* stats optional */
@@ -102,13 +102,13 @@ export default function SuperAdminDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Management</CardTitle>
-            <CardDescription>Clients, orders, qualifications, RTOs, agents, pricing</CardDescription>
+            <CardDescription>Applicants, enrolments, qualifications, RTOs, agents, pricing</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <NavLinkItem icon={Users} label="Clients" href="/clients" />
-            <NavLinkItem icon={ClipboardList} label="Orders" href="/orders" />
+            <NavLinkItem icon={Users} label="Applicants" href="/clients" />
+            <NavLinkItem icon={ClipboardList} label="Enrolments" href="/orders" />
             <NavLinkItem icon={GraduationCap} label="Qualifications" href="/qualifications" />
-            <NavLinkItem icon={Building2} label="RTOs & Colleges" href="/rtos" />
+            <NavLinkItem icon={Building2} label="RTO / RTO Partners" href="/rtos" />
             <NavLinkItem icon={Briefcase} label="Agents" href="/agents" />
             <NavLinkItem icon={Tags} label="Pricing" href="/pricing" />
           </CardContent>

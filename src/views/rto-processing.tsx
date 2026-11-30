@@ -84,7 +84,7 @@ export function RtoProcessingPage() {
     e.preventDefault()
     setError(null)
     if (!orderId || !rtoId) {
-      setError("Order and RTO are required.")
+      setError("Enrolment and RTO are required.")
       return
     }
     const fees = processingFees === "" ? null : Number(processingFees)
@@ -255,7 +255,7 @@ export function RtoProcessingPage() {
         columns={[
           {
             key: "order",
-            label: "Order",
+            label: "Enrolment",
             render: (r) => orderLabel(orderById.get(r.orderId) ?? ({} as Order)),
           },
           {
@@ -330,7 +330,7 @@ export function RtoProcessingPage() {
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="rp-order" className="text-sm font-medium">Order</label>
+              <label htmlFor="rp-order" className="text-sm font-medium">Enrolment</label>
               <select
                 id="rp-order"
                 value={orderId}
@@ -474,7 +474,7 @@ export function RtoProcessingPage() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         title="Edit RTO processing record"
-        description={editing ? `Order: ${orderLabel(orderById.get(editing.orderId) ?? ({} as Order))}` : undefined}
+        description={editing ? orderLabel(orderById.get(editing.orderId) ?? ({} as Order)) : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">

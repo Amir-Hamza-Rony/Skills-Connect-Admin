@@ -99,10 +99,10 @@ export const PATCH = withAuth("orders.manage",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: orderOid });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
 
     if (!checkOrderAccess(actor, order)) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this enrolment." } }, { status: 403 });
     }
 
     const before = order.status;
@@ -114,7 +114,7 @@ export const PATCH = withAuth("orders.manage",
       const idPoints = client?.id_points_verified ?? 0;
       if (Number(idPoints) < 100) {
         return NextResponse.json(
-          { error: { code: "ID_POINTS_NOT_VERIFIED", message: "Client must have 100 verified ID points before enrolment can be received." } },
+          { error: { code: "ID_POINTS_NOT_VERIFIED", message: "Applicant must have 100 verified ID points before enrolment can be received." } },
           { status: 400 },
         );
       }

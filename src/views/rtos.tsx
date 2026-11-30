@@ -209,7 +209,7 @@ export function RtosPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-            RTOs & Colleges
+            RTO / RTO Partners
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Provider directory · {visible.length} providers
@@ -350,7 +350,7 @@ export function RtosPage() {
       <Dialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="Add RTO / college"
+        title="Add RTO / RTO Partner"
         description="Provider record — qualifications attach via the Pricing module."
       >
         <form onSubmit={onCreate} className="space-y-3">
@@ -514,7 +514,7 @@ export function RtosPage() {
       <Dialog
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title="Edit RTO / college"
+        title="Edit RTO / RTO Partner"
         description={editing ? `Code: ${editing.rtoCode}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
@@ -676,7 +676,7 @@ export function RtosPage() {
       <Dialog
         open={viewing !== null}
         onClose={() => setViewing(null)}
-        title={viewing ? rtoLabel(viewing) : "RTO"}
+        title={viewing ? rtoLabel(viewing) : "RTO / RTO Partner"}
         description={viewing?.legalName}
       >
         {viewing && (

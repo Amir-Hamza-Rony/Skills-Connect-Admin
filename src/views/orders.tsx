@@ -138,7 +138,7 @@ export function OrdersPage() {
     setError(null)
     const amount = Number(price)
     if (!clientId || !qualificationId || !salesAgentId || !sourceAgentId || !rtoId) {
-      setError("Client, qualification, sales agent, source agent, and RTO are all required.")
+      setError("Applicant, qualification, sales agent, source agent, and RTO are all required.")
       return
     }
     if (!Number.isFinite(amount) || amount < 0) {
@@ -166,7 +166,7 @@ export function OrdersPage() {
   if (!orders) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
-        <Skeleton className="h-10 w-56" aria-label="Loading orders" />
+        <Skeleton className="h-10 w-56" aria-label="Loading enrolments" />
         <Skeleton className="h-64 w-full" />
       </div>
     )
@@ -176,7 +176,7 @@ export function OrdersPage() {
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Orders</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Enrolments</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Certificate / enrolment records · {visible.length} of {orders.length} shown
           </p>
@@ -184,7 +184,7 @@ export function OrdersPage() {
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => setCreating(true)}>
-            New order
+            New enrolment
           </Button>
         </div>
       </div>
@@ -236,12 +236,12 @@ export function OrdersPage() {
 
       <DataTable<Order>
         rows={visible}
-        emptyMessage="No orders match these filters."
+        emptyMessage="No enrolments match these filters."
         rowLabel={(o) => `${clientById.get(o.clientId)?.legalName ?? o.id} — ${qualById.get(o.qualificationId)?.code ?? ""}`}
         columns={[
           {
             key: "client",
-            label: "Client",
+            label: "Applicant",
             render: (o) => (
               <Link href={`/clients/${o.clientId}`} className="font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                 {clientById.get(o.clientId)?.legalName ?? o.clientId}
@@ -307,15 +307,15 @@ export function OrdersPage() {
       <Dialog
         open={creating}
         onClose={closeCreate}
-        title="New certificate order"
+        title="New certificate enrolment"
         description="Wholesale cost snapshots from the active pricing route at creation."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="o-client" className="text-sm font-medium">Client</label>
+              <label htmlFor="o-client" className="text-sm font-medium">Applicant</label>
               <select id="o-client" value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputCls}>
-                <option value="">Select client…</option>
+                <option value="">Select applicant…</option>
                 {clients.map((c) => (
                   <option key={c.id} value={c.id}>{c.legalName}</option>
                 ))}
@@ -378,7 +378,7 @@ export function OrdersPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Creating…" : "Create order"}
+              {saving ? "Creating…" : "Create enrolment"}
             </Button>
           </div>
         </form>

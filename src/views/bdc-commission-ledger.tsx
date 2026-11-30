@@ -58,7 +58,7 @@ export function BDCCommissionLedgerPage() {
             BDC Commission Ledger
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Margin vs Approved Internal Cost · {visible.length} orders
+            Margin vs Approved Internal Cost · {visible.length} enrolments
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -85,7 +85,7 @@ export function BDCCommissionLedgerPage() {
       <div className="relative w-full md:w-64 mb-4">
         <input
           type="search"
-          placeholder="Search order ID…"
+          placeholder="Search enrolment ID…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className={inputCls}
@@ -94,16 +94,16 @@ export function BDCCommissionLedgerPage() {
 
       <DataTable<Order>
         rows={visible}
-        emptyMessage="No orders match the current filters."
+        emptyMessage="No enrolments match the current filters."
         columns={[
           {
             key: "id",
-            label: "Order",
-            render: (o) => <span className="font-medium">Order {o.id}</span>,
+            label: "Enrolment",
+            render: (o) => <span className="font-medium">Enrolment {o.id}</span>,
           },
           {
             key: "clientId",
-            label: "Client",
+            label: "Applicant",
             render: (o) => <span className="text-muted-foreground">{o.clientId}</span>,
           },
           {

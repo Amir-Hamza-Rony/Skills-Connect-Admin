@@ -42,11 +42,11 @@ export const GET = withAuth("clients.view",
 
     const clients = await collection("clients");
     const client = await clients.findOne({ _id: oid });
-    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Client not found." } }, { status: 404 });
+    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Applicant not found." } }, { status: 404 });
 
     const accessibleClientIds = await getAccessibleClientIds(auth);
     if (!checkClientAccess(auth, client, accessibleClientIds)) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this client." } }, { status: 403 });
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this applicant." } }, { status: 403 });
     }
     // {client} envelope matches createClient / ops-store.getClient (F2).
     return NextResponse.json({ client: toPublicClient(client) });
@@ -68,11 +68,11 @@ export const PATCH = withAuth("clients.manage",
 
     const clients = await collection("clients");
     const client = await clients.findOne({ _id: oid });
-    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Client not found." } }, { status: 404 });
+    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Applicant not found." } }, { status: 404 });
 
     const accessibleClientIds = await getAccessibleClientIds(auth);
     if (!checkClientAccess(auth, client, accessibleClientIds)) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this client." } }, { status: 403 });
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this applicant." } }, { status: 403 });
     }
 
     const update: Record<string, unknown> = { updatedAt: new Date() };
@@ -91,7 +91,7 @@ export const PATCH = withAuth("clients.manage",
         return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Invalid email format." } }, { status: 400 });
       }
       if (!(await isClientEmailUnique(email, String(client._id)))) {
-        return NextResponse.json({ error: { code: "CONFLICT", message: "Client with this email already exists." } }, { status: 409 });
+        return NextResponse.json({ error: { code: "CONFLICT", message: "Applicant with this email already exists." } }, { status: 409 });
       }
       update.email = email;
     }

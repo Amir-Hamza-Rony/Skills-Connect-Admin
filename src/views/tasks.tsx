@@ -96,7 +96,7 @@ export function TasksPage() {
           },
           {
             key: "order",
-            label: "Order",
+            label: "Enrolment",
             render: (t) => (
               <Link href={`/orders/${t.orderId}`} className="text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded text-xs">
                 {clientById.get(orderById.get(t.orderId)?.clientId ?? "")?.legalName ?? t.orderId}

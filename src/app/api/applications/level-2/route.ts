@@ -70,7 +70,7 @@ export const PATCH = withAuth(async (req) => {
     const order = await orders.findOne({ _id: oid });
     if (!order) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "Order not found." } },
+        { error: { code: "NOT_FOUND", message: "Enrolment not found." } },
         { status: 404 },
       );
     }
