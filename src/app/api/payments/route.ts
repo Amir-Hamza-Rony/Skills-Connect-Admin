@@ -92,7 +92,7 @@ export const POST = withAuth("finance.manage",
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: orderOid });
     if (!order) {
-      const err: any = new Error("Order not found.");
+      const err: any = new Error("Enrolment not found.");
       err.code = "NOT_FOUND";
       err.status = 404;
       throw err;
@@ -151,7 +151,7 @@ export const POST = withAuth("finance.manage",
         const orders = await collection("orders");
         const order = await orders.findOne({ _id: orderOid }, { session });
         if (!order) {
-          const err: any = new Error("Order not found.");
+          const err: any = new Error("Enrolment not found.");
           err.code = "NOT_FOUND";
           err.status = 404;
           throw err;

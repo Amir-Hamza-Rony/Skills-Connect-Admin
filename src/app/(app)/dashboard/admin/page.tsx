@@ -44,8 +44,8 @@ export default function AdminDashboard() {
           tRes.json(),
         ])
         setStats([
-          { label: "Clients", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
           { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
           { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
         ])
@@ -70,7 +70,7 @@ export default function AdminDashboard() {
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Operations Centre</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Clients, orders, documents, payments and processing queues · Admin
+            Applicants, enrolments, documents, payments and processing queues · Admin
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -97,11 +97,11 @@ export default function AdminDashboard() {
         <Card>
           <CardHeader>
             <CardTitle>Management</CardTitle>
-            <CardDescription>Clients, orders, qualifications, RTOs</CardDescription>
+            <CardDescription>Applicants, enrolments, qualifications, RTOs</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <NavLinkItem icon={Users} label="Clients" href="/clients" />
-            <NavLinkItem icon={ClipboardList} label="Orders" href="/orders" />
+            <NavLinkItem icon={Users} label="Applicants" href="/clients" />
+            <NavLinkItem icon={ClipboardList} label="Enrolments" href="/orders" />
             <NavLinkItem icon={FileText} label="Documents" href="/documents" />
           </CardContent>
         </Card>

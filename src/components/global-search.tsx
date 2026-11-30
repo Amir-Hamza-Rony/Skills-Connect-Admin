@@ -61,12 +61,12 @@ export function GlobalSearch() {
     for (const c of clients) {
       const phone = primaryPhone(c)
       if ([c.legalName, c.preferredName, phone, c.email].some((f) => f.toLowerCase().includes(q))) {
-        out.push({ kind: "Client", label: c.legalName, sub: `${phone || c.email}`, to: `/clients/${c.id}` })
+        out.push({ kind: "Applicant", label: c.legalName, sub: `${phone || c.email}`, to: `/clients/${c.id}` })
       }
     }
     for (const o of orders) {
       if (o.id.toLowerCase().includes(q)) {
-        out.push({ kind: "Order", label: `Order ${o.id}`, sub: o.status, to: `/orders/${o.id}` })
+        out.push({ kind: "Enrolment", label: `Enrolment ${o.id}`, sub: o.status, to: `/orders/${o.id}` })
       }
     }
     for (const i of invoices) {
@@ -92,14 +92,14 @@ export function GlobalSearch() {
         className="hidden h-9 items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex md:w-64"
       >
         <Search className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">Search clients, orders…</span>
+        <span className="truncate">Search applicants, enrolments…</span>
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Search">
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Client, phone, invoice no., qualification code… (min 2 chars)"
+          placeholder="Applicant, phone, invoice no., qualification code… (min 2 chars)"
           aria-label="Search query"
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />

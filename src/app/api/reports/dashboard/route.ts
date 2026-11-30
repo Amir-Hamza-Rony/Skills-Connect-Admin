@@ -172,8 +172,8 @@ export const GET = withAuth("reports.view",
     ).length;
 
     const overviewKpis: Kpi[] = [
-      { id: "clients", label: "Clients", caption: "In your accessible scope", value: clients.length, unit: "count" },
-      { id: "orders", label: "Orders", caption: "Certificate orders in scope", value: orders.length, unit: "count" },
+      { id: "clients", label: "Applicants", caption: "In your accessible scope", value: clients.length, unit: "count" },
+      { id: "orders", label: "Enrolments", caption: "Certificate enrolments in scope", value: orders.length, unit: "count" },
       { id: "completed", label: "Completed", caption: "Status = Completed", value: completed, unit: "count" },
       { id: "pending", label: "In progress", caption: "Open, non-terminal orders", value: pending, unit: "count" },
       { id: "cancelled", label: "Closed / cancelled", caption: "Cancelled or refunded", value: cancelled, unit: "count" },

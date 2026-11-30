@@ -420,7 +420,7 @@ export function rtoLabel(r: Rto): string {
 }
 
 export function orderLabel(o: Order): string {
-  return `Order ${o.id}`
+  return `Enrolment ${o.id}`
 }
 
 export function priceListLabel(p: PriceList): string {

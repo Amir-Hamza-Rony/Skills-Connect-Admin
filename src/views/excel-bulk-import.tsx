@@ -106,8 +106,8 @@ export function ExcelBulkStudentsPage() {
           />
           <p className="mt-4 text-sm text-muted-foreground">
             Upload the "Master Student Database (updated).xlsx" workbook. Only
-            the "Master Sheet" is parsed. Clients are deduplicated by email.
-            Orders are created only when a matching qualification exists.
+            the "Master Sheet" is parsed. Applicants are deduplicated by email.
+            Enrolments are created only when a matching qualification exists.
           </p>
           <div className="mt-6 p-4 rounded-lg bg-muted text-xs text-muted-foreground">
             <p className="font-semibold mb-2">Prerequisites (must exist first):</p>
@@ -126,13 +126,13 @@ export function ExcelBulkStudentsPage() {
           <div className="grid gap-4 sm:grid-cols-2 p-4">
             <div className="p-4 rounded-xl border bg-success/10 border-success/20">
               <div className="text-xs font-semibold text-success uppercase tracking-wider mb-1">
-                Clients Created
+                Applicants Created
               </div>
               <div className="text-2xl font-bold text-success">{result.clientsCreated}</div>
             </div>
             <div className="p-4 rounded-xl border bg-success/10 border-success/20">
               <div className="text-xs font-semibold text-success uppercase tracking-wider mb-1">
-                Orders Created
+                Enrolments Created
               </div>
               <div className="text-2xl font-bold text-success">{result.ordersCreated}</div>
             </div>

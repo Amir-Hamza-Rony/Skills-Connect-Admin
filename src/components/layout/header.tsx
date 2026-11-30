@@ -10,10 +10,10 @@ import { ThemeToggle } from "@/components/theme-toggle"
 
 const CRUMBS: Record<string, [string, string]> = {
   "/dashboard": ["Overview", "Dashboard"],
-  "/clients": ["Management", "Clients"],
-  "/orders": ["Management", "Orders"],
+  "/clients": ["Management", "Applicants"],
+  "/orders": ["Management", "Enrolments"],
   "/qualifications": ["Management", "Qualifications"],
-  "/rtos": ["Management", "RTOs & Colleges"],
+  "/rtos": ["Management", "RTO / RTO Partners"],
   "/agents": ["Management", "Agents"],
   "/pricing": ["Management", "Supplier Pricing"],
   "/price-categories": ["Management", "Price Categories"],
@@ -39,7 +39,7 @@ const CRUMBS: Record<string, [string, string]> = {
 }
 /** Dynamic routes matched by prefix. */
 const DYNAMIC_CRUMBS: Array<[RegExp, [string, string]]> = [
-  [/^\/orders\//, ["Management", "Orders"]],
+  [/^\/orders\//, ["Management", "Enrolments"]],
   [/^\/excel\//, ["Excel", "Import"]],
 ]
 

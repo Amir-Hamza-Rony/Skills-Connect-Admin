@@ -78,7 +78,7 @@ const CONFIG: Record<RoleName, RoleConfig> = {
   },
   ADMIN: {
     title: "Operations centre",
-    subtitle: "Clients, orders, documents, payments and processing queues",
+    subtitle: "Applicants, enrolments, documents, payments and processing queues",
     tabs: ["overview", "clients", "orders", "payments", "performance"],
     sections: ["overview", "pipeline", "finance"],
   },
@@ -104,8 +104,8 @@ const CONFIG: Record<RoleName, RoleConfig> = {
 
 const TAB_LABELS: Record<TabId, string> = {
   overview: "Overview",
-  clients: "Client Tracking",
-  orders: "Order Pipeline",
+  clients: "Applicant Tracking",
+  orders: "Enrolment Pipeline",
   payments: "Payments & Invoices",
   performance: "Performance",
   analytics: "Analytics",
@@ -293,13 +293,13 @@ export function RoleDashboard() {
         <Unavailable title="Charts" reason={data.availability.charts.reason} />
       ) : (
         <div className="grid gap-4 lg:grid-cols-2">
-          <ChartFrame title="Orders over time" caption="Monthly order creation in scope">
+          <ChartFrame title="Enrolments over time" caption="Monthly enrolment creation in scope">
             <LineChart data={charts?.ordersOverTime ?? []} />
           </ChartFrame>
-          <ChartFrame title="Order status distribution" caption="All 21 statuses are preserved">
+          <ChartFrame title="Enrolment status distribution" caption="All 21 statuses are preserved">
             <BarChart data={charts?.statusDistribution ?? []} labelKey="status" valueKey="count" />
           </ChartFrame>
-          <ChartFrame title="Qualification mix" caption="Orders by qualification">
+          <ChartFrame title="Qualification mix" caption="Enrolments by qualification">
             <DonutChart data={charts?.qualificationDistribution ?? []} />
           </ChartFrame>
           <ChartFrame title="RTO processing progress" caption="Submission status across scoped orders">
@@ -311,10 +311,10 @@ export function RoleDashboard() {
   )
 
   const renderClients = () => (
-    <TablePanel title="Client tracking" count={data?.tables.clients.length ?? 0}>
+    <TablePanel title="Applicant tracking" count={data?.tables.clients.length ?? 0}>
       <table className="w-full min-w-[720px]">
         <thead className="border-b border-slate-800"><tr>
-          <th className={th}>Client</th><th className={th}>Status</th><th className={th}>Orders</th>
+          <th className={th}>Applicant</th><th className={th}>Status</th><th className={th}>Enrolments</th>
           <th className={th}>Missing docs</th><th className={th}>Qualification</th><th className={th}>Contact</th>
         </tr></thead>
         <tbody>
@@ -334,10 +334,10 @@ export function RoleDashboard() {
   )
 
   const renderOrders = () => (
-    <TablePanel title="Order pipeline" count={data?.tables.orders.length ?? 0}>
+    <TablePanel title="Enrolment pipeline" count={data?.tables.orders.length ?? 0}>
       <table className="w-full min-w-[900px]">
         <thead className="border-b border-slate-800"><tr>
-          <th className={th}>Order</th><th className={th}>Client</th><th className={th}>Qualification</th>
+          <th className={th}>Enrolment</th><th className={th}>Applicant</th><th className={th}>Qualification</th>
           <th className={th}>Status</th><th className={th}>RTO</th><th className={th}>Evidence</th>
           <th className={th}>Certificate</th>{data?.tables.orders.some((o) => o.amount !== undefined) && <th className={th}>Amount</th>}
         </tr></thead>
@@ -383,7 +383,7 @@ export function RoleDashboard() {
         <TablePanel title="Invoices" count={data.tables.invoices.length}>
           <table className="w-full min-w-[720px]">
             <thead className="border-b border-slate-800"><tr>
-              <th className={th}>Invoice</th><th className={th}>Client</th><th className={th}>Status</th>
+              <th className={th}>Invoice</th><th className={th}>Applicant</th><th className={th}>Status</th>
               <th className={th}>Due</th><th className={th}>Total</th>
             </tr></thead>
             <tbody>
@@ -407,7 +407,7 @@ export function RoleDashboard() {
     <div className="space-y-5">
       <Section title="Processing pipeline" kpis={data?.kpis.pipeline ?? []} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartFrame title="Agent performance" caption="Orders handled per responsibility (sales, source, RTO contact)">
+        <ChartFrame title="Agent performance" caption="Enrolments handled per responsibility (sales, source, RTO contact)">
           <BarChart data={charts?.agentPerformance ?? []} labelKey="name" valueKey="orders" />
         </ChartFrame>
         <ChartFrame title="RTO progress" caption="Current submission stage">
@@ -421,13 +421,13 @@ export function RoleDashboard() {
     <div className="space-y-5">
       <Section title="Overview metrics" kpis={data?.kpis.overview ?? []} />
       <div className="grid gap-4 lg:grid-cols-2">
-        <ChartFrame title="Pipeline value over time" caption="Order selling prices by month, grouped by currency — not invoiced or collected revenue; no conversion is applied">
+        <ChartFrame title="Pipeline value over time" caption="Enrolment selling prices by month, grouped by currency — not invoiced or collected revenue; no conversion is applied">
           <LineChart data={charts?.revenueOverTime ?? []} valueKey="amount" seriesKey="currency" />
         </ChartFrame>
         <ChartFrame title="Commission trend" caption="Approved or paid records only">
           <LineChart data={charts?.commissionTrend ?? []} valueKey="amount" seriesKey="currency" />
         </ChartFrame>
-        <ChartFrame title="Orders over time">
+        <ChartFrame title="Enrolments over time">
           <LineChart data={charts?.ordersOverTime ?? []} />
         </ChartFrame>
         <ChartFrame title="Qualification mix">

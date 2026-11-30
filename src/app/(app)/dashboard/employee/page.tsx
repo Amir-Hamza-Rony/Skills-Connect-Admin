@@ -37,7 +37,7 @@ export default function EmployeeDashboard() {
         const [t, o] = await Promise.all([tRes.json(), oRes.json()])
         setStats([
           { label: "Assigned Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
         ])
       } catch {
         /* stats optional */
@@ -59,7 +59,7 @@ export default function EmployeeDashboard() {
       <div className="flex flex-wrap items-center justify-between gap-4 pb-4 border-b">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Employee Portal</h1>
-          <p className="mt-0.5 text-sm text-muted-foreground">Assigned tasks and orders · Employee</p>
+          <p className="mt-0.5 text-sm text-muted-foreground">Assigned tasks and enrolments · Employee</p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="secondary">EMPLOYEE</Badge>
@@ -95,12 +95,12 @@ export default function EmployeeDashboard() {
 
         <Card>
           <CardHeader>
-            <CardTitle>Orders & Clients</CardTitle>
-            <CardDescription>Orders and clients in your scope</CardDescription>
+            <CardTitle>Enrolments & Applicants</CardTitle>
+            <CardDescription>Enrolments and applicants in your scope</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <NavLinkItem icon={Users} label="Clients" href="/clients" />
-            <NavLinkItem icon={ClipboardList} label="Orders" href="/orders" />
+            <NavLinkItem icon={Users} label="Applicants" href="/clients" />
+            <NavLinkItem icon={ClipboardList} label="Enrolments" href="/orders" />
             <NavLinkItem icon={FileText} label="Documents" href="/documents" />
           </CardContent>
         </Card>

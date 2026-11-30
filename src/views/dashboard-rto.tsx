@@ -67,7 +67,7 @@ export function RtoDashboardPage() {
           title: "Turnaround & Completion",
           kpis: [
             k("Certificates Issued", "Approved + delivered", Building2, inStatus(["Certificate Issued", "Completed"])),
-            k("Completed Orders", "Turnaround sample", Gauge, turnaround.totalCompleted),
+            k("Completed Enrolments", "Turnaround sample", Gauge, turnaround.totalCompleted),
             k("Avg Turnaround", "Days to complete", Gauge, `${turnaround.averageDays}d`),
           ],
         },

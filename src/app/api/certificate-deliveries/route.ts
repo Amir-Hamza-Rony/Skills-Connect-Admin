@@ -85,7 +85,7 @@ export const POST = withAuth(WRITE_PERM,
     const order = await (await collection("orders")).findOne({ _id: orderOid });
     if (!order) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "Order not found." } },
+        { error: { code: "NOT_FOUND", message: "Enrolment not found." } },
         { status: 404 },
       );
     }

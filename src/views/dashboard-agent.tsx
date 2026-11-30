@@ -67,14 +67,14 @@ export function AgentDashboardPage() {
             k("Won", "Closed won", BadgeCheck, won),
             k("Conversion Rate", "Won of decided", TrendingUp, `${conversion}%`),
             k("Lost", "Closed lost", CircleAlert, lost),
-            k("Certificates Issued", "Delivered to clients", Award, certificates),
+            k("Certificates Issued", "Delivered to applicants", Award, certificates),
           ],
         },
         {
-          title: "Clients",
+          title: "Applicants",
           kpis: [
-            k("Active Clients", "Currently engaged", Users, activeClients),
-            k("Total Clients", "All records", Briefcase, clients.length),
+            k("Active Applicants", "Currently engaged", Users, activeClients),
+            k("Total Applicants", "All records", Briefcase, clients.length),
           ],
         },
       ])

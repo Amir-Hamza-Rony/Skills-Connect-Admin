@@ -157,7 +157,7 @@ export function FinancePage() {
     setFormError(null)
     const total = Number(invTotal)
     if (!invOrder || !invIssue || !invDue) {
-      setFormError("Order, issue date, and due date are required.")
+      setFormError("Enrolment, issue date, and due date are required.")
       return
     }
     if (!Number.isFinite(total) || total <= 0) {
@@ -178,7 +178,7 @@ export function FinancePage() {
         issueDate: invIssue,
         dueDate: invDue,
         total,
-        lineItems: [{ id: "line-1", description: "Client selling price", amount: total, currency: invCurrency, quantity: 1, taxAmount: 0, taxRate: 0 }],
+        lineItems: [{ id: "line-1", description: "Applicant selling price", amount: total, currency: invCurrency, quantity: 1, taxAmount: 0, taxRate: 0 }],
       }, actor)
       setInvoices((prev) => (prev ? [created, ...prev] : [created]))
       setQbMap((m) => ({ ...m, [created.id]: "Not Synced" }))
@@ -199,7 +199,7 @@ export function FinancePage() {
     setPayResult(null)
     const amount = Number(payAmount)
     if (!payOrder || !payDate || !payRef.trim()) {
-      setFormError("Order, date, and reference are required.")
+      setFormError("Enrolment, date, and reference are required.")
       return
     }
     if (!Number.isFinite(amount) || amount <= 0) {
@@ -389,7 +389,7 @@ export function FinancePage() {
                   { key: "invoiceNumber", label: "Invoice" },
                   {
                     key: "order",
-                    label: "Order",
+                    label: "Enrolment",
                     render: (i) => (
                       <Link href={`/orders/${i.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
                         {clientById.get(orderById.get(i.orderId)?.clientId ?? "")?.legalName ?? i.orderId}
@@ -422,7 +422,7 @@ export function FinancePage() {
           <TabPanel>
             <div className="flex flex-wrap gap-2 pb-3">
               <select aria-label="Select order for plan" value={planOrder} onChange={(e) => { setPlanOrder(e.target.value); if (e.target.value) void refreshPlans(e.target.value) }} className={`${inputCls} w-auto`}>
-                <option value="">Select order…</option>
+                <option value="">Select enrolment…</option>
                 {orders.map((o) => (
                   <option key={o.id} value={o.id}>
                     {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}
@@ -440,7 +440,7 @@ export function FinancePage() {
             </div>
             {!activePlan ? (
               <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
-                Pick an order to view its unlimited instalment schedule.
+                Pick an enrolment to view its unlimited instalment schedule.
               </p>
             ) : (
               <DataTable
@@ -488,7 +488,7 @@ export function FinancePage() {
                 { key: "reference", label: "Reference" },
                 {
                   key: "order",
-                  label: "Order",
+                  label: "Enrolment",
                   render: (p) => (
                     <Link href={`/orders/${p.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
                       {clientById.get(orderById.get(p.orderId)?.clientId ?? "")?.legalName ?? p.orderId}
@@ -583,7 +583,7 @@ export function FinancePage() {
         <form onSubmit={onRecordPayment} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="pay-order" className="text-sm font-medium">Order</label>
+              <label htmlFor="pay-order" className="text-sm font-medium">Enrolment</label>
               <select
                 id="pay-order"
                 value={payOrder}
@@ -593,7 +593,7 @@ export function FinancePage() {
                 }}
                 className={inputCls}
               >
-                <option value="">Select order…</option>
+                <option value="">Select enrolment…</option>
                 {orders.map((o) => (
                   <option key={o.id} value={o.id}>
                     {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}
@@ -704,9 +704,9 @@ export function FinancePage() {
       >
         <form onSubmit={onCreateInvoice} className="space-y-3">
           <div className="space-y-1.5">
-            <label htmlFor="inv-order" className="text-sm font-medium">Order</label>
+            <label htmlFor="inv-order" className="text-sm font-medium">Enrolment</label>
             <select id="inv-order" value={invOrder} onChange={(e) => setInvOrder(e.target.value)} className={inputCls}>
-              <option value="">Select order…</option>
+              <option value="">Select enrolment…</option>
               {orders.map((o) => (
                 <option key={o.id} value={o.id}>
                   {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}

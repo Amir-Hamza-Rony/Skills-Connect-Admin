@@ -162,7 +162,7 @@ export const POST = withAuth("orders.manage",
 
     const clients = await collection("clients");
     const client = await clients.findOne({ _id: clientOid });
-    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Client not found." } }, { status: 404 });
+    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Applicant not found." } }, { status: 404 });
 
     // Validate the Qualification–RTO mapping exists and is active.
     const mapping = await (await collection("qualification-rto-mappings")).findOne({

@@ -140,12 +140,12 @@ export default function B2BAgentDashboard() {
       <div className="grid gap-6 lg:grid-cols-3">
         <Card>
           <CardHeader>
-            <CardTitle>Your Orders</CardTitle>
-            <CardDescription>Orders submitted through your agency</CardDescription>
+            <CardTitle>Your Enrolments</CardTitle>
+            <CardDescription>Enrolments submitted through your agency</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2">
-            <NavLinkItem icon={ClipboardList} label="Order Pipeline" href="/orders" />
-            <NavLinkItem icon={Users} label="Clients" href="/clients" />
+            <NavLinkItem icon={ClipboardList} label="Enrolment Pipeline" href="/orders" />
+            <NavLinkItem icon={Users} label="Applicants" href="/clients" />
             <NavLinkItem icon={Wallet} label="Documents" href="/documents" />
           </CardContent>
         </Card>

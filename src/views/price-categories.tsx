@@ -165,7 +165,7 @@ export function PriceCategoriesPage() {
             Price Categories
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Client selling price categories · {visible.length} categories
+            Applicant selling price categories · {visible.length} categories
           </p>
         </div>
         <div className="flex items-center gap-2">

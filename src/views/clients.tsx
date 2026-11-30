@@ -105,7 +105,7 @@ export function ClientsPage() {
   if (!rows) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
-        <Skeleton className="h-10 w-56" aria-label="Loading clients" />
+        <Skeleton className="h-10 w-56" aria-label="Loading applicants" />
         <Skeleton className="h-64 w-full" />
       </div>
     )
@@ -115,27 +115,27 @@ export function ClientsPage() {
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Clients</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Applicants</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            One record per client — never duplicated per certificate · {rows.length} clients
+            One record per applicant — never duplicated per certificate · {rows.length} applicants
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => setCreating(true)}>
-            Add client
+            Add applicant
           </Button>
         </div>
       </div>
 
       <DataTable<Client>
         rows={rows}
-        emptyMessage="No clients yet — add the first one."
+        emptyMessage="No applicants yet — add the first one."
         rowLabel={(c) => c.legalName}
         columns={[
           {
             key: "legalName",
-            label: "Client",
+            label: "Applicant",
             render: (c) => (
               <span>
                 <Link
@@ -173,8 +173,8 @@ export function ClientsPage() {
       <Dialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="Add client"
-        description="Created once — certificates attach as separate orders."
+        title="Add applicant"
+        description="Created once — certificates attach as separate enrolments."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -194,7 +194,7 @@ export function ClientsPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="c-email" className="text-sm font-medium">Email</label>
-              <input id="c-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="client@example.com" className={inputCls} />
+              <input id="c-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="applicant@example.com" className={inputCls} />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -238,7 +238,7 @@ export function ClientsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Adding…" : "Add client"}
+              {saving ? "Adding…" : "Add applicant"}
             </Button>
           </div>
         </form>

@@ -92,7 +92,7 @@ export const POST = withAuth("clients.manage",
 
     const clients = await collection("clients");
     if (!(await isClientEmailUnique(email))) {
-      return NextResponse.json({ error: { code: "CONFLICT", message: "Client with this email already exists." } }, { status: 409 });
+      return NextResponse.json({ error: { code: "CONFLICT", message: "Applicant with this email already exists." } }, { status: 409 });
     }
 
     const now = new Date();

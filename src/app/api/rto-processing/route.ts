@@ -125,7 +125,7 @@ export const POST = withAuth(
       rtosColl.findOne({ _id: rtoId }),
     ]);
     if (!order) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
     }
     if (!rto) {
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "RTO not found." } }, { status: 404 });
