@@ -71,6 +71,7 @@ export function DocumentsPage() {
   const [users, setUsers] = useState<UserRef[]>([])
   const [docs, setDocs] = useState<OrderDocument[] | null>(null)
   const [queue, setQueue] = useState<Queue>("Missing")
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   const [reviewing, setReviewing] = useState<OrderDocument | null>(null)
   const [verdict, setVerdict] = useState<"Approved" | "Rejected">("Approved")
@@ -87,18 +88,24 @@ export function DocumentsPage() {
 
   useEffect(() => {
     void (async () => {
-      const [o, c, q, u] = await Promise.all([
-        listOrders(),
-        listClients(),
-        listQualifications(),
-        listUserDirectory(),
-      ])
-      setOrders(o)
-      setClients(c)
-      setQuals(q)
-      setUsers(u)
-      const all = (await Promise.all(o.map((ord) => listDocuments(ord.id)))).flat()
-      setDocs(all)
+      setLoadError(null)
+      try {
+        const [o, c, q, u] = await Promise.all([
+          listOrders(),
+          listClients(),
+          listQualifications(),
+          listUserDirectory(),
+        ])
+        setOrders(o)
+        setClients(c)
+        setQuals(q)
+        setUsers(u)
+        const all = (await Promise.all(o.map((ord) => listDocuments(ord.id)))).flat()
+        setDocs(all)
+      } catch (err) {
+        setLoadError(err instanceof Error ? err.message : "Failed to load documents.")
+        setDocs([])
+      }
     })()
   }, [])
 
@@ -200,6 +207,19 @@ export function DocumentsPage() {
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
         <Skeleton className="h-10 w-56" aria-label="Loading documents" />
         <Skeleton className="h-64 w-full" />
+      </div>
+    )
+  }
+
+  if (loadError) {
+    return (
+      <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
+        <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 text-center">
+          <p className="text-sm text-destructive">{loadError}</p>
+          <Button onClick={() => window.location.reload()} className="mt-3">
+            Retry
+          </Button>
+        </div>
       </div>
     )
   }
