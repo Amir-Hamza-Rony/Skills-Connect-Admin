@@ -23,7 +23,7 @@ export const GET = withAuth("orders.view",
       { projection: { history: 1, bdc_id: 1, b2b_agent_id: 1 } },
     );
     if (!order) {
-      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
     }
     if (!checkOrderAccess(auth, order)) {
       return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });

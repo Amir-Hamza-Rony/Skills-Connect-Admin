@@ -19,9 +19,9 @@ export const GET = withAuth("finance.view",
     // a plan exists (no payment-plan ownership oracle).
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: toObjectId(id) });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
     if (!checkOrderAccess(auth, order)) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this enrolment." } }, { status: 403 });
     }
 
     const plansColl = await collection("payment-plans");
@@ -42,9 +42,9 @@ export const POST = withAuth("finance.manage",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: toObjectId(id) });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
     if (!checkOrderAccess(auth, order)) {
-      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this enrolment." } }, { status: 403 });
     }
 
     const existingColl = await collection("payment-plans");

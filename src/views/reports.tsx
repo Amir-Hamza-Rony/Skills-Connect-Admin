@@ -193,7 +193,7 @@ export function ReportsPage() {
           />
         </ReportCard>
 
-        <ReportCard title="Orders by workflow stage">
+        <ReportCard title="Enrolments by workflow stage">
           <Rows
             rows={funnel.byStage.map((s) => ({
               label: s.stage,
@@ -258,7 +258,7 @@ export function ReportsPage() {
 
         <ReportCard
           title="Certificate completion time"
-          subtitle={`Order → certificate delivered${certTime.count ? ` · ${certTime.count} samples` : ""}`}
+          subtitle={`Enrolment → certificate delivered${certTime.count ? ` · ${certTime.count} samples` : ""}`}
         >
           <Rows
             rows={

@@ -28,7 +28,7 @@ export const GET = withAuth("orders.view",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: orderOid });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
 
     // --- Data scoping: fail-closed ownership check ---
     // checkOrderAccess compares only user-space owner ids and denies orders
@@ -100,7 +100,7 @@ export const PATCH = withAuth("orders.manage",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: orderOid });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
 
     // --- Ownership protection: authorize before any mutation ---
     // Owner ids in the request body are never consulted. Only the verified

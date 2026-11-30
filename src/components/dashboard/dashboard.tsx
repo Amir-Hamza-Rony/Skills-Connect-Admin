@@ -91,7 +91,7 @@ export function ManagementDashboard() {
         {
           title: "Documents & Evidence",
           kpis: [
-            k("Waiting for Client", "Requested, not received", Inbox, inQueue(["Requested", "Not Received"])),
+            k("Waiting for Applicant", "Requested, not received", Inbox, inQueue(["Requested", "Not Received"])),
             k("Under Review", "Received + under review", FileClock, inQueue(["Received", "Under Review"])),
             k("Rejected", "Needs resubmission", FileX2, inQueue(["Rejected"])),
           ],
@@ -107,8 +107,8 @@ export function ManagementDashboard() {
         {
           title: "Risk & Attention",
           kpis: [
-            k("Active Clients", "Client records", Users, clients.length),
-            k("Orders On Hold", "Exception queue", CircleAlert, inStatus(["On Hold"])),
+            k("Active Applicants", "Applicant records", Users, clients.length),
+            k("Enrolments On Hold", "Exception queue", CircleAlert, inStatus(["On Hold"])),
             k("Overdue Invoices", "Finance follow-up", TrendingDown, overdueInv),
             k("Sync Errors", "QuickBooks retries", AlarmClock, syncFails),
           ],

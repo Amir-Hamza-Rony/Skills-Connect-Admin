@@ -51,7 +51,7 @@ export function OperationsDashboardPage() {
         {
           title: "Document Bottlenecks",
           kpis: [
-            k("Waiting for Client", "Requested, not received", Inbox, inQueue(["Requested", "Not Received"])),
+            k("Waiting for Applicant", "Requested, not received", Inbox, inQueue(["Requested", "Not Received"])),
             k("Under Review", "Received + under review", FileClock, inQueue(["Received", "Under Review"])),
             k("Rejected", "Needs resubmission", FileX2, inQueue(["Rejected"])),
           ],
@@ -70,7 +70,7 @@ export function OperationsDashboardPage() {
           kpis: [
             k("Open Tasks", "Not yet done", ListChecks, openTasks),
             k("Overdue Tasks", "Past due date", AlarmClock, overdueTasks),
-            k("Orders On Hold", "Exception queue", CircleAlert, inStatus(["On Hold"])),
+            k("Enrolments On Hold", "Exception queue", CircleAlert, inStatus(["On Hold"])),
           ],
         },
       ])

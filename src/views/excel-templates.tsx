@@ -92,7 +92,7 @@ export function ExcelTemplatesPage() {
               <input
                 value={name}
                 onChange={(e) => setName(e.target.value)}
-                placeholder="e.g. Client Import"
+                placeholder="e.g. Applicant Import"
                 className={inputCls}
               />
             </div>
@@ -103,8 +103,8 @@ export function ExcelTemplatesPage() {
                 onChange={(e) => setScope(e.target.value as any)}
                 className={inputCls}
               >
-                <option value="clients">Clients</option>
-                <option value="orders">Orders</option>
+                <option value="clients">Applicants</option>
+                <option value="orders">Enrolments</option>
                 <option value="rtos">RTOs</option>
                 <option value="agents">Agents</option>
                 <option value="qualifications">Qualifications</option>

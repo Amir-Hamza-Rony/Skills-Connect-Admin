@@ -659,7 +659,7 @@ export function QualificationsPage() {
             </ul>
           )}
 
-          <h3 className="pb-2 text-sm font-medium">Mapped Colleges & Scopes</h3>
+          <h3 className="pb-2 text-sm font-medium">Mapped RTO Partners & Scopes</h3>
           {viewScopes === null ? (
             <p className="text-sm text-muted-foreground">Loading scopes…</p>
           ) : viewScopes.length === 0 ? (

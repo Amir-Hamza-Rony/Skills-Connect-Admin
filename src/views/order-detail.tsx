@@ -125,9 +125,9 @@ export function OrderDetailPage() {
   if (order === null) {
     return (
       <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
-        <p className="font-medium">Order not found.</p>
+        <p className="font-medium">Enrolment not found.</p>
         <Link href="/orders" className="text-sm text-primary underline-offset-4 hover:underline">
-          Back to orders
+          Back to enrolments
         </Link>
       </div>
     )
@@ -163,9 +163,9 @@ export function OrderDetailPage() {
       <div className="flex flex-wrap items-start justify-between gap-3">
         <div>
           <p className="text-xs text-muted-foreground">
-            <Link href="/orders" className="underline-offset-4 hover:underline">Orders</Link>
+            <Link href="/orders" className="underline-offset-4 hover:underline">Enrolments</Link>
             {" / "}{order.id}
-            {" · Client: "}
+            {" · Applicant: "}
             <Link href={`/clients/${order.clientId}`} className="text-primary underline-offset-4 hover:underline">
               {client?.legalName ?? order.clientId}
             </Link>
@@ -185,7 +185,7 @@ export function OrderDetailPage() {
           { label: "Sales / Closing Agent", value: agentById.get(order.salesAgentId)?.name },
           { label: "Certificate Source Agent", value: agentById.get(order.sourceAgentId)?.name },
           {
-            label: "Issuing RTO / College",
+            label: "Issuing RTO / RTO Partner",
             value: rtoById.get(order.rtoId)?.tradingName,
             contact: order.rtoContactName,
           },
@@ -331,7 +331,7 @@ export function OrderDetailPage() {
         <h2 className="pb-3 text-sm font-semibold">Workflow</h2>
         <div className="grid gap-3 md:grid-cols-3">
           <div className="space-y-1.5">
-            <label htmlFor="od-status" className="text-xs font-medium text-muted-foreground">Order status</label>
+            <label htmlFor="od-status" className="text-xs font-medium text-muted-foreground">Enrolment status</label>
             <div className="flex gap-2">
               <select id="od-status" value={nextStatus} onChange={(e) => setNextStatus(e.target.value as OrderStatus | "")} className={`${inputCls} flex-1`} disabled={busy}>
                 <option value="">Change to…</option>

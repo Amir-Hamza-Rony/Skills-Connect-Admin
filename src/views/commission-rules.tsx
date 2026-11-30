@@ -418,8 +418,8 @@ export function CommissionRulesPage() {
             <label className="text-sm font-medium">Tiers (deals → commission per deal)</label>
             <div className="space-y-2">
               {tiers.map((t, i) => (
-                <div key={i} className="grid gap-2 sm:grid-cols-3 items-end">
-                  <div className="relative">
+                <div key={i} className="grid gap-6 sm:grid-cols-3 items-end">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Min deals
                     </label>
@@ -435,7 +435,7 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Max deals (blank = unlimited)
                     </label>
@@ -451,7 +451,7 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Commission per deal
                     </label>
@@ -602,8 +602,8 @@ export function CommissionRulesPage() {
             <label className="text-sm font-medium">Tiers (deals → commission per deal)</label>
             <div className="space-y-2">
               {tiers.map((t, i) => (
-                <div key={i} className="grid gap-2 sm:grid-cols-3 items-end">
-                  <div className="relative">
+                <div key={i} className="grid gap-6 sm:grid-cols-3 items-end">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Min deals
                     </label>
@@ -619,7 +619,7 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Max deals (blank = unlimited)
                     </label>
@@ -635,7 +635,7 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative">
+                  <div className="relative min-w-0">
                     <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
                       Commission per deal
                     </label>

@@ -49,8 +49,8 @@ export default function OpsPortal() {
           tRes.json(),
         ])
         setStats([
-          { label: "Clients", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Orders", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
+          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
           { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
           { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
         ])
@@ -102,7 +102,7 @@ export default function OpsPortal() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Client Management</CardTitle>
+              <CardTitle>Applicant Management</CardTitle>
               <CardDescription>Applicants, enrolments, ID verification</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">

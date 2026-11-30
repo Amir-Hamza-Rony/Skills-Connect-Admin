@@ -25,7 +25,7 @@ export const PATCH = withAuth("orders.manage",
 
     const orders = await collection("orders");
     const order = await orders.findOne({ _id: toObjectId(id) });
-    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Order not found." } }, { status: 404 });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
     const actor = (req as AuthedRequest).auth!;
 
     if (!checkOrderAccess(actor, order)) {

@@ -67,7 +67,7 @@ export function CertificateDeliveriesPage() {
     e.preventDefault()
     setError(null)
     if (!orderId.trim()) {
-      setError("Order ID is required.")
+      setError("Enrolment ID is required.")
       return
     }
     setSaving(true)
@@ -158,7 +158,7 @@ export function CertificateDeliveriesPage() {
         <div className="relative w-full md:w-64">
           <input
             type="search"
-            placeholder="Search order ID or certificate reference…"
+            placeholder="Search enrolment ID or certificate reference…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
@@ -167,7 +167,7 @@ export function CertificateDeliveriesPage() {
         <div className="relative w-full md:w-48">
           <input
             type="text"
-            placeholder="Filter by order ID…"
+            placeholder="Filter by enrolment ID…"
             value={orderIdFilter}
             onChange={(e) => setOrderIdFilter(e.target.value)}
             className={inputCls}
@@ -191,7 +191,7 @@ export function CertificateDeliveriesPage() {
         emptyMessage="No deliveries match the current filters."
         rowLabel={(d) => `Delivery ${d.id.slice(-6)}`}
         columns={[
-          { key: "orderId", label: "Order ID" },
+          { key: "orderId", label: "Enrolment ID" },
           { key: "certificateReference", label: "Certificate Ref", render: (d) => d.certificateReference ?? "—" },
           { key: "deliveryStatus", label: "Status", render: (d) => <Badge variant={STATUS_VARIANT[d.deliveryStatus]}>{d.deliveryStatus}</Badge> },
           { key: "deliveryDate", label: "Delivery Date", render: (d) => d.deliveryDate ?? "—" },
@@ -246,17 +246,17 @@ export function CertificateDeliveriesPage() {
         open={creating || editing !== null}
         onClose={() => { setCreating(false); setEditing(null) }}
         title={creating ? "Record Certificate Delivery" : "Update Delivery"}
-        description={creating ? "Record a new certificate delivery for an order." : editing ? `Order: ${editing.orderId}` : undefined}
+        description={creating ? "Record a new certificate delivery for an enrolment." : editing ? `Enrolment: ${editing.orderId}` : undefined}
       >
         <form onSubmit={creating ? onCreate : (e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="cd-order" className="text-sm font-medium">Order ID</label>
+              <label htmlFor="cd-order" className="text-sm font-medium">Enrolment ID</label>
               <input
                 id="cd-order"
                 value={orderId}
                 onChange={(e) => setOrderId(e.target.value)}
-                placeholder="Order ObjectId"
+                placeholder="Enrolment ObjectId"
                 className={inputCls}
               />
             </div>

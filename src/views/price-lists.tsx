@@ -203,7 +203,7 @@ export function PriceListsPage() {
             Qualification Price Lists
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Client selling prices per qualification and category · {visible.length} lists
+            Applicant selling prices per qualification and category · {visible.length} lists
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -334,7 +334,7 @@ export function PriceListsPage() {
         open={creating}
         onClose={() => setCreating(false)}
         title="Add price list"
-        description="Client selling price — separate from supplier cost in supplier routes."
+        description="Applicant selling price — separate from supplier cost in supplier routes."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">

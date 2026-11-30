@@ -7,8 +7,8 @@ import "./globals.css"
 
 export const metadata: Metadata = {
   title: "Skills Connect Admin",
-  description:
-    "Skills Connect admin portal — clients, orders, documents, finance and compliance.",
+    description:
+      "Skills Connect admin portal — applicants, enrolments, documents, finance and compliance.",
   icons: {
     icon: [{ url: "/favicon.svg", type: "image/svg+xml" }],
   },
