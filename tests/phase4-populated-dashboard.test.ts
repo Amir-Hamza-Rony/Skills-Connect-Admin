@@ -251,7 +251,7 @@ describe("Phase 4 — populated synthetic dashboard dataset", () => {
     const f = await seedPopulatedDataset();
     const body = await dashboardBody(makeAdminToken());
 
-    expect(body.role).toBe("ADMIN");
+    expect(body.role).toBe("SUPER_ADMIN");
     expect(body.scope).toMatchObject({ scoped: false, clients: 3, orders: 8 });
 
     expect(kpi(body, "overview", "clients")).toBe(3);
@@ -347,7 +347,7 @@ describe("Phase 4 — populated synthetic dashboard dataset", () => {
     const f = await seedPopulatedDataset();
 
     const bdc = await dashboardBody(makeBDCToken(BDC_USER));
-    expect(bdc.role).toBe("BDC");
+    expect(bdc.role).toBe("SALES_BDC");
     expect(bdc.scope).toMatchObject({ scoped: true, clients: 1, orders: 3 });
     expect(bdc.tables.orders.map((o: any) => o.id).sort()).toEqual(
       [String(f.o1), String(f.o2), String(f.o7)].sort(),
@@ -359,7 +359,7 @@ describe("Phase 4 — populated synthetic dashboard dataset", () => {
     expect(bdc.tables.invoices).toEqual([]);
 
     const b2b = await dashboardBody(makeB2BAgentToken(B2B_USER));
-    expect(b2b.role).toBe("B2B_AGENT");
+    expect(b2b.role).toBe("EXTERNAL_BROKER");
     expect(b2b.scope).toMatchObject({ scoped: true, clients: 1, orders: 3 });
     expect(b2b.tables.orders.map((o: any) => o.id).sort()).toEqual(
       [String(f.o3), String(f.o4), String(f.o8)].sort(),

@@ -132,6 +132,9 @@ export function canViewApprovedInternal(auth: AuthUser): boolean {
 export function canViewPriceAndRevenue(auth: AuthUser): boolean {
   if (canViewAllFinancials(auth)) return true;
   const roles = rolesOf(auth);
+  // Fail-closed: if the B2B_AGENT claim is present, neither BDC nor SALES_BDC
+  // may grant price/revenue access. The stricter claim wins.
+  if (roles.includes("B2B_AGENT")) return false;
   return (
     roles.includes("OPS_ADMIN") ||
     roles.includes("SALES_BDC") ||

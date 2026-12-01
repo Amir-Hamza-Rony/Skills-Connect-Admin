@@ -9,7 +9,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAuth, requirePermission, type AuthedRequest } from "@/middleware/auth";
+import { withAuth, requirePermission, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { enqueueSync } from "@/lib/quickbooks";
@@ -80,6 +80,12 @@ export const GET = withAuth("finance.view",
     if (status) filter.status = status;
     if (qbSyncStatus) filter.qbSyncStatus = qbSyncStatus;
 
+    // Record-level scoping: scoped roles only see invoices on orders they own.
+    const role = (auth as any).role;
+    const roleNames = (auth as any).roleNames ?? [];
+    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+
     const coll = await collection("invoices");
     const [docs, total] = await Promise.all([
       coll
@@ -90,6 +96,18 @@ export const GET = withAuth("finance.view",
         .toArray(),
       coll.countDocuments(filter),
     ]);
+
+    let orderIds: Set<string> | null = null;
+    if (isScoped) {
+      const orders = await (await collection("orders")).find({}).toArray();
+      const accessibleOrderIds = new Set<string>();
+      for (const order of orders) {
+        if (checkOrderAccess(auth as any, order)) {
+          accessibleOrderIds.add(String(order._id));
+        }
+      }
+      orderIds = accessibleOrderIds;
+    }
 
     const invoices = docs.map((d: any) => ({
       id: String(d._id),
@@ -107,12 +125,19 @@ export const GET = withAuth("finance.view",
       external: d.external ?? null,
       createdAt: d.createdAt,
     }));
+
+    // Apply record-level scoping: drop invoices on orders the user doesn't own.
+    let filteredInvoices = invoices;
+    if (orderIds) {
+      filteredInvoices = invoices.filter((inv: any) => orderIds.has(String(inv.orderId)));
+    }
+
     return NextResponse.json({
-      invoices: applyFinancialVisibility(auth as any, invoices),
-      total,
+      invoices: applyFinancialVisibility(auth as any, filteredInvoices),
+      total: orderIds ? filteredInvoices.length : total,
       page,
       pageSize,
-      pages: Math.max(1, Math.ceil(total / pageSize)),
+      pages: Math.max(1, Math.ceil((orderIds ? filteredInvoices.length : total) / pageSize)),
     });
   },
 );

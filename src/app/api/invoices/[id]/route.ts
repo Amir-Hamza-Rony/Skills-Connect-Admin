@@ -5,7 +5,7 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, type AuthedRequest } from "@/middleware/auth";
+import { withAuth, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { applyFinancialVisibility } from "@/lib/financial-visibility";
@@ -32,6 +32,20 @@ export const GET = withAuth("finance.view",
     const doc = await coll.findOne({ _id: oid });
     if (!doc) {
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Invoice not found." } }, { status: 404 });
+    }
+
+    // Record-level scoping: scoped roles only see invoices on orders they own.
+    const role = (auth as any).role;
+    const roleNames = (auth as any).roleNames ?? [];
+    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+
+    if (isScoped) {
+      const orderOid = safeObjectId(doc.orderId);
+      const order = orderOid ? await (await collection("orders")).findOne({ _id: orderOid }) : null;
+      if (!order || !checkOrderAccess(auth as any, order)) {
+        return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this invoice." } }, { status: 403 });
+      }
     }
 
     const invoice = {
