@@ -67,9 +67,12 @@ export const GET = withAuth(
 export const POST = withAuth(
   async (req: AuthedRequest) => {
     const auth = req.auth as { roleNames?: string[]; permissions?: string[] }
-    if (!auth?.roleNames?.includes("SUPER_ADMIN")) {
+    if (
+      !auth?.roleNames?.includes("SUPER_ADMIN") &&
+      !auth?.permissions?.includes("qualifications.manage")
+    ) {
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Super Admin required." } },
+        { error: { code: "FORBIDDEN", message: "Super Admin or qualifications.manage required." } },
         { status: 403 },
       )
     }
@@ -100,6 +103,14 @@ export const POST = withAuth(
     if (!Number.isFinite(trueRtoCost) || trueRtoCost < 0) {
       return NextResponse.json(
         { error: { code: "BAD_REQUEST", message: "True RTO cost must be a non-negative number." } },
+        { status: 400 },
+      )
+    }
+
+    const approvedInternalCost = body.approvedInternalCost !== undefined ? Number(body.approvedInternalCost) : null
+    if (approvedInternalCost !== null && (!Number.isFinite(approvedInternalCost) || approvedInternalCost < 0)) {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Approved internal cost must be a non-negative number." } },
         { status: 400 },
       )
     }
@@ -167,6 +178,7 @@ export const POST = withAuth(
       issuingRtoId,
       deliveryMode,
       trueRtoCost,
+      approvedInternalCost,
       currency: "AUD",
       effectiveFrom: effectiveFrom.toISOString(),
       effectiveTo: effectiveTo ? effectiveTo.toISOString() : null,

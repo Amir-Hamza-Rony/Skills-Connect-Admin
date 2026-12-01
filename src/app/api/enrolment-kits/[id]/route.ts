@@ -1,6 +1,6 @@
 /**
- * PATCH /api/enrolment-kits/[id] — update an enrolment kit
- * DELETE /api/enrolment-kits/[id] — delete an enrolment kit
+ * PATCH /api/enrolment-kits/[id] — update an enrolment kit (Super Admin)
+ * DELETE /api/enrolment-kits/[id] — delete an enrolment kit (Super Admin)
  */
 
 import { NextResponse } from "next/server"
@@ -42,17 +42,12 @@ export const PATCH = withAuth(
     const existing = await coll.findOne({ _id: kitId })
     if (!existing) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "Enrolment kit not found." } },
+        { error: { code: "NOT_FOUND", message: "Kit not found." } },
         { status: 404 },
       )
     }
 
     const update: Record<string, unknown> = { updatedAt: new Date() }
-    if (body.fileName !== undefined) update.fileName = String(body.fileName).trim()
-    if (body.fileUrl !== undefined) update.fileUrl = String(body.fileUrl).trim()
-    if (body.contentType !== undefined) update.contentType = String(body.contentType)
-    if (body.sizeBytes !== undefined) update.sizeBytes = Number(body.sizeBytes)
-    if (body.active !== undefined) update.active = body.active === true
     if (body.qualificationId !== undefined) {
       const oid = safeObjectId(String(body.qualificationId))
       if (!oid) return invalidId()
@@ -63,6 +58,11 @@ export const PATCH = withAuth(
       if (!oid) return invalidId()
       update.issuingRtoId = oid
     }
+    if (body.fileName !== undefined) update.fileName = String(body.fileName).trim() || null
+    if (body.fileUrl !== undefined) update.fileUrl = String(body.fileUrl).trim() || null
+    if (body.contentType !== undefined) update.contentType = String(body.contentType)
+    if (body.sizeBytes !== undefined) update.sizeBytes = Number(body.sizeBytes)
+    if (body.active !== undefined) update.active = body.active === true
 
     await coll.updateOne({ _id: kitId }, { $set: update })
     const updated = await coll.findOne({ _id: kitId })
@@ -88,7 +88,7 @@ export const DELETE = withAuth(
     const existing = await coll.findOne({ _id: kitId })
     if (!existing) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "Enrolment kit not found." } },
+        { error: { code: "NOT_FOUND", message: "Kit not found." } },
         { status: 404 },
       )
     }

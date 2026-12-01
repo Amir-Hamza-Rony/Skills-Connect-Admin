@@ -96,7 +96,7 @@ export interface Qualification {
   trainingPackageTags?: TrainingPackageTag[]
 }
 
-/** Composite-key scope: qualification + partner + RTO + delivery mode → true RTO cost. */
+/** Composite-key scope: qualification + partner + RTO + delivery mode → costs. */
 export interface RtoQualificationScope {
   id: string
   qualificationId: string
@@ -104,6 +104,7 @@ export interface RtoQualificationScope {
   issuingRtoId: string
   deliveryMode: DeliveryMode
   trueRtoCost: number
+  approvedInternalCost: number | null
   currency: Currency
   effectiveFrom?: string
   effectiveTo: string | null

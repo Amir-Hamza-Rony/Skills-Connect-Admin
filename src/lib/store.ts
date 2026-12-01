@@ -298,6 +298,7 @@ export async function updateScope(
       | "issuingRtoId"
       | "deliveryMode"
       | "trueRtoCost"
+      | "approvedInternalCost"
       | "currency"
       | "effectiveFrom"
       | "effectiveTo"

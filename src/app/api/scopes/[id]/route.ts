@@ -25,10 +25,11 @@ export const GET = withAuth(
     const auth = req.auth as { roleNames?: string[]; permissions?: string[] }
     if (
       !auth?.roleNames?.includes("SUPER_ADMIN") &&
-      !auth?.permissions?.includes("scopes.manage")
+      !auth?.permissions?.includes("scopes.manage") &&
+      !auth?.permissions?.includes("qualifications.manage")
     ) {
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Missing permission: scopes.manage" } },
+        { error: { code: "FORBIDDEN", message: "Missing permission: scopes.manage or qualifications.manage" } },
         { status: 403 },
       )
     }
@@ -103,42 +104,15 @@ export const PATCH = withAuth(
       }
       update.trueRtoCost = cost
     }
-    if (body.currency !== undefined) update.currency = String(body.currency)
-    if (body.effectiveFrom !== undefined) {
-      if (!isValidDate(body.effectiveFrom)) {
+    if (body.approvedInternalCost !== undefined) {
+      const cost = body.approvedInternalCost === null ? null : Number(body.approvedInternalCost)
+      if (cost !== null && (!Number.isFinite(cost) || cost < 0)) {
         return NextResponse.json(
-          { error: { code: "BAD_REQUEST", message: "Effective from date is invalid." } },
+          { error: { code: "BAD_REQUEST", message: "Approved internal cost must be a non-negative number." } },
           { status: 400 },
         )
       }
-      update.effectiveFrom = new Date(String(body.effectiveFrom)).toISOString()
-    }
-    if (body.effectiveTo !== undefined) {
-      update.effectiveTo = body.effectiveTo ? new Date(String(body.effectiveTo)).toISOString() : null
-    }
-    if (body.status !== undefined) {
-      if (!["active", "inactive"].includes(String(body.status))) {
-        return NextResponse.json(
-          { error: { code: "BAD_REQUEST", message: "Invalid status." } },
-          { status: 400 },
-        )
-      }
-      update.status = String(body.status)
-    }
-    if (body.intermediaryPartnerId !== undefined) {
-      update.intermediaryPartnerId = body.intermediaryPartnerId
-        ? safeObjectId(String(body.intermediaryPartnerId))
-        : null
-    }
-    if (body.issuingRtoId !== undefined) {
-      const oid = safeObjectId(String(body.issuingRtoId))
-      if (!oid) return invalidId()
-      update.issuingRtoId = oid
-    }
-    if (body.qualificationId !== undefined) {
-      const oid = safeObjectId(String(body.qualificationId))
-      if (!oid) return invalidId()
-      update.qualificationId = oid
+      update.approvedInternalCost = cost
     }
 
     await coll.updateOne({ _id: scopeId }, { $set: update })
@@ -151,9 +125,12 @@ export const DELETE = withAuth(
   async (req: AuthedRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
     const resolvedParams = await (params ?? {})
     const auth = req.auth as { roleNames?: string[]; permissions?: string[] }
-    if (!auth?.roleNames?.includes("SUPER_ADMIN")) {
+    if (
+      !auth?.roleNames?.includes("SUPER_ADMIN") &&
+      !auth?.permissions?.includes("qualifications.manage")
+    ) {
       return NextResponse.json(
-        { error: { code: "FORBIDDEN", message: "Super Admin required." } },
+        { error: { code: "FORBIDDEN", message: "Super Admin or qualifications.manage required." } },
         { status: 403 },
       )
     }

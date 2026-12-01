@@ -413,6 +413,33 @@ export const POST = withAuth("orders.manage",
 
     const orderId = String(result.insertedId);
 
+    // Attach the RTO-specific enrolment kit (auto-attaching upon application creation).
+    if (rtoId && qualificationId) {
+      const kits = await (await collection("enrolment_kits")).find({
+        issuingRtoId: safeObjectId(rtoId)!,
+        qualificationId: safeObjectId(qualificationId)!,
+      }).toArray();
+      for (const kit of kits) {
+        await (await collection("documents")).insertOne({
+          clientId: clientOid,
+          orderId: result.insertedId,
+          type: "RTO Enrolment Kit",
+          version: 1,
+          fileName: kit.fileName ?? "enrolment-kit.pdf",
+          contentType: kit.contentType ?? "application/pdf",
+          sizeBytes: kit.sizeBytes ?? 0,
+          status: "Not Received",
+          receivedAt: null,
+          reviewedAt: null,
+          reviewedBy: null,
+          rejectionReason: null,
+          storageKey: kit.storageKey ?? null,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
+
     await writeAudit({
       actorId: actor.userId,
       actorEmail: actor.email,

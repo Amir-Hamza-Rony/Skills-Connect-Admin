@@ -70,6 +70,7 @@ export function ScopesPage() {
         issuingRtoId: rtoId.trim(),
         deliveryMode,
         trueRtoCost: Number(trueRtoCost),
+        approvedInternalCost: null,
         currency: "AUD",
         effectiveFrom: effectiveFrom || undefined,
         effectiveTo: effectiveTo || null,
