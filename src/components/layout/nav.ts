@@ -32,7 +32,7 @@ export interface NavItem {
   icon: LucideIcon
   /** Route path (wired to routing in a later phase; Day-1 shell only). */
   href: string
-  /** Legacy path(s) that 301-redirect to this item's href. */
+  /** Legacy path(s) that resolve to this item (existing routes kept working). */
   legacyFrom?: string[]
 }
 
@@ -42,8 +42,11 @@ export interface NavSection {
 }
 
 /**
- * Phase 5 sidebar: 9 grouped menus replacing the previous 4-section / 41-item
- * flat structure. Legacy paths 301-redirect to their new canonical href.
+ * Manual v6.0 "Rule of 9" sidebar: exactly 9 clickable links across 6
+ * unique section headers. Duplicate section headers removed. Every one of the
+ * previous 28 sidebar destinations still resolves — either as a canonical
+ * link above, a horizontal tab on its parent page, or an existing legacy
+ * route (recorded in legacyFrom).
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
@@ -55,63 +58,82 @@ export const NAV_SECTIONS: NavSection[] = [
   {
     title: "Operations",
     items: [
-      { label: "Applicants", icon: Users, href: "/candidates", legacyFrom: ["/clients"] },
-      { label: "Enrolments", icon: ClipboardList, href: "/enrolments", legacyFrom: ["/orders"] },
-      { label: "Documents", icon: FileText, href: "/documents" },
-      { label: "Workflow", icon: Workflow, href: "/workflow" },
+      {
+        label: "Applications",
+        icon: ClipboardList,
+        href: "/enrolments",
+        legacyFrom: ["/orders", "/clients"],
+      },
     ],
   },
   {
     title: "Provider Module",
     items: [
-      { label: "Qualifications", icon: GraduationCap, href: "/provider/qualifications", legacyFrom: ["/qualifications"] },
-      { label: "Qualification Scopes", icon: Target, href: "/provider/scopes", legacyFrom: ["/scopes"] },
-      { label: "Enrolment Kits", icon: FileText, href: "/provider/enrolment-kits", legacyFrom: ["/enrolment-kits"] },
-    ],
-  },
-  {
-    title: "Provider Module",
-    items: [
-      { label: "RTO / RTO Partners", icon: Building2, href: "/provider/rtos", legacyFrom: ["/rtos"] },
-      { label: "RPL Partners", icon: Users, href: "/provider/rpl-partners", legacyFrom: ["/rpl-partners"] },
+      {
+        label: "Qualifications",
+        icon: GraduationCap,
+        href: "/provider/qualifications",
+        legacyFrom: ["/qualifications"],
+      },
+      {
+        label: "RTOs & Partners",
+        icon: Building2,
+        href: "/provider/rtos",
+        legacyFrom: ["/rtos"],
+      },
     ],
   },
   {
     title: "Sales & Channels",
     items: [
-      { label: "In-House Sales Team", icon: Briefcase, href: "/sales/agents", legacyFrom: ["/agents"] },
-      { label: "External Agents", icon: UserRound, href: "/partner/external-agents" },
+      {
+        label: "In-House Sales Team",
+        icon: Briefcase,
+        href: "/sales/agents",
+        legacyFrom: ["/agents"],
+      },
+      {
+        label: "External Agents (B2B)",
+        icon: UserRound,
+        href: "/partner/external-agents",
+        legacyFrom: ["/rpl-partners"],
+      },
     ],
   },
   {
     title: "Pricing & Finance",
     items: [
-      { label: "Pricing", icon: Tags, href: "/pricing/pricing", legacyFrom: ["/pricing"] },
-      { label: "Price Categories", icon: CreditCard, href: "/pricing/categories", legacyFrom: ["/price-categories"] },
-      { label: "Price Lists", icon: DollarSign, href: "/pricing/lists", legacyFrom: ["/price-lists"] },
-      { label: "Additional Fees", icon: Plus, href: "/pricing/fees", legacyFrom: ["/additional-fees"] },
-    ],
-  },
-  {
-    title: "Pricing & Finance",
-    items: [
-      { label: "Finance", icon: Wallet, href: "/finance/finance", legacyFrom: ["/finance"] },
-      { label: "Commission Rules", icon: UserRound, href: "/finance/commission-rules", legacyFrom: ["/commission-rules"] },
-      { label: "Commission Records", icon: Calendar, href: "/finance/commission-records", legacyFrom: ["/commission-records"] },
-      { label: "Commission Payouts", icon: Wallet, href: "/finance/commission-payouts", legacyFrom: ["/commission-payouts"] },
-      { label: "BDC Commission Ledger", icon: DollarSign, href: "/finance/bdc-commission-ledger" },
+      {
+        label: "Pricing",
+        icon: Tags,
+        href: "/pricing/pricing",
+        legacyFrom: ["/pricing"],
+      },
+      {
+        label: "Finance & Payouts",
+        icon: Wallet,
+        href: "/finance/finance",
+        legacyFrom: ["/finance"],
+      },
     ],
   },
   {
     title: "Settings",
     items: [
-      { label: "Reports", icon: ScrollText, href: "/settings/reports", legacyFrom: ["/reports"] },
-      { label: "Audit", icon: Bell, href: "/settings/audit", legacyFrom: ["/audit"] },
-      { label: "Users", icon: UserCog, href: "/settings/users", legacyFrom: ["/users"] },
-      { label: "Roles", icon: ShieldCheck, href: "/settings/roles", legacyFrom: ["/roles"] },
-      { label: "Settings", icon: Settings, href: "/settings/settings", legacyFrom: ["/settings"] },
-      { label: "QuickBooks", icon: Cloud, href: "/settings/quickbooks", legacyFrom: ["/integrations/quickbooks"] },
-      { label: "Reconciliation", icon: RefreshCw, href: "/settings/reconciliation", legacyFrom: ["/reconciliation"] },
+      {
+        label: "System & Settings",
+        icon: Settings,
+        href: "/settings/users",
+        legacyFrom: [
+          "/users",
+          "/roles",
+          "/settings",
+          "/reports",
+          "/audit",
+          "/reconciliation",
+          "/integrations/quickbooks",
+        ],
+      },
     ],
   },
 ]

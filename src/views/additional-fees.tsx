@@ -135,7 +135,7 @@ export function AdditionalFeesPage() {
             Additional Fees
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Configurable charges applied on top of client selling price · {visible.length} fees
+            Configurable charges applied on top of applicant selling price · {visible.length} fees
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -202,7 +202,7 @@ export function AdditionalFeesPage() {
         open={creating}
         onClose={() => setCreating(false)}
         title="Add additional fee"
-        description="Optional fees are not automatically applied to every order."
+        description="Optional fees are not automatically applied to every enrolment."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">

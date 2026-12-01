@@ -664,7 +664,7 @@ export function QualificationsPage() {
             <p className="text-sm text-muted-foreground">Loading scopes…</p>
           ) : viewScopes.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No mapped colleges for this qualification yet. Create scopes in the
+              No mapped RTO / RTO Partners for this qualification yet. Create scopes in the
               Qualification Scopes page.
             </p>
           ) : (

@@ -146,7 +146,7 @@ export function AgentsPage() {
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Agents</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">In-House Sales Team</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Sales, source, and RTO contacts · {visible.length} shown
           </p>

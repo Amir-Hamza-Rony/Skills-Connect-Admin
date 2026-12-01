@@ -360,7 +360,7 @@ export function RtosPage() {
               id="rto-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills College Pty Ltd"
+              placeholder="Demo Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -371,7 +371,7 @@ export function RtosPage() {
                 id="rto-trading"
                 value={tradingName}
                 onChange={(e) => setTradingName(e.target.value)}
-                placeholder="Demo Skills College"
+                placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
@@ -524,7 +524,7 @@ export function RtosPage() {
               id="er-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills College Pty Ltd"
+              placeholder="Demo Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -535,7 +535,7 @@ export function RtosPage() {
                 id="er-trading"
                 value={tradingName}
                 onChange={(e) => setTradingName(e.target.value)}
-                placeholder="Demo Skills College"
+                placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
