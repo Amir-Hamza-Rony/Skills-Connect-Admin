@@ -8,6 +8,7 @@ import { withAuth, type AuthedRequest } from "@/middleware/auth"
 import { collection, safeObjectId } from "@/lib/db"
 import { isValidDate } from "@/lib/master-validation"
 import type { DeliveryMode, RtoQualificationScope } from "@/lib/types"
+import { applyFinancialVisibility } from "@/lib/financial-visibility"
 
 const DELIVERY_MODES = new Set<DeliveryMode>(["RPL", "ONLINE", "CLASSROOM"])
 
@@ -57,8 +58,9 @@ export const GET = withAuth(
       coll.countDocuments(filter),
     ])
 
+    const items = docs.map((d: any) => ({ id: String(d._id), ...d }))
     return NextResponse.json({
-      items: docs.map((d: any) => ({ id: String(d._id), ...d })),
+      items: applyFinancialVisibility(auth as any, items),
       total,
     })
   },

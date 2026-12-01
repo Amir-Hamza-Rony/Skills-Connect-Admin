@@ -8,14 +8,15 @@
  * issued invoice.
  */
 
-import { NextRequest, NextResponse } from "next/server";
+import { NextResponse } from "next/server";
 import { withAuth, requirePermission, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { enqueueSync } from "@/lib/quickbooks";
 import { defaultInvoiceExternalState } from "@/lib/invoice-integration";
 import { newTransactionCurrencyError } from "@/lib/pricing-validation";
-import type { Currency, InvoiceLineItem, QBSyncStatus2 } from "@/lib/types";
+import type { InvoiceLineItem } from "@/lib/types";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 function invalidId() {
   return NextResponse.json(
@@ -60,6 +61,7 @@ function validateLineItems(
 
 export const GET = withAuth("finance.view",
   async (req: AuthedRequest) => {
+    const auth = req.auth!;
     const { searchParams } = req.nextUrl;
     const orderId = searchParams.get("orderId");
     const currency = searchParams.get("currency");
@@ -89,23 +91,24 @@ export const GET = withAuth("finance.view",
       coll.countDocuments(filter),
     ]);
 
+    const invoices = docs.map((d: any) => ({
+      id: String(d._id),
+      orderId: String(d.orderId),
+      invoiceNumber: d.invoiceNumber,
+      total: d.total,
+      currency: d.currency,
+      issueDate: d.issueDate,
+      dueDate: d.dueDate,
+      status: d.status,
+      lineItems: d.lineItems,
+      history: d.history,
+      qbReference: d.qbReference,
+      qbSyncStatus: d.qbSyncStatus,
+      external: d.external ?? null,
+      createdAt: d.createdAt,
+    }));
     return NextResponse.json({
-      invoices: docs.map((d: any) => ({
-        id: String(d._id),
-        orderId: String(d.orderId),
-        invoiceNumber: d.invoiceNumber,
-        total: d.total,
-        currency: d.currency,
-        issueDate: d.issueDate,
-        dueDate: d.dueDate,
-        status: d.status,
-        lineItems: d.lineItems,
-        history: d.history,
-        qbReference: d.qbReference,
-        qbSyncStatus: d.qbSyncStatus,
-        external: d.external ?? null,
-        createdAt: d.createdAt,
-      })),
+      invoices: applyFinancialVisibility(auth as any, invoices),
       total,
       page,
       pageSize,

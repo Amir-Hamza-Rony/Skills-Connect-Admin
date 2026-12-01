@@ -9,6 +9,7 @@ import { withAuth, type AuthedRequest } from "@/middleware/auth"
 import { collection, safeObjectId } from "@/lib/db"
 import { isValidDate } from "@/lib/master-validation"
 import type { DeliveryMode, RtoQualificationScope } from "@/lib/types"
+import { applyFinancialVisibility } from "@/lib/financial-visibility"
 
 const DELIVERY_MODES = new Set<DeliveryMode>(["RPL", "ONLINE", "CLASSROOM"])
 
@@ -45,7 +46,7 @@ export const GET = withAuth(
         { status: 404 },
       )
     }
-    return NextResponse.json({ scope: { id: String(doc._id), ...doc } })
+    return NextResponse.json({ scope: applyFinancialVisibility(auth as any, { id: String(doc._id), ...doc }) })
   },
 )
 
@@ -117,7 +118,7 @@ export const PATCH = withAuth(
 
     await coll.updateOne({ _id: scopeId }, { $set: update })
     const updated = await coll.findOne({ _id: scopeId })
-    return NextResponse.json({ scope: { id: String(updated?._id), ...updated } })
+    return NextResponse.json({ scope: applyFinancialVisibility(auth as any, { id: String(updated?._id), ...updated }) })
   },
 )
 

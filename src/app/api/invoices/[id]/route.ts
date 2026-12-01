@@ -8,6 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 const UPDATABLE_FIELDS = new Set(["dueDate", "status"]);
 
@@ -18,6 +19,7 @@ const PATCHABLE_STATUSES = new Set(["Draft", "Sent"]);
 
 export const GET = withAuth("finance.view",
   async (req: AuthedRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
+    const auth = req.auth!;
     const resolvedParams = await (params ?? {});
     const { id } = resolvedParams;
 
@@ -32,7 +34,7 @@ export const GET = withAuth("finance.view",
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Invoice not found." } }, { status: 404 });
     }
 
-    return NextResponse.json({
+    const invoice = {
       id: String(doc._id),
       orderId: String(doc.orderId),
       invoiceNumber: doc.invoiceNumber,
@@ -48,7 +50,8 @@ export const GET = withAuth("finance.view",
       external: doc.external ?? null,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
-    });
+    };
+    return NextResponse.json(applyFinancialVisibility(auth as any, invoice));
   },
 );
 

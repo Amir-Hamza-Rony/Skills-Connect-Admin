@@ -26,6 +26,7 @@ import {
   unallocatedAmount,
   voidInvoiceIdSet,
 } from "@/lib/finance-classification";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 type Money = {
   invoiced: number;
@@ -132,7 +133,7 @@ export const GET = withAuth("finance.view",
     const mixedCurrency = currencies.length > 1;
     const single = currencies.length === 1 ? byCurrency[currencies[0]] : null;
 
-    return NextResponse.json({
+    const response = {
       invoiced: mixedCurrency ? null : single?.invoiced ?? 0,
       collected: mixedCurrency ? null : single?.collected ?? 0,
       unallocated: mixedCurrency ? null : single?.unallocated ?? 0,
@@ -144,6 +145,7 @@ export const GET = withAuth("finance.view",
         ? "Multiple currencies are present. Use currencyBreakdown; no conversion is applied."
         : null,
       currencyBreakdown,
-    });
+    };
+    return NextResponse.json(applyFinancialVisibility(auth as any, response));
   },
 );

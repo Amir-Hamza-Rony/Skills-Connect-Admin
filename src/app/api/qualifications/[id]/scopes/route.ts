@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server"
 import { withAuth, type AuthedRequest } from "@/middleware/auth"
 import { collection, safeObjectId } from "@/lib/db"
+import { applyFinancialVisibility } from "@/lib/financial-visibility"
 
 function invalidId() {
   return NextResponse.json(
@@ -37,8 +38,9 @@ export const GET = withAuth(
       .sort({ createdAt: -1 })
       .toArray()
 
+    const items = docs.map((d: any) => ({ id: String(d._id), ...d }))
     return NextResponse.json({
-      items: docs.map((d: any) => ({ id: String(d._id), ...d })),
+      items: applyFinancialVisibility(auth as any, items),
     })
   },
 )

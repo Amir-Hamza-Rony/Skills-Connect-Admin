@@ -18,6 +18,7 @@ import { writeAudit } from "@/lib/audit";
 import { enqueueSync } from "@/lib/quickbooks";
 import { checkOrderAccess } from "@/middleware/auth";
 import { newTransactionCurrencyError } from "@/lib/pricing-validation";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 function invalidId() {
   return NextResponse.json(
@@ -28,6 +29,7 @@ function invalidId() {
 
 export const GET = withAuth("finance.view",
   async (req) => {
+    const auth = (req as AuthedRequest).auth!;
     const payments = await collection("payments");
     const docs = await payments.find().sort({ createdAt: -1 }).toArray();
     const paymentList = docs.map((d: any) => ({
@@ -42,7 +44,7 @@ export const GET = withAuth("finance.view",
       verificationStatus: d.verificationStatus,
       date: d.date,
     }));
-    return NextResponse.json({ payments: paymentList });
+    return NextResponse.json({ payments: applyFinancialVisibility(auth as any, paymentList) });
   },
 );
 
