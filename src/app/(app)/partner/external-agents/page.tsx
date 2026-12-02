@@ -8,6 +8,7 @@ export default function Page() {
       <Tabs
         tabs={[
           { label: "Brokers & Agencies", href: "/partner/external-agents" },
+          { label: "Wholesale Tier Assignments", href: "/partner/external-agents/tiers" },
         ]}
         aria-label="External Agents sections"
       />

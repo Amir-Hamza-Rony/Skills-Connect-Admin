@@ -8,9 +8,8 @@ export default function Page() {
       <Tabs
         tabs={[
           { label: "Invoices & Payments", href: "/finance/finance" },
-          { label: "Staff Commissions", href: "/finance/commission-records" },
-          { label: "Commission Payouts", href: "/finance/commission-payouts" },
-          { label: "BDC Ledger", href: "/finance/bdc-commission-ledger" },
+          { label: "Staff Commissions (incl. BDC)", href: "/finance/commissions" },
+          { label: "RTO Bills", href: "/finance/rto-bills" },
           { label: "Reconciliation", href: "/settings/reconciliation" },
           { label: "QuickBooks", href: "/settings/quickbooks" },
         ]}

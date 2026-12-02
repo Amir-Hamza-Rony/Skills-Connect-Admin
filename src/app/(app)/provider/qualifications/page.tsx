@@ -8,7 +8,7 @@ export default function Page() {
       <Tabs
         tabs={[
           { label: "Master Courses", href: "/provider/qualifications" },
-          { label: "Qualification Scopes", href: "/provider/scopes" },
+          { label: "Dual-Course Bundles", href: "/provider/qualifications/bundles" },
         ]}
         aria-label="Qualifications sections"
       />

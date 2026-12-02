@@ -67,7 +67,17 @@ export const GET = withAuth("orders.view",
       role === "CANDIDATE" ||
       roleNames.includes("CANDIDATE")
     ) {
-      filter.clientId = auth.userId;
+      // order.clientId stores the client's _id; auth.clientId is resolved from
+      // the user↔client email link at auth time (see middleware/auth.ts).
+      // Real records store clientId as an ObjectId; legacy records may store a
+      // string. Match both, but never fall back to an unscoped query.
+      if (!auth.clientId) {
+        return NextResponse.json({ orders: [] });
+      }
+      const candidateClientOid = safeObjectId(auth.clientId);
+      filter.clientId = candidateClientOid
+        ? { $in: [candidateClientOid, auth.clientId] }
+        : auth.clientId;
     }
     // SUPER_ADMIN, OPS_ADMIN, ACCOUNTS, ADMIN, EMPLOYEE see all (no filter added).
 

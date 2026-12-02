@@ -11,7 +11,7 @@ export default function Page() {
           { label: "Bulk Data Import", href: "/excel/import-master-hub" },
           { label: "Reports", href: "/settings/reports" },
           { label: "Audit Logs", href: "/settings/audit" },
-          { label: "General Settings", href: "/settings/settings" },
+          { label: "Settings", href: "/settings/settings" },
         ]}
         aria-label="System & Settings sections"
       />

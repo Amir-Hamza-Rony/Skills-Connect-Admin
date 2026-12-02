@@ -106,6 +106,17 @@ export const PATCH = withAuth(
         update.status = String(body.status);
       }
       if (body.licensingRefs !== undefined) update.licensingRefs = body.licensingRefs;
+      if (body.isBundle !== undefined) update.isBundle = body.isBundle === true;
+      if (body.deliveryModes !== undefined)
+        update.deliveryModes = Array.isArray(body.deliveryModes) ? body.deliveryModes : [];
+      if (body.trainingPackageTags !== undefined)
+        update.trainingPackageTags = Array.isArray(body.trainingPackageTags)
+          ? body.trainingPackageTags
+          : [];
+      if (body.bundledCourseCodes !== undefined)
+        update.bundledCourseCodes = Array.isArray(body.bundledCourseCodes)
+          ? body.bundledCourseCodes
+          : [];
     } else if (type === "rtos") {
       if (body.rtoCode !== undefined) {
         const rtoCode = normalizeCode(body.rtoCode);
@@ -174,6 +185,16 @@ export const PATCH = withAuth(
       if (body.commissionRule !== undefined)
         update.commissionRule = String(body.commissionRule ?? "").trim() || null;
       if (body.active !== undefined) update.active = body.active === true;
+      if (body.b2b_tier !== undefined) {
+        const tier = body.b2b_tier === null || body.b2b_tier === "" ? null : String(body.b2b_tier)
+        if (tier !== null && !["SILVER", "GOLD", "PLATINUM"].includes(tier)) {
+          return NextResponse.json(
+            { error: { code: "BAD_REQUEST", message: "Invalid wholesale tier." } },
+            { status: 400 },
+          );
+        }
+        update.b2b_tier = tier;
+      }
     } else if (type === "supplier-routes") {
       const changes: Record<string, unknown> = {};
       if (body.qualificationId !== undefined) {

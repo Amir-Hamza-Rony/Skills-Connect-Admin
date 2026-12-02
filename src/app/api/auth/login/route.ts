@@ -149,6 +149,7 @@ export async function POST(req: NextRequest): Promise<NextResponse> {
         agency_name: user.agency_name ?? null,
         b2b_tier: user.b2b_tier ?? "SILVER",
         default_commission_pct: user.default_commission_pct ?? 0,
+        channelType: user.channelType ?? null,
         permissions,
       },
       accessToken,

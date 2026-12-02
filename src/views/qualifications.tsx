@@ -54,6 +54,7 @@ export function QualificationsPage() {
   const [isBundle, setIsBundle] = useState(false)
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([])
   const [trainingPackageTags, setTrainingPackageTags] = useState<TrainingPackageTag[]>([])
+  const [bundledCodes, setBundledCodes] = useState<string[]>([])
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
   const [viewKits, setViewKits] = useState<EnrolmentKit[] | null>(null)
   const [saving, setSaving] = useState(false)
@@ -80,6 +81,10 @@ export function QualificationsPage() {
   const handleTagsChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = Array.from(e.target.selectedOptions).map((o) => o.value)
     setTrainingPackageTags(selected as TrainingPackageTag[])
+  }
+
+  const handleBundledCodesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
+    setBundledCodes(Array.from(e.target.selectedOptions).map((o) => o.value))
   }
 
   useEffect(() => {
@@ -109,6 +114,9 @@ export function QualificationsPage() {
   const visible = useMemo(() => {
     const list = rows ?? []
     return list.filter((q) => {
+      // Master Courses tab lists non-bundle qualifications only; bundles live
+      // under the Dual-Course Bundles tab.
+      if (q.isBundle) return false
       if (search && !qualificationLabel(q).toLowerCase().includes(search.toLowerCase())) return false
       if (statusFilter && q.status !== statusFilter) return false
       if (tagFilter && !q.trainingPackageTags?.includes(tagFilter)) return false
@@ -132,6 +140,7 @@ export function QualificationsPage() {
         industry: industry.trim(),
         status,
         isBundle,
+        bundledCourseCodes: bundledCodes,
         deliveryModes,
         trainingPackageTags,
         licensingRefs: licensingRefs.trim()
@@ -147,6 +156,7 @@ export function QualificationsPage() {
       setLicensingRefs("")
       setStatus("current")
       setIsBundle(false)
+      setBundledCodes([])
       setDeliveryModes([])
       setTrainingPackageTags([])
     } catch (err: any) {
@@ -172,6 +182,7 @@ export function QualificationsPage() {
         industry: industry.trim(),
         status,
         isBundle,
+        bundledCourseCodes: bundledCodes,
         deliveryModes,
         trainingPackageTags,
       })
@@ -461,6 +472,7 @@ export function QualificationsPage() {
                     setIndustry(q.industry)
                     setStatus(q.status)
                     setIsBundle(q.isBundle ?? false)
+                    setBundledCodes(q.bundledCourseCodes ?? [])
                     setDeliveryModes(q.deliveryModes ?? [])
                     setTrainingPackageTags(q.trainingPackageTags ?? [])
                     setEditing(q)
@@ -490,7 +502,10 @@ export function QualificationsPage() {
 
       <Dialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => {
+          setCreating(false)
+          setBundledCodes([])
+        }}
         title="Add qualification"
         description="Catalogue entry — supplier pricing attaches in the Pricing module."
       >
@@ -605,6 +620,32 @@ export function QualificationsPage() {
               ))}
             </select>
           </div>
+          {isBundle && (
+            <div className="space-y-1.5">
+              <label htmlFor="q-bundled" className="text-sm font-medium">
+                Bundled course codes
+              </label>
+              <select
+                id="q-bundled"
+                multiple
+                value={bundledCodes}
+                onChange={handleBundledCodesChange}
+                className={inputCls}
+              >
+                {(rows ?? [])
+                  .filter((q) => q.code !== code.trim().toUpperCase())
+                  .map((q) => (
+                    <option key={q.code} value={q.code}>
+                      {q.code}
+                    </option>
+                  ))}
+              </select>
+              <p className="text-xs text-muted-foreground">
+                Select the component qualification codes that make up this
+                bundle.
+              </p>
+            </div>
+          )}
           <div className="space-y-1.5">
             <label htmlFor="q-licensing" className="text-sm font-medium">Licensing Refs (JSON array)</label>
             <textarea
@@ -640,7 +681,10 @@ export function QualificationsPage() {
 
       <Dialog
         open={editing !== null}
-        onClose={() => setEditing(null)}
+        onClose={() => {
+          setEditing(null)
+          setBundledCodes([])
+        }}
         title="Edit qualification"
         description={editing ? `Code: ${editing.code}` : undefined}
       >
@@ -755,6 +799,28 @@ export function QualificationsPage() {
               ))}
             </select>
           </div>
+          {isBundle && editing && (
+            <div className="space-y-1.5">
+              <label htmlFor="eq-bundled" className="text-sm font-medium">
+                Bundled course codes
+              </label>
+              <select
+                id="eq-bundled"
+                multiple
+                value={bundledCodes}
+                onChange={handleBundledCodesChange}
+                className={inputCls}
+              >
+                {(rows ?? [])
+                  .filter((q) => q.code !== editing.code)
+                  .map((q) => (
+                    <option key={q.code} value={q.code}>
+                      {q.code}
+                    </option>
+                  ))}
+              </select>
+            </div>
+          )}
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}

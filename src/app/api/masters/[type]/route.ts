@@ -171,6 +171,14 @@ export const POST = withAuth(
         industry: String(body.industry).trim(),
         status: String(body.status),
         licensingRefs: body.licensingRefs ?? [],
+        isBundle: body.isBundle === true,
+        deliveryModes: Array.isArray(body.deliveryModes) ? body.deliveryModes : [],
+        trainingPackageTags: Array.isArray(body.trainingPackageTags)
+          ? body.trainingPackageTags
+          : [],
+        bundledCourseCodes: Array.isArray(body.bundledCourseCodes)
+          ? body.bundledCourseCodes
+          : [],
         createdAt: now,
         updatedAt: now,
       } as any);
@@ -241,6 +249,12 @@ export const POST = withAuth(
         contact,
         commissionRule: String(body.commissionRule ?? "").trim() || null,
         active: body.active !== false,
+        b2b_tier:
+          body.b2b_tier === undefined || body.b2b_tier === null
+            ? null
+            : ["SILVER", "GOLD", "PLATINUM"].includes(String(body.b2b_tier))
+              ? String(body.b2b_tier)
+              : null,
         createdAt: now,
         updatedAt: now,
       } as any);

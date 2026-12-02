@@ -51,7 +51,7 @@ export default function ClientDetailPage() {
       setClient(c ?? null)
       setOrders(o ?? null)
       setUsiVerified(!!c?.usiNumber)
-      setIdPoints(c?.id_points_verified ?? 0)
+      setIdPoints(c?.idPointsVerified ?? c?.id_points_verified ?? 0)
     })()
   }, [clientId])
 

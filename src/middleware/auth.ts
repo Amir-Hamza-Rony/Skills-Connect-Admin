@@ -25,6 +25,11 @@ export interface AuthUser {
   b2b_tier?: "SILVER" | "GOLD" | "PLATINUM";
   default_commission_pct?: number;
   channelType?: "IN_HOUSE_B2C" | "EXTERNAL_BROKER" | null;
+  // CANDIDATE only: the client record's _id, resolved through the user↔client
+  // email link. order.clientId stores the client's _id (NOT the user's _id),
+  // so scoping candidates by auth.userId would never match. Resolved once at
+  // auth time so checkOrderAccess stays sync and no call site changes.
+  clientId?: string | null;
   permissions: string[];
 }
 
@@ -93,6 +98,27 @@ function verifyToken(handler: RouteHandler): RouteHandler {
         default_commission_pct: payload.default_commission_pct,
         permissions: payload.permissions,
       };
+
+      // Resolve the CANDIDATE's client record through the user↔client email link.
+      // order.clientId stores the client's _id (not the user's _id), so a
+      // candidate scoped by auth.userId would never match their own orders.
+      // Resolve once at auth time and store on auth; checkOrderAccess stays sync.
+      if (
+        (req as AuthedRequest).auth!.role === "CANDIDATE" ||
+        (req as AuthedRequest).auth!.roleNames.includes("CANDIDATE")
+      ) {
+        try {
+          const clients = await collection("clients");
+          const client = await clients.findOne({
+            email: (req as AuthedRequest).auth!.email.toLowerCase().trim(),
+          });
+          if (client) (req as AuthedRequest).auth!.clientId = String(client._id);
+          // fail closed: no linked client → auth.clientId stays undefined → sees nothing
+        } catch {
+          /* fail closed */
+        }
+      }
+
       return handler(req as AuthedRequest, ctx);
     } catch {
       return Promise.resolve(
@@ -155,9 +181,11 @@ export function checkOrderAccess(auth: AuthUser, order: any): boolean {
     return !!order.b2b_agent_id && String(order.b2b_agent_id) === userId;
   }
 
-  // CANDIDATE: own applications via clientId
+  // CANDIDATE: own applications via clientId resolved through the user↔client
+  // email link (order.clientId is the client's _id, NOT the user's _id).
   if (role === "CANDIDATE") {
-    return !!order.clientId && String(order.clientId) === userId;
+    const clientId = auth.clientId;
+    return !!clientId && !!order.clientId && String(order.clientId) === clientId;
   }
 
   // OPS_ADMIN / ACCOUNTS / ADMIN / EMPLOYEE: no ownership restriction (unscoped)

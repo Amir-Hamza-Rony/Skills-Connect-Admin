@@ -8,6 +8,7 @@ export default function Page() {
       <Tabs
         tabs={[
           { label: "In-House Retail Lists (B2C)", href: "/pricing/lists" },
+          { label: "External Broker Lists (B2B)", href: "/pricing/lists/b2b" },
           { label: "Price Categories & Tiers", href: "/pricing/categories" },
           { label: "Additional Fees", href: "/pricing/fees" },
         ]}

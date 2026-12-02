@@ -92,6 +92,8 @@ export interface Qualification {
   deliveryModes?: DeliveryMode[]
   /** True for dual qualifications (e.g. CHC33021 + CHC43121). */
   isBundle?: boolean
+  /** Component qualification codes that make up this bundle (manual §5). */
+  bundledCourseCodes?: string[]
   /** Training package tags for filtering and grouping. */
   trainingPackageTags?: TrainingPackageTag[]
 }
@@ -392,6 +394,8 @@ export interface Client {
   updatedAt?: string
   /** 100-Point ID check (Phase 6). RECEIVED blocked when < 100. */
   id_points_verified?: number | null
+  /** Canonical API spelling returned by the public client serializer. */
+  idPointsVerified?: number | null
 }
 
 export interface StatusChange {
