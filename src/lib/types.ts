@@ -92,6 +92,8 @@ export interface Qualification {
   deliveryModes?: DeliveryMode[]
   /** True for dual qualifications (e.g. CHC33021 + CHC43121). */
   isBundle?: boolean
+  /** Component qualification codes that make up this bundle (manual §5). */
+  bundledCourseCodes?: string[]
   /** Training package tags for filtering and grouping. */
   trainingPackageTags?: TrainingPackageTag[]
 }
