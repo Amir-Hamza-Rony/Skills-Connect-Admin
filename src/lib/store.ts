@@ -126,7 +126,21 @@ export async function createQualification(
 
 export async function updateQualification(
   id: string,
-  patch: Partial<Pick<Qualification, "code" | "title" | "trainingPackage" | "industry" | "status" | "licensingRefs" | "isBundle" | "deliveryModes" | "trainingPackageTags">>,
+  patch: Partial<
+    Pick<
+      Qualification,
+      | "code"
+      | "title"
+      | "trainingPackage"
+      | "industry"
+      | "status"
+      | "licensingRefs"
+      | "isBundle"
+      | "bundledCourseCodes"
+      | "deliveryModes"
+      | "trainingPackageTags"
+    >
+  >,
 ): Promise<Qualification> {
   const data = await apiFetch<{ item: Qualification }>(`/masters/qualifications/${id}`, {
     method: "PATCH",
@@ -172,7 +186,9 @@ export async function createAgent(a: Omit<Agent, "id">): Promise<Agent> {
 
 export async function updateAgent(
   id: string,
-  patch: Partial<Pick<Agent, "name" | "type" | "contact" | "commissionRule" | "active">>,
+  patch: Partial<
+    Pick<Agent, "name" | "type" | "contact" | "commissionRule" | "active" | "b2b_tier">
+  >,
 ): Promise<Agent> {
   const data = await apiFetch<{ item: Agent }>(`/masters/agents/${id}`, {
     method: "PATCH",

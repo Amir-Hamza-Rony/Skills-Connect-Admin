@@ -9,13 +9,16 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { getDb } from "@/lib/db";
-import { POST as createOrder } from "@/app/api/orders/route";
+import { ROLE_PERMISSIONS } from "@/lib/permissions";
+import { signAccessToken } from "@/lib/api-auth";
+import { POST as createOrder, GET as listOrders } from "@/app/api/orders/route";
+import { GET as getOrder } from "@/app/api/orders/[id]/route";
 import { PATCH as setStatus } from "@/app/api/orders/[id]/status/route";
-import { GET as listOrders } from "@/app/api/orders/route";
 import {
   authedRequest,
   clearDb,
   seedClient,
+  seedInvoice,
   seedQualification,
   seedRto,
   seedAgent,
@@ -71,6 +74,31 @@ async function seedOrderWithPricing(overrides: Record<string, unknown> = {}) {
 async function GETOrders(token: string) {
   const { GET } = await import("@/app/api/orders/route");
   return GET(authedRequest("GET", "/api/orders", undefined, token));
+}
+
+async function GETInvoices(token: string) {
+  const { GET } = await import("@/app/api/invoices/route");
+  return GET(authedRequest("GET", "/api/invoices", undefined, token));
+}
+
+function makeCandidateToken(
+  userId: string,
+  email: string,
+  channelType: "IN_HOUSE_B2C" | "EXTERNAL_BROKER" | null,
+) {
+  return signAccessToken({
+    userId,
+    name: "Candidate",
+    email,
+    full_name: "Candidate",
+    role: "CANDIDATE",
+    roleNames: ["CANDIDATE"],
+    agency_name: null,
+    b2b_tier: "SILVER",
+    default_commission_pct: 0,
+    channelType,
+    permissions: ["clients.view", "documents.view", "orders.view"],
+  });
 }
 
 /* =========================================================================
@@ -527,5 +555,235 @@ describe("Phase 6 — Immutable snapshot verification", () => {
     expect(delivered.status).toBe("DELIVERED");
     expect(delivered.snapTrueRtoCost).toBe(1500);
     expect(delivered.snapSalePrice).toBe(5000);
+  });
+});
+
+/* =========================================================================
+ * 5. Candidate invoice scoping
+ * =========================================================================*/
+
+describe("Phase 6 — Candidate invoice scoping", () => {
+  beforeEach(async () => {
+    await clearDb();
+  });
+
+  async function seedInvoiceOrder(
+    clientEmail: string,
+    total: number,
+  ): Promise<{ clientId: ObjectId; orderId: ObjectId }> {
+    const clientId = await seedClient(undefined, "Test Client", clientEmail, {
+      id_points_verified: 100,
+    });
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const aId = await seedAgent();
+    const cId = await seedPriceCategory();
+    await seedPriceList(new ObjectId(), qId, cId, 5000, "AUD");
+    await seedSupplierRoute(qId, aId, rId, 1500);
+    await seedMapping(qId, rId);
+    const orderRes = await createOrder(
+      authedRequest("POST", "/api/orders", {
+        clientId: String(clientId),
+        qualificationId: String(qId),
+        salesAgentId: String(new ObjectId()),
+        sourceAgentId: String(aId),
+        rtoId: String(rId),
+        sellingPrice: 5000,
+      }),
+    );
+    const { order } = await json(orderRes);
+    await seedInvoice(new ObjectId(), order.id, total);
+    return { clientId, orderId: order.id };
+  }
+
+  it("B2C candidate gets own invoices with amounts", async () => {
+    await seedInvoiceOrder("cand-b2c@test.com", 5000);
+    const token = makeCandidateToken(
+      "u1",
+      "cand-b2c@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const res = await GETInvoices(token);
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.invoices.length).toBe(1);
+    expect(body.invoices[0].invoiceNumber).toBeDefined();
+    expect(body.invoices[0].total).toBe(5000);
+  });
+
+  it("B2B-channel candidate gets no invoice data", async () => {
+    await seedInvoiceOrder("cand-b2b@test.com", 5000);
+    const token = makeCandidateToken(
+      "u2",
+      "cand-b2b@test.com",
+      "EXTERNAL_BROKER",
+    );
+    const res = await GETInvoices(token);
+    expect(res.status).toBe(403);
+    const body = await json(res);
+    expect(body.error?.code).toBe("FORBIDDEN");
+    // No invoice payload should be returned.
+    expect(body.invoices).toBeUndefined();
+  });
+
+  it("candidate A cannot see candidate B invoices (cross-candidate denied)", async () => {
+    await seedInvoiceOrder("cand-a@test.com", 5000);
+    await seedInvoiceOrder("cand-b@test.com", 3000);
+
+    const tokenA = makeCandidateToken(
+      "uA",
+      "cand-a@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const resA = await GETInvoices(tokenA);
+    expect(resA.status).toBe(200);
+    const bodyA = await json(resA);
+    expect(bodyA.invoices).toHaveLength(1);
+    expect(bodyA.invoices[0].total).toBe(5000);
+    // Candidate A must not receive candidate B's invoice total.
+    expect(bodyA.invoices.some((i: any) => i.total === 3000)).toBe(false);
+
+    const tokenB = makeCandidateToken(
+      "uB",
+      "cand-b@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const resB = await GETInvoices(tokenB);
+    expect(resB.status).toBe(200);
+    const bodyB = await json(resB);
+    expect(bodyB.invoices).toHaveLength(1);
+    expect(bodyB.invoices[0].total).toBe(3000);
+    expect(bodyB.invoices.some((i: any) => i.total === 5000)).toBe(false);
+  });
+});
+
+/* =========================================================================
+ * Fix C — ACCOUNTS read access to scopes endpoints (Manual v6.0 §6 row 2a)
+ * Fix D — Staff-view margin = Tbilled − Capproved from the immutable snapshot
+ * =========================================================================*/
+
+describe("Fix C/D — ACCOUNTS scopes read + staff-view margin formula", () => {
+  beforeEach(async () => {
+    await clearDb();
+  });
+
+  async function seedScope(
+    qualificationId: ObjectId,
+    issuingRtoId: ObjectId,
+    trueRtoCost = 1000,
+    approvedInternalCost = 2000,
+  ) {
+    const db = await getDb();
+    const result = await db.collection("rto_qualification_scopes").insertOne({
+      qualificationId,
+      issuingRtoId,
+      deliveryMode: "CLASSROOM",
+      trueRtoCost,
+      approvedInternalCost,
+      currency: "AUD",
+      status: "active",
+      effectiveFrom: new Date("2026-01-01"),
+      effectiveTo: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return String(result.insertedId);
+  }
+
+  function accountsToken() {
+    return makeToken(["ACCOUNTS"], ROLE_PERMISSIONS.ACCOUNTS);
+  }
+
+  /* ---------- Fix C: ACCOUNTS read access to the three scopes endpoints ---------- */
+
+  it("ACCOUNTS GET /api/scopes returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const scopeId = await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/scopes/route");
+    const res = await GET(authedRequest("GET", "/api/scopes", undefined, token));
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    const item = (body.items ?? []).find((i: any) => i.id === scopeId);
+    expect(item).toBeDefined();
+    expect(item.trueRtoCost).toBe(1000);
+    expect(item.approvedInternalCost).toBe(2000);
+  });
+
+  it("ACCOUNTS GET /api/scopes/[id] returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const scopeId = await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/scopes/[id]/route");
+    const res = await GET(
+      authedRequest("GET", `/api/scopes/${scopeId}`, undefined, token),
+      { params: { id: scopeId } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.scope.trueRtoCost).toBe(1000);
+    expect(body.scope.approvedInternalCost).toBe(2000);
+  });
+
+  it("ACCOUNTS GET /api/qualifications/[id]/scopes returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/qualifications/[id]/scopes/route");
+    const res = await GET(
+      authedRequest("GET", `/api/qualifications/${qId}/scopes`, undefined, token),
+      { params: { id: qId } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    const item = (body.items ?? []).find((i: any) => i.approvedInternalCost === 2000);
+    expect(item).toBeDefined();
+    expect(item.trueRtoCost).toBe(1000);
+    expect(item.approvedInternalCost).toBe(2000);
+  });
+
+  /* ---------- Fix D: staff-view margin = Tbilled − Capproved from snapshot ---------- */
+
+  it("staff-view margin = Tbilled − Capproved from snapshot (5000 − 3000 = 2000)", async () => {
+    const { order } = await seedOrderWithPricing();
+
+    // Lock the order so the snapshot fields are written:
+    // snapTotalBilled = sellingPrice + feeTotal = 5000,
+    // snapApprovedInternalCost = 3000.
+    await setStatus(
+      authedRequest("PATCH", `/api/orders/${order.id}/status`, { status: "RECEIVED" }),
+      { params: { id: order.id } },
+    );
+
+    const token = accountsToken();
+    const res = await getOrder(
+      authedRequest("GET", `/api/orders/${order.id}`, undefined, token),
+      { params: { id: order.id } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    // Staff-view margin follows Manual v6.0 §6 Channel B: Tbilled − Capproved.
+    expect(body.grossMargin).toBe(2000);
+  });
+
+  it("staff-view margin for DRAFT order = live Tbilled − live Capproved (5000 + 0 − 3000 = 2000)", async () => {
+    const { order } = await seedOrderWithPricing();
+
+    // DRAFT order: no snapshot fields yet. Live Tbilled = sellingPrice + feeTotal = 5000 + 0 = 5000.
+    // Live Capproved = approvedInternalCost = 3000. Margin = 5000 − 3000 = 2000.
+    // (Snapshot fields are only populated on the orders list route / after RECEIVED.)
+
+    const token = accountsToken();
+    const res = await getOrder(
+      authedRequest("GET", `/api/orders/${order.id}`, undefined, token),
+      { params: { id: order.id } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    // DRAFT branch: live Tbilled − live Capproved, NOT supplierCostSnapshot.
+    expect(body.grossMargin).toBe(2000);
   });
 });

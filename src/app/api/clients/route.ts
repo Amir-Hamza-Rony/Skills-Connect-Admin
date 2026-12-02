@@ -53,6 +53,8 @@ export const GET = withAuth("clients.view",
         sourceAgentId: c.sourceAgentId ?? null,
         notes: c.notes,
         createdAt: c.createdAt,
+        // 100-Point ID verification total (non-PII) — used by the staff drawer.
+        idPointsVerified: c.id_points_verified ?? null,
       })),
     });
   },

@@ -9,7 +9,7 @@ export default function Page() {
         tabs={[
           { label: "Issuing RTOs", href: "/provider/rtos" },
           { label: "Intermediary Partners", href: "/provider/rpl-partners" },
-          { label: "Enrolment Kits & Templates", href: "/provider/enrolment-kits" },
+          { label: "Enrolment Kits", href: "/provider/enrolment-kits" },
         ]}
         aria-label="RTOs & Partners sections"
       />

@@ -12,8 +12,6 @@ export default function Page() {
           tabs={[
             { label: "All Applications", href: "/enrolments" },
             { label: "Applicant Directory", href: "/candidates" },
-            { label: "Documents", href: "/documents" },
-            { label: "Workflow", href: "/workflow" },
           ]}
           aria-label="Applications sections"
         />

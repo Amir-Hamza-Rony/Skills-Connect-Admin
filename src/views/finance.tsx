@@ -27,7 +27,14 @@ import {
   type FinanceSummary,
 } from "@/lib/fin-store"
 import { listClients, listOrders } from "@/lib/ops-store"
-import type { Client, Invoice, Order, Payment, PaymentMethod, QBSyncRecord } from "@/lib/types"
+import type {
+  Client,
+  Invoice,
+  Order,
+  Payment,
+  PaymentMethod,
+  QBSyncRecord,
+} from "@/lib/types"
 import { formatMoney } from "@/lib/money-format"
 import { cn } from "@/lib/utils"
 
