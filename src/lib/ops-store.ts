@@ -158,6 +158,11 @@ export function checklistFor(_qualificationId: string): string[] {
   return DOC_CHECKLISTS.default
 }
 
+export async function listAllDocuments(): Promise<OrderDocument[]> {
+  const data = await api.get<{ documents: OrderDocument[] }>("/documents")
+  return data.documents
+}
+
 export async function listDocuments(orderId: string): Promise<OrderDocument[]> {
   const data = await api.get<{ documents: OrderDocument[] }>(`/orders/${orderId}/documents`)
   return data.documents
