@@ -8,7 +8,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
-import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import { applyFinancialVisibility, isB2BCandidate } from "@/lib/financial-visibility";
 
 const UPDATABLE_FIELDS = new Set(["dueDate", "status"]);
 
@@ -17,9 +17,30 @@ const UPDATABLE_FIELDS = new Set(["dueDate", "status"]);
 // through PATCH would bypass the void endpoint and its audit event.
 const PATCHABLE_STATUSES = new Set(["Draft", "Sent"]);
 
-export const GET = withAuth("finance.view",
+export const GET = withAuth(
   async (req: AuthedRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
     const auth = req.auth!;
+    const permissions = auth.permissions ?? [];
+    const hasFinanceView = permissions.includes("finance.view");
+    const isCandidate = auth.role === "CANDIDATE" || auth.roleNames.includes("CANDIDATE");
+    const isBroker =
+      auth.role === "EXTERNAL_BROKER" ||
+      auth.role === "B2B_AGENT" ||
+      auth.roleNames.includes("EXTERNAL_BROKER") ||
+      auth.roleNames.includes("B2B_AGENT");
+    if (!hasFinanceView && !isCandidate && !isBroker) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Missing permission: finance.view" } },
+        { status: 403 },
+      );
+    }
+    if (isB2BCandidate(auth)) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Invoices are not available for your channel." } },
+        { status: 403 },
+      );
+    }
+
     const resolvedParams = await (params ?? {});
     const { id } = resolvedParams;
 
@@ -35,10 +56,15 @@ export const GET = withAuth("finance.view",
     }
 
     // Record-level scoping: scoped roles only see invoices on orders they own.
-    const role = (auth as any).role;
-    const roleNames = (auth as any).roleNames ?? [];
-    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
-      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+    const isScoped =
+      auth.role === "SALES_BDC" ||
+      auth.role === "EXTERNAL_BROKER" ||
+      auth.role === "B2B_AGENT" ||
+      auth.role === "CANDIDATE" ||
+      auth.roleNames.includes("SALES_BDC") ||
+      auth.roleNames.includes("EXTERNAL_BROKER") ||
+      auth.roleNames.includes("B2B_AGENT") ||
+      auth.roleNames.includes("CANDIDATE");
 
     if (isScoped) {
       const orderOid = safeObjectId(doc.orderId);

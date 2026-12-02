@@ -9,6 +9,7 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { getDb } from "@/lib/db";
+import { signAccessToken } from "@/lib/api-auth";
 import { POST as createOrder } from "@/app/api/orders/route";
 import { PATCH as setStatus } from "@/app/api/orders/[id]/status/route";
 import { GET as listOrders } from "@/app/api/orders/route";
@@ -16,6 +17,7 @@ import {
   authedRequest,
   clearDb,
   seedClient,
+  seedInvoice,
   seedQualification,
   seedRto,
   seedAgent,
@@ -71,6 +73,31 @@ async function seedOrderWithPricing(overrides: Record<string, unknown> = {}) {
 async function GETOrders(token: string) {
   const { GET } = await import("@/app/api/orders/route");
   return GET(authedRequest("GET", "/api/orders", undefined, token));
+}
+
+async function GETInvoices(token: string) {
+  const { GET } = await import("@/app/api/invoices/route");
+  return GET(authedRequest("GET", "/api/invoices", undefined, token));
+}
+
+function makeCandidateToken(
+  userId: string,
+  email: string,
+  channelType: "IN_HOUSE_B2C" | "EXTERNAL_BROKER" | null,
+) {
+  return signAccessToken({
+    userId,
+    name: "Candidate",
+    email,
+    full_name: "Candidate",
+    role: "CANDIDATE",
+    roleNames: ["CANDIDATE"],
+    agency_name: null,
+    b2b_tier: "SILVER",
+    default_commission_pct: 0,
+    channelType,
+    permissions: ["clients.view", "documents.view", "orders.view"],
+  });
 }
 
 /* =========================================================================
@@ -527,5 +554,104 @@ describe("Phase 6 — Immutable snapshot verification", () => {
     expect(delivered.status).toBe("DELIVERED");
     expect(delivered.snapTrueRtoCost).toBe(1500);
     expect(delivered.snapSalePrice).toBe(5000);
+  });
+});
+
+/* =========================================================================
+ * 5. Candidate invoice scoping
+ * =========================================================================*/
+
+describe("Phase 6 — Candidate invoice scoping", () => {
+  beforeEach(async () => {
+    await clearDb();
+  });
+
+  async function seedInvoiceOrder(
+    clientEmail: string,
+    total: number,
+  ): Promise<{ clientId: ObjectId; orderId: ObjectId }> {
+    const clientId = await seedClient(undefined, "Test Client", clientEmail, {
+      id_points_verified: 100,
+    });
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const aId = await seedAgent();
+    const cId = await seedPriceCategory();
+    await seedPriceList(new ObjectId(), qId, cId, 5000, "AUD");
+    await seedSupplierRoute(qId, aId, rId, 1500);
+    await seedMapping(qId, rId);
+    const orderRes = await createOrder(
+      authedRequest("POST", "/api/orders", {
+        clientId: String(clientId),
+        qualificationId: String(qId),
+        salesAgentId: String(new ObjectId()),
+        sourceAgentId: String(aId),
+        rtoId: String(rId),
+        sellingPrice: 5000,
+      }),
+    );
+    const { order } = await json(orderRes);
+    await seedInvoice(new ObjectId(), order.id, total);
+    return { clientId, orderId: order.id };
+  }
+
+  it("B2C candidate gets own invoices with amounts", async () => {
+    await seedInvoiceOrder("cand-b2c@test.com", 5000);
+    const token = makeCandidateToken(
+      "u1",
+      "cand-b2c@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const res = await GETInvoices(token);
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.invoices.length).toBe(1);
+    expect(body.invoices[0].invoiceNumber).toBeDefined();
+    expect(body.invoices[0].total).toBe(5000);
+  });
+
+  it("B2B-channel candidate gets no invoice data", async () => {
+    await seedInvoiceOrder("cand-b2b@test.com", 5000);
+    const token = makeCandidateToken(
+      "u2",
+      "cand-b2b@test.com",
+      "EXTERNAL_BROKER",
+    );
+    const res = await GETInvoices(token);
+    expect(res.status).toBe(403);
+    const body = await json(res);
+    expect(body.error?.code).toBe("FORBIDDEN");
+    // No invoice payload should be returned.
+    expect(body.invoices).toBeUndefined();
+  });
+
+  it("candidate A cannot see candidate B invoices (cross-candidate denied)", async () => {
+    await seedInvoiceOrder("cand-a@test.com", 5000);
+    await seedInvoiceOrder("cand-b@test.com", 3000);
+
+    const tokenA = makeCandidateToken(
+      "uA",
+      "cand-a@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const resA = await GETInvoices(tokenA);
+    expect(resA.status).toBe(200);
+    const bodyA = await json(resA);
+    expect(bodyA.invoices).toHaveLength(1);
+    expect(bodyA.invoices[0].total).toBe(5000);
+    // Candidate A must not receive candidate B's invoice total.
+    expect(bodyA.invoices.some((i: any) => i.total === 3000)).toBe(false);
+
+    const tokenB = makeCandidateToken(
+      "uB",
+      "cand-b@test.com",
+      "IN_HOUSE_B2C",
+    );
+    const resB = await GETInvoices(tokenB);
+    expect(resB.status).toBe(200);
+    const bodyB = await json(resB);
+    expect(bodyB.invoices).toHaveLength(1);
+    expect(bodyB.invoices[0].total).toBe(3000);
+    expect(bodyB.invoices.some((i: any) => i.total === 5000)).toBe(false);
   });
 });

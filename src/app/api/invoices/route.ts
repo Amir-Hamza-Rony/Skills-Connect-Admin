@@ -16,7 +16,7 @@ import { enqueueSync } from "@/lib/quickbooks";
 import { defaultInvoiceExternalState } from "@/lib/invoice-integration";
 import { newTransactionCurrencyError } from "@/lib/pricing-validation";
 import type { InvoiceLineItem } from "@/lib/types";
-import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import { applyFinancialVisibility, isB2BCandidate } from "@/lib/financial-visibility";
 
 function invalidId() {
   return NextResponse.json(
@@ -59,9 +59,43 @@ function validateLineItems(
   return null;
 }
 
-export const GET = withAuth("finance.view",
+export const GET = withAuth(
   async (req: AuthedRequest) => {
     const auth = req.auth!;
+    const permissions = auth.permissions ?? [];
+
+    // finance.view holders (admin/accounts/ops) see all invoices per scoping.
+    // CANDIDATE (IN_HOUSE_B2C) sees only their own invoices via the order scoping
+    // below; EXTERNAL_BROKER sees only invoices on orders they own (Phase 4
+    // b2b_agent_id scoping). Everyone else needs finance.view.
+    const hasFinanceView = permissions.includes("finance.view");
+    const isCandidate = auth.role === "CANDIDATE" || auth.roleNames.includes("CANDIDATE");
+    const isBroker =
+      auth.role === "EXTERNAL_BROKER" ||
+      auth.role === "B2B_AGENT" ||
+      auth.roleNames.includes("EXTERNAL_BROKER") ||
+      auth.roleNames.includes("B2B_AGENT");
+    if (!hasFinanceView && !isCandidate && !isBroker) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Missing permission: finance.view" } },
+        { status: 403 },
+      );
+    }
+
+    // EXTERNAL_BROKER-channel candidates never see invoice data at all.
+    if (isB2BCandidate(auth)) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Invoices are not available for your channel." } },
+        { status: 403 },
+      );
+    }
+
+    // A CANDIDATE with no linked client record must see nothing (fail closed)
+    // rather than fall through to an unfiltered result set.
+    if (isCandidate && !isBroker && !auth.clientId) {
+      return NextResponse.json({ invoices: [], total: 0, page: 1, pageSize: 50, pages: 1 });
+    }
+
     const { searchParams } = req.nextUrl;
     const orderId = searchParams.get("orderId");
     const currency = searchParams.get("currency");
@@ -83,8 +117,15 @@ export const GET = withAuth("finance.view",
     // Record-level scoping: scoped roles only see invoices on orders they own.
     const role = (auth as any).role;
     const roleNames = (auth as any).roleNames ?? [];
-    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
-      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+    const isScoped =
+      role === "SALES_BDC" ||
+      role === "EXTERNAL_BROKER" ||
+      role === "B2B_AGENT" ||
+      role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") ||
+      roleNames.includes("EXTERNAL_BROKER") ||
+      roleNames.includes("B2B_AGENT") ||
+      roleNames.includes("CANDIDATE");
 
     const coll = await collection("invoices");
     const [docs, total] = await Promise.all([

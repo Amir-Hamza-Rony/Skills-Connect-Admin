@@ -17,11 +17,14 @@ export function DataTable<T extends { id: string }>({
   rows,
   emptyMessage,
   rowLabel,
+  onRowClick,
 }: {
   columns: Array<Column<T>>
   rows: T[]
   emptyMessage: string
   rowLabel?: (row: T) => string
+  /** When supplied, rows are clickable and keyboard-activatable. */
+  onRowClick?: (row: T) => void
 }) {
   if (rows.length === 0) {
     return (
@@ -52,7 +55,20 @@ export function DataTable<T extends { id: string }>({
             <tr
               key={row.id}
               aria-label={rowLabel?.(row)}
-              className="border-t transition-colors first:border-t-0 hover:bg-muted/40"
+              className={`border-t transition-colors first:border-t-0 hover:bg-muted/40${onRowClick ? " cursor-pointer focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring" : ""}`}
+              onClick={onRowClick ? () => onRowClick(row) : undefined}
+              onKeyDown={
+                onRowClick
+                  ? (event) => {
+                      if (event.key === "Enter" || event.key === " ") {
+                        event.preventDefault()
+                        onRowClick(row)
+                      }
+                    }
+                  : undefined
+              }
+              tabIndex={onRowClick ? 0 : undefined}
+              role={onRowClick ? "button" : undefined}
             >
               {columns.map((c) => (
                 <td key={c.key} className="px-4 py-3 align-middle">

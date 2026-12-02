@@ -5,13 +5,14 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
-import { createOrder, grossMargin, listClients, listOrders } from "@/lib/ops-store"
+import { createOrder, grossMargin, listAllDocuments, listClients, listOrders } from "@/lib/ops-store"
 import {
   agentLabel,
   listAgents,
@@ -20,7 +21,7 @@ import {
   qualificationLabel,
   rtoLabel,
 } from "@/lib/store"
-import type { Agent, Client, Order, Qualification, Rto } from "@/lib/types"
+import type { Agent, Client, Order, OrderDocument, Qualification, Rto } from "@/lib/types"
 import { ORDER_STATUS_GROUPS } from "@/lib/types"
 
 const inputCls =
@@ -59,6 +60,7 @@ export function OrdersPage() {
   const [fAgent, setFAgent] = useState("")
   const [fRto, setFRto] = useState("")
   const [fPay, setFPay] = useState("")
+  const [fChannel, setFChannel] = useState("")
 
   const [creating, setCreating] = useState(searchParams.get("client") !== null)
   const [clientId, setClientId] = useState(searchParams.get("client") ?? "")
@@ -70,6 +72,11 @@ export function OrdersPage() {
   const [otherCost, setOtherCost] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
+  // Section 4A candidate drawer (staff Applications list).
+  const [drawerOrder, setDrawerOrder] = useState<Order | null>(null)
+  const [drawerDocs, setDrawerDocs] = useState<OrderDocument[] | null>(null)
+  const [drawerDocsError, setDrawerDocsError] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
@@ -104,9 +111,10 @@ export function OrdersPage() {
           (!fQual || o.qualificationId === fQual) &&
           (!fAgent || o.salesAgentId === fAgent || o.sourceAgentId === fAgent) &&
           (!fRto || o.rtoId === fRto) &&
-          (!fPay || o.paymentStatus === fPay),
+          (!fPay || o.paymentStatus === fPay) &&
+          (!fChannel || (o.channelType ?? "") === fChannel),
       ),
-    [orders, fStatus, fQual, fAgent, fRto, fPay],
+    [orders, fStatus, fQual, fAgent, fRto, fPay, fChannel],
   )
 
   const currentFilter = useMemo(
@@ -116,8 +124,9 @@ export function OrdersPage() {
       agentId: fAgent,
       rtoId: fRto,
       paymentStatus: fPay,
+      channelType: fChannel,
     }),
-    [fStatus, fQual, fAgent, fRto, fPay],
+    [fStatus, fQual, fAgent, fRto, fPay, fChannel],
   )
 
   function applyFilter(f: ViewFilter) {
@@ -126,12 +135,36 @@ export function OrdersPage() {
     setFAgent(f.agentId ?? "")
     setFRto(f.rtoId ?? "")
     setFPay(f.paymentStatus ?? "")
+    setFChannel(f.channelType ?? "")
   }
 
   function closeCreate() {
     setCreating(false)
     router.replace(pathname, { scroll: false })
   }
+
+  /**
+   * Section 4A drawer: clicking a staff Applications row opens the candidate
+   * slide-over (Profile, 100-Point ID, Evidence Vault). Documents come from the
+   * already-scoped GET /api/documents; the candidate's own documents are the
+   * records whose clientId matches the order's clientId.
+   */
+  async function openDrawer(o: Order) {
+    setDrawerOrder(o)
+    setDrawerDocs(null)
+    setDrawerDocsError(null)
+    try {
+      const docs = await listAllDocuments()
+      setDrawerDocs(docs.filter((d) => d.clientId === o.clientId))
+    } catch {
+      setDrawerDocs([])
+      setDrawerDocsError("Evidence Vault could not be loaded.")
+    }
+  }
+
+  const drawerClient = drawerOrder ? clientById.get(drawerOrder.clientId) : undefined
+  const drawerIdPoints = drawerClient?.idPointsVerified ?? drawerClient?.id_points_verified ?? 0
+  const drawerIdPercent = Math.min((drawerIdPoints / 100) * 100, 100)
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -184,7 +217,7 @@ export function OrdersPage() {
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => setCreating(true)}>
-            New enrolment
+            New Application
           </Button>
         </div>
       </div>
@@ -224,6 +257,11 @@ export function OrdersPage() {
             <option key={s} value={s}>{s}</option>
           ))}
         </select>
+        <select aria-label="Filter by channel" value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={inputCls}>
+          <option value="">All channels</option>
+          <option value="IN_HOUSE_B2C">IN_HOUSE_B2C</option>
+          <option value="EXTERNAL_B2B">EXTERNAL_B2B</option>
+        </select>
       </div>
 
       <SavedViewsBar
@@ -238,6 +276,7 @@ export function OrdersPage() {
         rows={visible}
         emptyMessage="No enrolments match these filters."
         rowLabel={(o) => `${clientById.get(o.clientId)?.legalName ?? o.id} — ${qualById.get(o.qualificationId)?.code ?? ""}`}
+        onRowClick={openDrawer}
         columns={[
           {
             key: "client",
@@ -271,8 +310,13 @@ export function OrdersPage() {
             ),
           },
           {
+            key: "channel",
+            label: "Channel",
+            render: (o) => <Badge variant="secondary">{o.channelType ?? "—"}</Badge>,
+          },
+          {
             key: "money",
-            label: "Price / Margin",
+            label: "PRICE",
             render: (o) => (
               <span className="tabular-nums">{aud(o.sellingPrice)} <span className="text-muted-foreground">/ {aud(grossMargin(o))}</span></span>
             ),
@@ -383,6 +427,149 @@ export function OrdersPage() {
           </div>
         </form>
       </Dialog>
+
+      {/* Section 4A candidate drawer — staff Applications list */}
+      {drawerOrder && (
+        <div className="fixed inset-0 z-50 flex items-start justify-end">
+          <div
+            className="absolute inset-0 bg-black/60"
+            onClick={() => setDrawerOrder(null)}
+            aria-hidden
+          />
+          <aside
+            role="dialog"
+            aria-modal="true"
+            aria-label="Candidate drawer"
+            className="relative ml-auto h-full w-full max-w-md overflow-y-auto border-l border-border bg-card p-4 shadow-xl sm:p-6"
+          >
+            <div className="flex items-start justify-between gap-3 border-b pb-3">
+              <div>
+                <h2 className="text-base font-semibold leading-tight">Candidate Drawer</h2>
+                <p className="mt-0.5 text-sm text-muted-foreground">
+                  {drawerClient?.legalName ?? drawerOrder.clientId} · {drawerClient?.email ?? "—"}
+                </p>
+              </div>
+              <button
+                type="button"
+                onClick={() => setDrawerOrder(null)}
+                aria-label="Close candidate drawer"
+                className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+              >
+                ✕
+              </button>
+            </div>
+
+            <div className="mt-4 space-y-4">
+              <Card className="p-3">
+                <CardHeader>
+                  <CardTitle className="text-sm">Profile</CardTitle>
+                  <CardDescription className="text-xs">
+                    Applicant record · application {drawerOrder.id.slice(-8)}
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  <dl className="space-y-1 text-sm">
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Legal name</dt>
+                      <dd className="font-medium">{drawerClient?.legalName ?? "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Preferred name</dt>
+                      <dd>{drawerClient?.preferredName || "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Email</dt>
+                      <dd className="truncate text-muted-foreground">{drawerClient?.email ?? "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Phone</dt>
+                      <dd>{drawerClient?.phone || "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Status</dt>
+                      <dd><Badge variant="secondary">{drawerClient?.status ?? "—"}</Badge></dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Qualification</dt>
+                      <dd>{qualById.get(drawerOrder.qualificationId)?.code ?? "—"}</dd>
+                    </div>
+                  </dl>
+                </CardContent>
+              </Card>
+
+              <Card className="p-3">
+                <CardHeader>
+                  <CardTitle className="text-sm">USI Number</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="flex items-start justify-between gap-2">
+                    <p className="text-sm text-muted-foreground">
+                      Not exposed by any staff-facing API. The client serializer
+                      deliberately withholds <code>usiNumber</code> as PII
+                      (client-validation.ts).
+                    </p>
+                    <Badge variant="outline">Restricted</Badge>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="p-3">
+                <CardHeader>
+                  <CardTitle className="text-sm">100-Point ID</CardTitle>
+                </CardHeader>
+                <CardContent>
+                  <div className="space-y-2">
+                    <div className="h-2 w-full rounded-full bg-secondary/30">
+                      <div
+                        className="h-2 rounded-full bg-primary transition-all duration-500"
+                        style={{ width: `${drawerIdPercent}%` }}
+                      />
+                    </div>
+                    <div className="flex items-center justify-between text-sm">
+                      <span>{drawerIdPoints} of 100 verified</span>
+                      <Badge variant={drawerIdPoints >= 100 ? "success" : "warning"}>
+                        {drawerIdPoints >= 100 ? "Fully Verified" : "In Progress"}
+                      </Badge>
+                    </div>
+                  </div>
+                </CardContent>
+              </Card>
+
+              <Card className="p-3">
+                <CardHeader>
+                  <CardTitle className="text-sm">Evidence Vault</CardTitle>
+                  <CardDescription className="text-xs">
+                    Scoped documents for this candidate
+                  </CardDescription>
+                </CardHeader>
+                <CardContent>
+                  {drawerDocs === null ? (
+                    <Skeleton className="h-10 w-full" />
+                  ) : drawerDocs.length === 0 ? (
+                    <p className="text-sm text-muted-foreground">
+                      {drawerDocsError ?? "No documents uploaded for this candidate."}
+                    </p>
+                  ) : (
+                    <ul className="space-y-1">
+                      {drawerDocs.map((d) => (
+                        <li
+                          key={d.id}
+                          className="flex items-center justify-between gap-2 rounded p-1.5 text-sm hover:bg-muted/40"
+                        >
+                          <span className="truncate">{d.fileName || d.type}</span>
+                          <Badge variant="secondary" className="shrink-0 text-xs">
+                            {d.status ?? "—"}
+                          </Badge>
+                        </li>
+                      ))}
+                    </ul>
+                  )}
+                </CardContent>
+              </Card>
+            </div>
+          </aside>
+        </div>
+      )}
     </div>
   )
 }

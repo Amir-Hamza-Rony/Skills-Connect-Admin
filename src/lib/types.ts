@@ -394,6 +394,8 @@ export interface Client {
   updatedAt?: string
   /** 100-Point ID check (Phase 6). RECEIVED blocked when < 100. */
   id_points_verified?: number | null
+  /** Canonical API spelling returned by the public client serializer. */
+  idPointsVerified?: number | null
 }
 
 export interface StatusChange {

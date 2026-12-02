@@ -179,5 +179,6 @@ export function toPublicClient(doc: Record<string, any>): Record<string, unknown
     externalReferrerName: doc.externalReferrerName ?? null,
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt ?? null,
+    idPointsVerified: doc.id_points_verified ?? null,
   };
 }

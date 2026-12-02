@@ -95,6 +95,17 @@ export default function ApplicantLayout({ children }: { children: ReactNode }) {
             >
               Certificate
             </a>
+            {user.channelType === "IN_HOUSE_B2C" && (
+              <a
+                href="/applicant/invoices"
+                className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
+                  pathname.startsWith("/applicant/invoices") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary"
+                }`}
+                onClick={() => setNavOpen(false)}
+              >
+                My Invoices
+              </a>
+            )}
           </nav>
           <div className="mt-auto p-4 border-t border-border">
             <Button
@@ -139,5 +150,6 @@ function pageTitle(pathname: string): string {
   if (pathname.startsWith("/applicant/avetmiss")) return "Enrolment Form"
   if (pathname.startsWith("/applicant/evidence")) return "Evidence Upload"
   if (pathname.startsWith("/applicant/certificate")) return "Certificate"
+  if (pathname.startsWith("/applicant/invoices")) return "My Invoices"
   return "Applicant Portal"
 }
