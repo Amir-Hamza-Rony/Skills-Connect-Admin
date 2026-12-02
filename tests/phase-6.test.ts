@@ -9,10 +9,11 @@ import { describe, it, expect, beforeEach } from "vitest";
 import { ObjectId } from "mongodb";
 
 import { getDb } from "@/lib/db";
+import { ROLE_PERMISSIONS } from "@/lib/permissions";
 import { signAccessToken } from "@/lib/api-auth";
-import { POST as createOrder } from "@/app/api/orders/route";
+import { POST as createOrder, GET as listOrders } from "@/app/api/orders/route";
+import { GET as getOrder } from "@/app/api/orders/[id]/route";
 import { PATCH as setStatus } from "@/app/api/orders/[id]/status/route";
-import { GET as listOrders } from "@/app/api/orders/route";
 import {
   authedRequest,
   clearDb,
@@ -653,5 +654,136 @@ describe("Phase 6 — Candidate invoice scoping", () => {
     expect(bodyB.invoices).toHaveLength(1);
     expect(bodyB.invoices[0].total).toBe(3000);
     expect(bodyB.invoices.some((i: any) => i.total === 5000)).toBe(false);
+  });
+});
+
+/* =========================================================================
+ * Fix C — ACCOUNTS read access to scopes endpoints (Manual v6.0 §6 row 2a)
+ * Fix D — Staff-view margin = Tbilled − Capproved from the immutable snapshot
+ * =========================================================================*/
+
+describe("Fix C/D — ACCOUNTS scopes read + staff-view margin formula", () => {
+  beforeEach(async () => {
+    await clearDb();
+  });
+
+  async function seedScope(
+    qualificationId: ObjectId,
+    issuingRtoId: ObjectId,
+    trueRtoCost = 1000,
+    approvedInternalCost = 2000,
+  ) {
+    const db = await getDb();
+    const result = await db.collection("rto_qualification_scopes").insertOne({
+      qualificationId,
+      issuingRtoId,
+      deliveryMode: "CLASSROOM",
+      trueRtoCost,
+      approvedInternalCost,
+      currency: "AUD",
+      status: "active",
+      effectiveFrom: new Date("2026-01-01"),
+      effectiveTo: null,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+    return String(result.insertedId);
+  }
+
+  function accountsToken() {
+    return makeToken(["ACCOUNTS"], ROLE_PERMISSIONS.ACCOUNTS);
+  }
+
+  /* ---------- Fix C: ACCOUNTS read access to the three scopes endpoints ---------- */
+
+  it("ACCOUNTS GET /api/scopes returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const scopeId = await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/scopes/route");
+    const res = await GET(authedRequest("GET", "/api/scopes", undefined, token));
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    const item = (body.items ?? []).find((i: any) => i.id === scopeId);
+    expect(item).toBeDefined();
+    expect(item.trueRtoCost).toBe(1000);
+    expect(item.approvedInternalCost).toBe(2000);
+  });
+
+  it("ACCOUNTS GET /api/scopes/[id] returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    const scopeId = await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/scopes/[id]/route");
+    const res = await GET(
+      authedRequest("GET", `/api/scopes/${scopeId}`, undefined, token),
+      { params: { id: scopeId } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    expect(body.scope.trueRtoCost).toBe(1000);
+    expect(body.scope.approvedInternalCost).toBe(2000);
+  });
+
+  it("ACCOUNTS GET /api/qualifications/[id]/scopes returns 200 with trueRtoCost and approvedInternalCost", async () => {
+    const qId = await seedQualification();
+    const rId = await seedRto();
+    await seedScope(qId, rId);
+    const token = accountsToken();
+    const { GET } = await import("@/app/api/qualifications/[id]/scopes/route");
+    const res = await GET(
+      authedRequest("GET", `/api/qualifications/${qId}/scopes`, undefined, token),
+      { params: { id: qId } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    const item = (body.items ?? []).find((i: any) => i.approvedInternalCost === 2000);
+    expect(item).toBeDefined();
+    expect(item.trueRtoCost).toBe(1000);
+    expect(item.approvedInternalCost).toBe(2000);
+  });
+
+  /* ---------- Fix D: staff-view margin = Tbilled − Capproved from snapshot ---------- */
+
+  it("staff-view margin = Tbilled − Capproved from snapshot (5000 − 3000 = 2000)", async () => {
+    const { order } = await seedOrderWithPricing();
+
+    // Lock the order so the snapshot fields are written:
+    // snapTotalBilled = sellingPrice + feeTotal = 5000,
+    // snapApprovedInternalCost = 3000.
+    await setStatus(
+      authedRequest("PATCH", `/api/orders/${order.id}/status`, { status: "RECEIVED" }),
+      { params: { id: order.id } },
+    );
+
+    const token = accountsToken();
+    const res = await getOrder(
+      authedRequest("GET", `/api/orders/${order.id}`, undefined, token),
+      { params: { id: order.id } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    // Staff-view margin follows Manual v6.0 §6 Channel B: Tbilled − Capproved.
+    expect(body.grossMargin).toBe(2000);
+  });
+
+  it("staff-view margin for DRAFT order = live Tbilled − live Capproved (5000 + 0 − 3000 = 2000)", async () => {
+    const { order } = await seedOrderWithPricing();
+
+    // DRAFT order: no snapshot fields yet. Live Tbilled = sellingPrice + feeTotal = 5000 + 0 = 5000.
+    // Live Capproved = approvedInternalCost = 3000. Margin = 5000 − 3000 = 2000.
+    // (Snapshot fields are only populated on the orders list route / after RECEIVED.)
+
+    const token = accountsToken();
+    const res = await getOrder(
+      authedRequest("GET", `/api/orders/${order.id}`, undefined, token),
+      { params: { id: order.id } },
+    );
+    expect(res.status).toBe(200);
+    const body = await json(res);
+    // DRAFT branch: live Tbilled − live Capproved, NOT supplierCostSnapshot.
+    expect(body.grossMargin).toBe(2000);
   });
 });

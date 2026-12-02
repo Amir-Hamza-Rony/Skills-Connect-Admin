@@ -139,7 +139,7 @@ describe("Security hotfix — F9/F8 order detail field visibility", () => {
       expect(keyIn(body, "supplierCostSnapshot")).toBe(admin);
       expect(keyIn(body, "grossMargin")).toBe(price);
       expect(keyIn(body, "sellingPrice")).toBe(price);
-      if (admin) expect(body.grossMargin).toBe(3000); // 5000 - 1500 - 500
+      if (admin) expect(body.grossMargin).toBe(5000); // DRAFT: sellingPrice + feeTotal − approvedInternalCost = 5000 + 0 − 0
     }
   });
 });

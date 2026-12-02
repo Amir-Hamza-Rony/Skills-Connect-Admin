@@ -38,7 +38,24 @@ export const GET = withAuth("orders.view",
       return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });
     }
 
-    const margin = order.sellingPrice - order.supplierCostSnapshot - (order.otherCost ?? 0);
+    // Staff-view margin per Manual v6.0 §6 (Channel B):
+    //   Sales Margin = Tbilled − Capproved, computed from the immutable
+    //   snapshot fields so a locked order's margin never moves when master
+    //   costs are later edited. For DRAFT orders (no snapshot yet) fall back
+    //   to the current live values: live Tbilled (sale price + additional
+    //   fees − discount; no live discount field on DRAFT orders, so discount
+    //   is 0) − live Capproved (the order's approved internal cost).
+    const snapTotalBilled = order.snapTotalBilled ?? null
+    const snapApprovedInternalCost = order.snapApprovedInternalCost ?? null
+    let margin: number
+    if (snapTotalBilled != null && snapApprovedInternalCost != null) {
+      margin = snapTotalBilled - snapApprovedInternalCost
+    } else {
+      // DRAFT (no snapshot yet): compute from current live values.
+      const liveTbilled = (order.sellingPrice ?? 0) + (order.feeTotal ?? 0)
+      const liveCapproved = order.approvedInternalCost ?? 0
+      margin = liveTbilled - liveCapproved
+    }
     const item: Record<string, unknown> = {
       id: String(order._id),
       clientId: String(order.clientId),
@@ -67,9 +84,11 @@ export const GET = withAuth("orders.view",
         auth.roleNames.includes("SUPER_ADMIN") || auth.roleNames.includes("ADMIN")) {
       item.supplierCostSnapshot = order.supplierCostSnapshot;
     }
-    // Security hotfix: grossMargin is derived from the masked supplier cost,
-    // so it is removed for BDC / B2B_AGENT; sellingPrice is removed for
-    // B2B_AGENT. The calculation itself is unchanged.
+    // Security hotfix: grossMargin is the staff-view margin (Tbilled − Capproved
+    // from the immutable snapshot, or live values for DRAFT orders). It is
+    // removed for BDC / B2B_AGENT by applyFinancialVisibility; sellingPrice is
+    // removed for B2B_AGENT. The separate True Net Profit figure (Tbilled − CRTO
+    // − commission) used by full-access roles/profit analytics is not touched here.
     applyFinancialVisibility(auth, item);
     return NextResponse.json(item);
   },

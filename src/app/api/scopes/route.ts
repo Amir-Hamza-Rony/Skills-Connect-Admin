@@ -22,9 +22,16 @@ function invalidId() {
 export const GET = withAuth(
   async (req: AuthedRequest) => {
     const auth = req.auth as { roleNames?: string[]; permissions?: string[] }
+    // ACCOUNTS is granted read (GET) access to the scopes endpoints so the
+    // provider matrix can be loaded with trueRtoCost AND approvedInternalCost
+    // (Manual v6.0 §6 row 2a: Accounts = Full Access). No write/manage
+    // permission is granted: POST/PATCH/DELETE still require SUPER_ADMIN or
+    // qualifications.manage / scopes.manage, unchanged.
+    const isAccounts = auth?.roleNames?.includes("ACCOUNTS")
     if (
       !auth?.roleNames?.includes("SUPER_ADMIN") &&
-      !auth?.permissions?.includes("scopes.manage")
+      !auth?.permissions?.includes("scopes.manage") &&
+      !isAccounts
     ) {
       return NextResponse.json(
         { error: { code: "FORBIDDEN", message: "Missing permission: scopes.manage" } },
