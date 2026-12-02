@@ -80,7 +80,7 @@ export function ManagementDashboard() {
         {
           title: "Sales & Collection",
           kpis: [
-            k("Total Sales", `${orders.length} active orders`, TrendingUp, aud(sales)),
+            k("Total Sales", `${orders.length} active enrolments`, TrendingUp, aud(sales)),
             k("Collected", "Allocated payments", Wallet, aud(summary.collected ?? 0)),
             k("Outstanding", "Unpaid balances", Hourglass, aud(summary.outstanding ?? 0)),
             k("Overdue", "Overdue invoices", AlarmClock, overdueInv),

@@ -149,7 +149,7 @@ describe("Phase 4 — dashboard analytics API: role scoping", () => {
     expect(res.status).toBe(200);
     const body = await json(res);
 
-    expect(body.role).toBe("ADMIN");
+    expect(body.role).toBe("SUPER_ADMIN");
     expect(body.scope.orders).toBe(3);
     expect(body.availability.finance.available).toBe(true);
     expect(body.tables.invoices).toEqual([]);
@@ -162,7 +162,7 @@ describe("Phase 4 — dashboard analytics API: role scoping", () => {
     expect(res.status).toBe(200);
     const body = await json(res);
 
-    expect(body.role).toBe("BDC");
+    expect(body.role).toBe("SALES_BDC");
     expect(body.scope.scoped).toBe(true);
     expect(body.scope.orders).toBe(1);
     expect(body.scope.clients).toBe(1);
@@ -190,7 +190,7 @@ describe("Phase 4 — dashboard analytics API: role scoping", () => {
     expect(res.status).toBe(200);
     const body = await json(res);
 
-    expect(body.role).toBe("B2B_AGENT");
+    expect(body.role).toBe("EXTERNAL_BROKER");
     expect(body.scope.scoped).toBe(true);
     expect(body.scope.orders).toBe(1);
     expect(body.scope.clients).toBe(1);

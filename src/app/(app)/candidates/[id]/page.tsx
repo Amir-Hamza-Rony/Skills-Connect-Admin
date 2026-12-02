@@ -58,7 +58,7 @@ export default function ClientDetailPage() {
   if (!client || !orders) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
-        <Skeleton className="h-10 w-56" aria-label="Loading client" />
+        <Skeleton className="h-10 w-56" aria-label="Loading applicant" />
         <Skeleton className="h-64 w-full" />
       </div>
     )

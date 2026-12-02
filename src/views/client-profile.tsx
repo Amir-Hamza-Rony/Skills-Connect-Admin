@@ -135,7 +135,7 @@ export function ClientProfilePage() {
   if (client === undefined) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
-        <Skeleton className="h-24 w-full" aria-label="Loading client" />
+        <Skeleton className="h-24 w-full" aria-label="Loading applicant" />
         <Skeleton className="h-64 w-full" />
       </div>
     )

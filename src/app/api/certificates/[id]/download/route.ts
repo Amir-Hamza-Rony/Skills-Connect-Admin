@@ -32,6 +32,11 @@ export const GET = withAuth(
       return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this certificate." } }, { status: 403 });
     }
 
+    // Certificate download is only available when the application has reached DELIVERED status.
+    if (!order || order.status !== "DELIVERED") {
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Certificate download is only available once the application is delivered." } }, { status: 403 });
+    }
+
     await writeDocumentAccessLog({
       documentId: String(certId),
       actorId: actor.userId,

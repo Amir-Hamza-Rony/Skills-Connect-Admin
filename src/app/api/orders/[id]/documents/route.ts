@@ -3,7 +3,7 @@
  */
 
 import { NextResponse } from "next/server";
-import { withAuth, type AuthedRequest } from "@/middleware/auth";
+import { withAuth, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 
 export const GET = withAuth(
@@ -14,6 +14,18 @@ export const GET = withAuth(
     const oid = safeObjectId(id);
     if (!oid) {
       return NextResponse.json({ error: { code: "INVALID_ID", message: "Invalid order id." } }, { status: 400 });
+    }
+
+    // --- Order access: reuse the Phase 4 checkOrderAccess rules so the list
+    // path is scoped the same way as download / review / upload. Admins see
+    // everything; other roles only see documents on orders they own. ---
+    const actor = (req as AuthedRequest).auth!;
+    const order = await (await collection("orders")).findOne({ _id: oid });
+    if (!checkOrderAccess(actor, order ?? {})) {
+      return NextResponse.json(
+        { error: { code: "FORBIDDEN", message: "Not authorized to access these documents." } },
+        { status: 403 },
+      );
     }
 
     const coll = await collection("documents");

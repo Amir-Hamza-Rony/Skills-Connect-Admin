@@ -8,14 +8,15 @@
  * issued invoice.
  */
 
-import { NextRequest, NextResponse } from "next/server";
-import { withAuth, requirePermission, type AuthedRequest } from "@/middleware/auth";
+import { NextResponse } from "next/server";
+import { withAuth, requirePermission, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { enqueueSync } from "@/lib/quickbooks";
 import { defaultInvoiceExternalState } from "@/lib/invoice-integration";
 import { newTransactionCurrencyError } from "@/lib/pricing-validation";
-import type { Currency, InvoiceLineItem, QBSyncStatus2 } from "@/lib/types";
+import type { InvoiceLineItem } from "@/lib/types";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 function invalidId() {
   return NextResponse.json(
@@ -60,6 +61,7 @@ function validateLineItems(
 
 export const GET = withAuth("finance.view",
   async (req: AuthedRequest) => {
+    const auth = req.auth!;
     const { searchParams } = req.nextUrl;
     const orderId = searchParams.get("orderId");
     const currency = searchParams.get("currency");
@@ -78,6 +80,12 @@ export const GET = withAuth("finance.view",
     if (status) filter.status = status;
     if (qbSyncStatus) filter.qbSyncStatus = qbSyncStatus;
 
+    // Record-level scoping: scoped roles only see invoices on orders they own.
+    const role = (auth as any).role;
+    const roleNames = (auth as any).roleNames ?? [];
+    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+
     const coll = await collection("invoices");
     const [docs, total] = await Promise.all([
       coll
@@ -89,27 +97,47 @@ export const GET = withAuth("finance.view",
       coll.countDocuments(filter),
     ]);
 
+    let orderIds: Set<string> | null = null;
+    if (isScoped) {
+      const orders = await (await collection("orders")).find({}).toArray();
+      const accessibleOrderIds = new Set<string>();
+      for (const order of orders) {
+        if (checkOrderAccess(auth as any, order)) {
+          accessibleOrderIds.add(String(order._id));
+        }
+      }
+      orderIds = accessibleOrderIds;
+    }
+
+    const invoices = docs.map((d: any) => ({
+      id: String(d._id),
+      orderId: String(d.orderId),
+      invoiceNumber: d.invoiceNumber,
+      total: d.total,
+      currency: d.currency,
+      issueDate: d.issueDate,
+      dueDate: d.dueDate,
+      status: d.status,
+      lineItems: d.lineItems,
+      history: d.history,
+      qbReference: d.qbReference,
+      qbSyncStatus: d.qbSyncStatus,
+      external: d.external ?? null,
+      createdAt: d.createdAt,
+    }));
+
+    // Apply record-level scoping: drop invoices on orders the user doesn't own.
+    let filteredInvoices = invoices;
+    if (orderIds) {
+      filteredInvoices = invoices.filter((inv: any) => orderIds.has(String(inv.orderId)));
+    }
+
     return NextResponse.json({
-      invoices: docs.map((d: any) => ({
-        id: String(d._id),
-        orderId: String(d.orderId),
-        invoiceNumber: d.invoiceNumber,
-        total: d.total,
-        currency: d.currency,
-        issueDate: d.issueDate,
-        dueDate: d.dueDate,
-        status: d.status,
-        lineItems: d.lineItems,
-        history: d.history,
-        qbReference: d.qbReference,
-        qbSyncStatus: d.qbSyncStatus,
-        external: d.external ?? null,
-        createdAt: d.createdAt,
-      })),
-      total,
+      invoices: applyFinancialVisibility(auth as any, filteredInvoices),
+      total: orderIds ? filteredInvoices.length : total,
       page,
       pageSize,
-      pages: Math.max(1, Math.ceil(total / pageSize)),
+      pages: Math.max(1, Math.ceil((orderIds ? filteredInvoices.length : total) / pageSize)),
     });
   },
 );

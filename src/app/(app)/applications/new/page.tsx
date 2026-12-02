@@ -11,7 +11,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
-import { listQualifications, listRtos } from "@/lib/store"
+import { listQualifications, listRtos, listScopes } from "@/lib/store"
 import type { Qualification, Rto } from "@/lib/types"
 
 const inputCls =
@@ -29,19 +29,100 @@ export default function Level1IntakePage() {
   const [email, setEmail] = useState("")
   const [mobile, setMobile] = useState("")
   const [interestedQualification, setInterestedQualification] = useState("")
+  const [deliveryMode, setDeliveryMode] = useState<"RPL" | "ONLINE" | "CLASSROOM" | "">("")
   const [issuingRtoId, setIssuingRtoId] = useState("")
+  const [intermediaryPartnerId, setIntermediaryPartnerId] = useState<string | null>(null)
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ id: string; enrollmentCode: string; channelType: string } | null>(null)
+  const [filteredRtos, setFilteredRtos] = useState<Rto[]>([])
+  const [filteredPartners, setFilteredPartners] = useState<{ id: string | null; name: string }[]>([])
+  const [scopeNote, setScopeNote] = useState<string | null>(null)
 
   useEffect(() => {
     void (async () => {
       const [q, r] = await Promise.all([listQualifications(), listRtos()])
       setQuals(q)
       setRtos(r)
+      setFilteredRtos(r)
       setLoading(false)
     })()
   }, [])
+
+  useEffect(() => {
+    void (async () => {
+      if (!interestedQualification || !deliveryMode) {
+        setFilteredRtos(rtos)
+        setFilteredPartners([])
+        setIssuingRtoId("")
+        setIntermediaryPartnerId(null)
+        setScopeNote(null)
+        return
+      }
+      try {
+        const scopes = await listScopes({
+          qualificationId: interestedQualification,
+          deliveryMode,
+          status: "active",
+        })
+        if (scopes.length === 0) {
+          setFilteredRtos([])
+          setFilteredPartners([])
+          setIssuingRtoId("")
+          setIntermediaryPartnerId(null)
+          setScopeNote(
+            "No active scopes found for this qualification and delivery mode. Please ask an admin to create a qualification → RTO scope first.",
+          )
+          return
+        }
+        const rtoIds = new Set(scopes.map((s) => s.issuingRtoId))
+        const filtered = rtos.filter((r) => rtoIds.has(r.id))
+        setFilteredRtos(filtered)
+        setScopeNote(null)
+      } catch {
+        setFilteredRtos([])
+        setFilteredPartners([])
+        setIssuingRtoId("")
+        setIntermediaryPartnerId(null)
+        setScopeNote("Could not load scopes for this qualification.")
+      }
+    })
+  }, [interestedQualification, deliveryMode, rtos])
+
+  useEffect(() => {
+    void (async () => {
+      if (!interestedQualification || !deliveryMode || !issuingRtoId) {
+        setFilteredPartners([])
+        setIntermediaryPartnerId(null)
+        return
+      }
+      try {
+        const scopes = await listScopes({
+          qualificationId: interestedQualification,
+          issuingRtoId,
+          deliveryMode,
+          status: "active",
+        })
+        if (scopes.length === 0) {
+          setFilteredPartners([])
+          setIntermediaryPartnerId(null)
+          return
+        }
+        const partners = scopes.map((s) => ({
+          id: s.intermediaryPartnerId,
+          name: s.intermediaryPartnerId ? `Partner ${s.intermediaryPartnerId}` : "Direct (no partner)",
+        }))
+        setFilteredPartners(partners)
+      } catch {
+        setFilteredPartners([])
+        setIntermediaryPartnerId(null)
+      }
+    })
+  }, [interestedQualification, deliveryMode, issuingRtoId])
+
+  useEffect(() => {
+    setIntermediaryPartnerId(null)
+  }, [issuingRtoId])
 
   const isBroker = user?.roleNames?.includes("B2B_AGENT") || user?.roleNames?.includes("EXTERNAL_BROKER") || user?.role === "B2B_AGENT" || user?.role === "EXTERNAL_BROKER"
 
@@ -63,7 +144,9 @@ export default function Level1IntakePage() {
           email: email.trim(),
           mobile: mobile.trim(),
           interestedQualification: interestedQualification || undefined,
+          deliveryMode: deliveryMode || undefined,
           issuingRtoId: issuingRtoId || undefined,
+          intermediaryPartnerId: intermediaryPartnerId || undefined,
         }),
       })
       const data = await res.json()
@@ -216,7 +299,12 @@ export default function Level1IntakePage() {
                       <select
                         id="l1-qual"
                         value={interestedQualification}
-                        onChange={(e) => setInterestedQualification(e.target.value)}
+                        onChange={(e) => {
+                          setInterestedQualification(e.target.value)
+                          setDeliveryMode("")
+                          setIssuingRtoId("")
+                          setIntermediaryPartnerId(null)
+                        }}
                         className={inputCls}
                       >
                         <option value="">Select a qualification…</option>
@@ -228,6 +316,25 @@ export default function Level1IntakePage() {
                       </select>
                     </div>
                     <div className="space-y-2">
+                      <Label htmlFor="l1-mode">Delivery Mode</Label>
+                      <select
+                        id="l1-mode"
+                        value={deliveryMode}
+                        onChange={(e) => {
+                          setDeliveryMode(e.target.value as "RPL" | "ONLINE" | "CLASSROOM")
+                          setIssuingRtoId("")
+                          setIntermediaryPartnerId(null)
+                        }}
+                        className={inputCls}
+                        disabled={!interestedQualification}
+                      >
+                        <option value="">Select delivery mode…</option>
+                        <option value="RPL">RPL</option>
+                        <option value="ONLINE">Online</option>
+                        <option value="CLASSROOM">Classroom</option>
+                      </select>
+                    </div>
+                    <div className="space-y-2">
                       <Label htmlFor="l1-rto">Issuing RTO / Partner</Label>
                       <select
                         id="l1-rto"
@@ -236,14 +343,36 @@ export default function Level1IntakePage() {
                         className={inputCls}
                       >
                         <option value="">Select an RTO / partner…</option>
-                        {rtos.map((r) => (
-                          <option key={r.id} value={r.id}>
-                            {r.tradingName ?? r.legalName} ({r.rtoCode})
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                  </CardContent>
+                    {filteredRtos.map((r) => (
+                      <option key={r.id} value={r.id}>
+                        {r.tradingName ?? r.legalName} ({r.rtoCode})
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                <div className="space-y-2">
+                  <Label htmlFor="l1-partner">Intermediary Partner</Label>
+                  <select
+                    id="l1-partner"
+                    value={intermediaryPartnerId ?? ""}
+                    onChange={(e) =>
+                      setIntermediaryPartnerId(e.target.value ? e.target.value : null)
+                    }
+                    className={inputCls}
+                    disabled={issuingRtoId === "" || filteredPartners.length === 0}
+                  >
+                    <option value="">Select partner…</option>
+                    {filteredPartners.map((p) => (
+                      <option key={String(p.id)} value={p.id ?? ""}>
+                        {p.name}
+                      </option>
+                    ))}
+                  </select>
+                </div>
+                {scopeNote && (
+                  <p className="text-sm text-warning">{scopeNote}</p>
+                )}
+              </CardContent>
                 </Card>
                 {error && (
                   <p role="alert" className="text-sm text-destructive">{error}</p>

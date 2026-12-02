@@ -11,13 +11,12 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, requirePermission } from "@/middleware/auth";
-import type { AuthedRequest } from "@/middleware/auth";
+import { withAuth, requirePermission, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId, getClient } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import { enqueueSync } from "@/lib/quickbooks";
-import { checkOrderAccess } from "@/middleware/auth";
 import { newTransactionCurrencyError } from "@/lib/pricing-validation";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 function invalidId() {
   return NextResponse.json(
@@ -28,8 +27,28 @@ function invalidId() {
 
 export const GET = withAuth("finance.view",
   async (req) => {
+    const auth = (req as AuthedRequest).auth!;
+    const role = auth.role;
+    const roleNames = auth.roleNames ?? [];
+    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+
     const payments = await collection("payments");
     const docs = await payments.find().sort({ createdAt: -1 }).toArray();
+
+    // Record-level scoping: scoped roles only see payments on orders they own.
+    let orderIds: Set<string> | null = null;
+    if (isScoped) {
+      const orders = await (await collection("orders")).find({}).toArray();
+      const accessibleOrderIds = new Set<string>();
+      for (const order of orders) {
+        if (checkOrderAccess(auth, order)) {
+          accessibleOrderIds.add(String(order._id));
+        }
+      }
+      orderIds = accessibleOrderIds;
+    }
+
     const paymentList = docs.map((d: any) => ({
       id: String(d._id),
       orderId: String(d.orderId),
@@ -42,7 +61,14 @@ export const GET = withAuth("finance.view",
       verificationStatus: d.verificationStatus,
       date: d.date,
     }));
-    return NextResponse.json({ payments: paymentList });
+
+    // Apply record-level scoping.
+    let filteredPayments = paymentList;
+    if (orderIds) {
+      filteredPayments = paymentList.filter((p: any) => orderIds.has(String(p.orderId)));
+    }
+
+    return NextResponse.json({ payments: applyFinancialVisibility(auth as any, filteredPayments) });
   },
 );
 

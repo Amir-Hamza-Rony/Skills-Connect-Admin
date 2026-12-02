@@ -5,9 +5,12 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
+import { Input } from "@/components/ui/input"
+import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
-import { createRto, listRtos, listScopes, rtoLabel, updateRto } from "@/lib/store"
-import type { Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope } from "@/lib/types"
+import { useAuth } from "@/lib/auth"
+import { createRto, listRtos, listQualifications, listScopes, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
+import type { Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -37,6 +40,7 @@ const TRAINING_PACKAGE_TAGS: TrainingPackageTag[] = [
 ]
 
 export function RtosPage() {
+  const { user } = useAuth()
   const [rows, setRows] = useState<Rto[] | null>(null)
   const [viewing, setViewing] = useState<Rto | null>(null)
   const [editing, setEditing] = useState<Rto | null>(null)
@@ -60,12 +64,27 @@ export function RtosPage() {
   const [allScopes, setAllScopes] = useState<RtoQualificationScope[] | null>(null)
   const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
+  // Scope management state
+  const [allQuals, setAllQuals] = useState<{ id: string; code: string; title: string }[]>([])
+  const [creatingScope, setCreatingScope] = useState(false)
+  const [editingScopeId, setEditingScopeId] = useState<string | null>(null)
+  const [scopeForm, setScopeForm] = useState({
+    qualificationId: "",
+    issuingRtoId: "",
+    intermediaryPartnerId: "",
+    deliveryMode: "RPL" as DeliveryMode,
+    trueRtoCost: "",
+    approvedInternalCost: "",
+    status: "active" as "active" | "inactive",
+  })
 
   useEffect(() => {
     void (async () => {
       const [rts, sc] = await Promise.all([listRtos(), listScopes()])
       setRows(rts)
       setAllScopes(sc)
+      const qs = await listQualifications()
+      setAllQuals(qs.map((q) => ({ id: q.id, code: q.code, title: q.title })))
     })()
   }, [])
 
@@ -193,6 +212,130 @@ export function RtosPage() {
     } finally {
       setSaving(false)
     }
+  }
+
+  /* ---------- Scope management ---------- */
+
+  const canViewTrueRtoCost = () => {
+    const rn = user?.roleNames ?? []
+    const role = user?.role
+    return rn.includes("SUPER_ADMIN") || rn.includes("ACCOUNTS") || role === "SUPER_ADMIN" || role === "ACCOUNTS" || rn.includes("ADMIN") || role === "ADMIN"
+  }
+
+  const canViewApprovedInternal = () => {
+    if (canViewTrueRtoCost()) return true
+    const rn = user?.roleNames ?? []
+    const role = user?.role
+    return rn.includes("OPS_ADMIN") || role === "OPS_ADMIN" || rn.includes("SALES_BDC") || role === "SALES_BDC"
+  }
+
+  const canManageScopes = () => {
+    const rn = user?.roleNames ?? []
+    const role = user?.role
+    const perms = user?.permissions ?? []
+    return rn.includes("SUPER_ADMIN") || role === "SUPER_ADMIN" || perms.includes("qualifications.manage") || rn.includes("ADMIN") || role === "ADMIN"
+  }
+
+  async function onCreateScope() {
+    setError(null)
+    if (!viewing) return
+    if (!scopeForm.qualificationId || !scopeForm.deliveryMode || scopeForm.trueRtoCost.trim() === "") {
+      setError("Qualification, delivery mode, and true RTO cost are required.")
+      return
+    }
+    setSaving(true)
+    try {
+      const created = await createScope({
+        qualificationId: scopeForm.qualificationId,
+        intermediaryPartnerId: scopeForm.intermediaryPartnerId || null,
+        issuingRtoId: viewing.id,
+        deliveryMode: scopeForm.deliveryMode,
+        trueRtoCost: Number(scopeForm.trueRtoCost),
+        approvedInternalCost: scopeForm.approvedInternalCost.trim() !== "" ? Number(scopeForm.approvedInternalCost) : null,
+        currency: "AUD",
+        effectiveFrom: new Date().toISOString(),
+        effectiveTo: null,
+        status: "active",
+      })
+      const scopes = await listScopes({ issuingRtoId: viewing.id })
+      setViewScopes(scopes)
+      setCreatingScope(false)
+      setScopeForm({
+        qualificationId: "",
+        issuingRtoId: "",
+        intermediaryPartnerId: "",
+        deliveryMode: "RPL",
+        trueRtoCost: "",
+        approvedInternalCost: "",
+        status: "active",
+      })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to create scope.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function onUpdateScope() {
+    setError(null)
+    if (!viewing || !editingScopeId) return
+    setSaving(true)
+    try {
+      const updated = await updateScope(editingScopeId, {
+        intermediaryPartnerId: scopeForm.intermediaryPartnerId || null,
+        issuingRtoId: viewing.id,
+        deliveryMode: scopeForm.deliveryMode,
+        trueRtoCost: scopeForm.trueRtoCost !== "" ? Number(scopeForm.trueRtoCost) : undefined,
+        approvedInternalCost: scopeForm.approvedInternalCost !== "" ? Number(scopeForm.approvedInternalCost) : undefined,
+        status: scopeForm.status,
+      })
+      const scopes = await listScopes({ issuingRtoId: viewing.id })
+      setViewScopes(scopes)
+      setEditingScopeId(null)
+      setScopeForm({
+        qualificationId: "",
+        issuingRtoId: "",
+        intermediaryPartnerId: "",
+        deliveryMode: "RPL",
+        trueRtoCost: "",
+        approvedInternalCost: "",
+        status: "active",
+      })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to update scope.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function onDeleteScope(scopeId: string) {
+    if (!window.confirm("Delete this scope? This cannot be undone.")) return
+    setError(null)
+    setSaving(true)
+    try {
+      await deleteScope(scopeId)
+      if (viewing) {
+        const scopes = await listScopes({ issuingRtoId: viewing.id })
+        setViewScopes(scopes)
+      }
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete scope.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function startEditScope(s: RtoQualificationScope) {
+    setScopeForm({
+      qualificationId: s.qualificationId,
+      issuingRtoId: s.issuingRtoId,
+      intermediaryPartnerId: s.intermediaryPartnerId ?? "",
+      deliveryMode: s.deliveryMode,
+      trueRtoCost: String(s.trueRtoCost),
+      approvedInternalCost: s.approvedInternalCost != null ? String(s.approvedInternalCost) : "",
+      status: s.status,
+    })
+    setEditingScopeId(s.id)
   }
 
   if (!rows) {
@@ -360,7 +503,7 @@ export function RtosPage() {
               id="rto-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills College Pty Ltd"
+              placeholder="Demo Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -371,7 +514,7 @@ export function RtosPage() {
                 id="rto-trading"
                 value={tradingName}
                 onChange={(e) => setTradingName(e.target.value)}
-                placeholder="Demo Skills College"
+                placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
@@ -524,7 +667,7 @@ export function RtosPage() {
               id="er-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills College Pty Ltd"
+              placeholder="Demo Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -535,7 +678,7 @@ export function RtosPage() {
                 id="er-trading"
                 value={tradingName}
                 onChange={(e) => setTradingName(e.target.value)}
-                placeholder="Demo Skills College"
+                placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
@@ -716,41 +859,146 @@ export function RtosPage() {
               <p className="text-sm text-muted-foreground">Loading scopes…</p>
             ) : viewScopes.length === 0 ? (
               <p className="text-sm text-muted-foreground">
-                No qualification scopes mapped to this RTO yet.
+                No qualification scopes mapped to this RTO yet. Create scopes below.
               </p>
-            ) : (
-              <div className="overflow-x-auto rounded-xl border bg-card">
-                <table className="w-full text-sm">
-                  <thead className="sticky top-0 bg-muted/50">
-                    <tr>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qualification</th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Intermediary Partner</th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Delivery Mode</th>
+            ) : null}
+
+            {canManageScopes() && viewScopes !== null && (
+              <div className="space-y-3 mb-4">
+                <h3 className="pb-2 text-sm font-medium">Add / Edit Scope</h3>
+                <form onSubmit={(e) => { e.preventDefault(); if (editingScopeId) onUpdateScope(); else onCreateScope() }} className="grid gap-2 sm:grid-cols-4 items-end">
+                  <div>
+                    <Label className="text-xs font-medium">Qualification</Label>
+                    <select
+                      value={scopeForm.qualificationId}
+                      onChange={(e) => setScopeForm((p) => ({ ...p, qualificationId: e.target.value }))}
+                      className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
+                    >
+                      <option value="">Select qualification</option>
+                      {allQuals.map((q) => (
+                        <option key={q.id} value={q.id}>
+                          {q.code} — {q.title}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs font-medium">Delivery Mode</Label>
+                    <select
+                      value={scopeForm.deliveryMode}
+                      onChange={(e) => setScopeForm((p) => ({ ...p, deliveryMode: e.target.value as DeliveryMode }))}
+                      className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
+                    >
+                      <option value="RPL">RPL</option>
+                      <option value="ONLINE">Online</option>
+                      <option value="CLASSROOM">Classroom</option>
+                    </select>
+                  </div>
+                  <div>
+                    <Label className="text-xs font-medium">True RTO Cost</Label>
+                    <input
+                      type="number"
+                      value={scopeForm.trueRtoCost}
+                      onChange={(e) => setScopeForm((p) => ({ ...p, trueRtoCost: e.target.value }))}
+                      className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
+                    />
+                  </div>
+                  <div>
+                    <Label className="text-xs font-medium">Approved Internal Cost</Label>
+                    <input
+                      type="number"
+                      value={scopeForm.approvedInternalCost}
+                      onChange={(e) => setScopeForm((p) => ({ ...p, approvedInternalCost: e.target.value }))}
+                      className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
+                      disabled={!canViewTrueRtoCost()}
+                    />
+                  </div>
+                  <Button type="submit" disabled={saving}>
+                    {editingScopeId ? "Update Scope" : "Create Scope"}
+                  </Button>
+                  {editingScopeId && (
+                    <Button type="button" variant="outline" onClick={() => setEditingScopeId(null)} disabled={saving}>
+                      Cancel
+                    </Button>
+                  )}
+                </form>
+                {error && <p className="text-sm text-destructive">{error}</p>}
+              </div>
+            )}
+
+            <div className="overflow-x-auto rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-muted/50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qualification</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Intermediary Partner</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Delivery Mode</th>
+                    {canViewTrueRtoCost() && (
                       <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">True RTO Cost</th>
-                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</th>
-                    </tr>
-                  </thead>
-                  <tbody>
-                    {viewScopes.map((s) => (
+                    )}
+                    {canViewApprovedInternal() && (
+                      <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">Approved Cost</th>
+                    )}
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Status</th>
+                    {canManageScopes() && (
+                      <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Actions</th>
+                    )}
+                  </tr>
+                </thead>
+                <tbody>
+                  {viewScopes ? viewScopes.map((s) => {
+                    const qual = allQuals.find((q) => q.id === s.qualificationId)
+                    return (
                       <tr key={s.id} className="border-t hover:bg-muted/40">
-                        <td className="px-3 py-2 font-medium">{s.qualificationId}</td>
-                        <td className="px-3 py-2 text-muted-foreground">
-                          {s.intermediaryPartnerId ?? "—"}
-                        </td>
+                        <td className="px-3 py-2 font-medium">{qual ? `${qual.code} — ${qual.title}` : s.qualificationId}</td>
+                        <td className="px-3 py-2 text-muted-foreground">{s.intermediaryPartnerId ?? "Direct"}</td>
                         <td className="px-3 py-2">
                           <Badge variant="secondary">{s.deliveryMode}</Badge>
                         </td>
-                        <td className="px-3 py-2 text-right font-mono">
-                          AUD {s.trueRtoCost.toLocaleString()}
-                        </td>
+                        {canViewTrueRtoCost() && (
+                          <td className="px-3 py-2 text-right font-mono">AUD {s.trueRtoCost.toLocaleString()}</td>
+                        )}
+                        {canViewApprovedInternal() && (
+                          <td className="px-3 py-2 text-right font-mono">
+                            {s.approvedInternalCost != null ? `AUD ${s.approvedInternalCost.toLocaleString()}` : "—"}
+                          </td>
+                        )}
                         <td className="px-3 py-2">
                           <Badge variant={s.status === "active" ? "success" : "secondary"}>{s.status}</Badge>
                         </td>
+                        {canManageScopes() && (
+                          <td className="px-3 py-2">
+                            <div className="flex gap-1">
+                              <Button
+                                type="button"
+                                variant="outline"
+                                size="sm"
+                                onClick={() => startEditScope(s)}
+                                disabled={saving}
+                              >
+                                Edit
+                              </Button>
+                              <Button
+                                type="button"
+                                variant="destructive"
+                                size="sm"
+                                onClick={() => onDeleteScope(s.id)}
+                                disabled={saving}
+                              >
+                                Delete
+                              </Button>
+                            </div>
+                          </td>
+                        )}
                       </tr>
-                    ))}
-                  </tbody>
-                </table>
-              </div>
+                    )
+                  }) : null}
+                </tbody>
+              </table>
+            </div>
+
+            {viewing && canManageScopes() && viewScopes === null && (
+              <p className="text-sm text-muted-foreground mt-2">Loading scopes…</p>
             )}
           </div>
         )}

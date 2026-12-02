@@ -98,11 +98,11 @@ describe("Role normalization — authoritative roleNames", () => {
   });
 
   it("prefers canonical roleNames in priority order and only falls back to a legacy role", () => {
-    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["ADMIN"] })).toBe("ADMIN");
-    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["B2B_AGENT"] })).toBe("B2B_AGENT");
-    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["BDC", "ADMIN"] })).toBe("ADMIN");
-    expect(resolvePrimaryRole({ role: "BDC", roleNames: [] })).toBe("BDC");
-    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["Super Admin"] })).toBe("BDC");
+    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["ADMIN"] })).toBe("SUPER_ADMIN");
+    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["B2B_AGENT"] })).toBe("EXTERNAL_BROKER");
+    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["BDC", "ADMIN"] })).toBe("SUPER_ADMIN");
+    expect(resolvePrimaryRole({ role: "BDC", roleNames: [] })).toBe("SALES_BDC");
+    expect(resolvePrimaryRole({ role: "BDC", roleNames: ["Super Admin"] })).toBe("SALES_BDC");
     expect(resolvePrimaryRole({ role: null, roleNames: ["UNKNOWN"] })).toBeNull();
   });
 
@@ -111,12 +111,12 @@ describe("Role normalization — authoritative roleNames", () => {
 
     const meRes = await me(request("/api/auth/me", token));
     expect(meRes.status).toBe(200);
-    expect((await meRes.json()).user.role).toBe("ADMIN");
+    expect((await meRes.json()).user.role).toBe("SUPER_ADMIN");
 
     const dashRes = await dashboard(request("/api/reports/dashboard", token));
     expect(dashRes.status).toBe(200);
     const body = await dashRes.json();
-    expect(body.role).toBe("ADMIN");
+    expect(body.role).toBe("SUPER_ADMIN");
     expect(body.scope.scoped).toBe(false);
     expect(body.availability.finance.available).toBe(true);
   });
@@ -129,7 +129,7 @@ describe("Role normalization — authoritative roleNames", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
 
-    expect(body.role).toBe("B2B_AGENT");
+    expect(body.role).toBe("EXTERNAL_BROKER");
     expect(body.scope).toMatchObject({ scoped: true, orders: 1, clients: 1 });
     expect(body.tables.orders.map((o: any) => o.id)).toEqual([String(f.b2bOrder)]);
     expect(body.tables.clients.map((c: any) => c.id)).toEqual([String(f.b2bClient)]);
@@ -149,7 +149,7 @@ describe("Role normalization — authoritative roleNames", () => {
     expect(res.status).toBe(200);
     const body = await res.json();
 
-    expect(body.role).toBe("BDC");
+    expect(body.role).toBe("SALES_BDC");
     expect(body.scope).toMatchObject({ scoped: true, orders: 1, clients: 1 });
     expect(body.tables.orders.map((o: any) => o.id)).toEqual([String(f.bdcOrder)]);
     expect(body.tables.orders[0].amount).toBe(5000);
@@ -169,7 +169,7 @@ describe("Role normalization — authoritative roleNames", () => {
 
     // Primary role stays deterministic for labels/scoping, but the B2B_AGENT
     // claim still forces fail-closed financial masking.
-    expect(body.role).toBe("BDC");
+    expect(body.role).toBe("SALES_BDC");
     expect(body.tables.orders).toHaveLength(1);
     expect(body.tables.orders[0].amount).toBeUndefined();
     expect(body.availability.finance.available).toBe(false);

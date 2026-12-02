@@ -41,15 +41,35 @@ export const GET = withAuth("orders.view",
       filter.clientId = oid;
     }
 
-    // --- Data scoping: BDC sees own B2C leads, B2B_AGENT sees own agency ---
-    // Fields bdc_id / b2b_agent_id are added in Phase 1; the filter is ready
-    // when they exist. Until then, no orders match (empty result is correct).
-    if (auth.role === "BDC" || auth.roleNames.includes("BDC")) {
+    // --- Data scoping: scoped roles only see orders they own ---
+    // Fields bdc_id / b2b_agent_id / clientId are used for ownership.
+    // Handles both canonical roles (SALES_BDC, EXTERNAL_BROKER, CANDIDATE)
+    // and legacy aliases (BDC, B2B_AGENT).
+    // Note: bdc_id / b2b_agent_id / clientId are stored as strings (from auth.userId),
+    // so we compare as strings, not ObjectIds.
+    const role = auth.role;
+    const roleNames = auth.roleNames ?? [];
+    if (
+      role === "SALES_BDC" ||
+      role === "BDC" ||
+      roleNames.includes("SALES_BDC") ||
+      roleNames.includes("BDC")
+    ) {
       filter.bdc_id = auth.userId;
-    } else if (auth.role === "B2B_AGENT" || auth.roleNames.includes("B2B_AGENT")) {
+    } else if (
+      role === "EXTERNAL_BROKER" ||
+      role === "B2B_AGENT" ||
+      roleNames.includes("EXTERNAL_BROKER") ||
+      roleNames.includes("B2B_AGENT")
+    ) {
       filter.b2b_agent_id = auth.userId;
+    } else if (
+      role === "CANDIDATE" ||
+      roleNames.includes("CANDIDATE")
+    ) {
+      filter.clientId = auth.userId;
     }
-    // SUPER_ADMIN and ADMIN see all (no filter added).
+    // SUPER_ADMIN, OPS_ADMIN, ACCOUNTS, ADMIN, EMPLOYEE see all (no filter added).
 
     const docs = await orders.find(filter).sort({ createdAt: -1 }).toArray();
     return NextResponse.json({
@@ -412,6 +432,33 @@ export const POST = withAuth("orders.manage",
     }
 
     const orderId = String(result.insertedId);
+
+    // Attach the RTO-specific enrolment kit (auto-attaching upon application creation).
+    if (rtoId && qualificationId) {
+      const kits = await (await collection("enrolment_kits")).find({
+        issuingRtoId: safeObjectId(rtoId)!,
+        qualificationId: safeObjectId(qualificationId)!,
+      }).toArray();
+      for (const kit of kits) {
+        await (await collection("documents")).insertOne({
+          clientId: clientOid,
+          orderId: result.insertedId,
+          type: "RTO Enrolment Kit",
+          version: 1,
+          fileName: kit.fileName ?? "enrolment-kit.pdf",
+          contentType: kit.contentType ?? "application/pdf",
+          sizeBytes: kit.sizeBytes ?? 0,
+          status: "Not Received",
+          receivedAt: null,
+          reviewedAt: null,
+          reviewedBy: null,
+          rejectionReason: null,
+          storageKey: kit.storageKey ?? null,
+          createdAt: now,
+          updatedAt: now,
+        });
+      }
+    }
 
     await writeAudit({
       actorId: actor.userId,
