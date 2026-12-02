@@ -60,13 +60,13 @@ const CONFIG: Record<RoleName, RoleConfig> = {
   },
   SALES_BDC: {
     title: "My assignments",
-    subtitle: "Assigned clients and orders, processing stage and follow-ups",
+    subtitle: "Assigned applicants and enrolments, processing stage and follow-ups",
     tabs: ["overview", "clients", "orders", "analytics"],
     sections: ["overview", "pipeline"],
   },
   EXTERNAL_BROKER: {
     title: "Partner overview",
-    subtitle: "Assigned orders, certificate progress and wholesale pricing",
+    subtitle: "Assigned enrolments, certificate progress and wholesale pricing",
     tabs: ["overview", "clients", "orders"],
     sections: ["overview", "pipeline"],
   },
@@ -84,19 +84,19 @@ const CONFIG: Record<RoleName, RoleConfig> = {
   },
   BDC: {
     title: "My assignments",
-    subtitle: "Assigned clients and orders, processing stage and follow-ups",
+    subtitle: "Assigned applicants and enrolments, processing stage and follow-ups",
     tabs: ["overview", "clients", "orders", "analytics"],
     sections: ["overview", "pipeline"],
   },
   B2B_AGENT: {
     title: "Partner overview",
-    subtitle: "Assigned orders, certificate progress and sourcing performance",
+    subtitle: "Assigned enrolments, certificate progress and sourcing performance",
     tabs: ["overview", "clients", "orders"],
     sections: ["overview", "pipeline"],
   },
   EMPLOYEE: {
     title: "Employee portal",
-    subtitle: "Assigned tasks and orders",
+    subtitle: "Assigned tasks and enrolments",
     tabs: ["overview"],
     sections: ["overview"],
   },
@@ -302,7 +302,7 @@ export function RoleDashboard() {
           <ChartFrame title="Qualification mix" caption="Enrolments by qualification">
             <DonutChart data={charts?.qualificationDistribution ?? []} />
           </ChartFrame>
-          <ChartFrame title="RTO processing progress" caption="Submission status across scoped orders">
+          <ChartFrame title="RTO processing progress" caption="Submission status across scoped enrolments">
             <BarChart data={charts?.rtoProgress ?? []} labelKey="stage" valueKey="count" />
           </ChartFrame>
         </div>
@@ -457,7 +457,7 @@ export function RoleDashboard() {
             <p className="mt-0.5 text-sm text-muted-foreground">{config.subtitle} · {role}</p>
             {data && (
               <p className="mt-1 text-xs text-slate-500">
-                {data.scope.scoped ? "Scoped to your assignments" : "Business-wide scope"} · {data.scope.orders} orders · updated {new Date(data.generatedAt).toLocaleTimeString()}
+                {data.scope.scoped ? "Scoped to your assignments" : "Business-wide scope"} · {data.scope.orders} enrolments · updated {new Date(data.generatedAt).toLocaleTimeString()}
               </p>
             )}
           </div>

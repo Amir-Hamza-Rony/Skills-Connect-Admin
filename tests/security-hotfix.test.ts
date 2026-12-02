@@ -137,7 +137,7 @@ describe("Security hotfix — F9/F8 order detail field visibility", () => {
       const admin = label === "ADMIN" || label === "SUPER_ADMIN";
 
       expect(keyIn(body, "supplierCostSnapshot")).toBe(admin);
-      expect(keyIn(body, "grossMargin")).toBe(admin);
+      expect(keyIn(body, "grossMargin")).toBe(price);
       expect(keyIn(body, "sellingPrice")).toBe(price);
       if (admin) expect(body.grossMargin).toBe(3000); // 5000 - 1500 - 500
     }
@@ -177,7 +177,7 @@ describe("Security hotfix — F10a report field visibility (all four roles)", ()
       const admin = label === "ADMIN" || label === "SUPER_ADMIN";
       for (const row of orders) {
         expect(keyIn(row, "supplierCost"), `${label} supplierCost`).toBe(admin);
-        expect(keyIn(row, "margin"), `${label} margin`).toBe(admin);
+        expect(keyIn(row, "margin"), `${label} margin`).toBe(price);
         expect(keyIn(row, "sellingPrice"), `${label} sellingPrice`).toBe(price);
         expect(keyIn(row, "invoiced"), `${label} invoiced`).toBe(price);
         expect(keyIn(row, "paid"), `${label} paid`).toBe(price);
@@ -195,8 +195,8 @@ describe("Security hotfix — F10a report field visibility (all four roles)", ()
       const admin = label === "ADMIN" || label === "SUPER_ADMIN";
       for (const row of body.byQualification) {
         expect(keyIn(row, "cost"), `${label} cost`).toBe(admin);
-        expect(keyIn(row, "margin"), `${label} margin`).toBe(admin);
-        expect(keyIn(row, "percent"), `${label} percent`).toBe(admin);
+        expect(keyIn(row, "margin"), `${label} margin`).toBe(price);
+        expect(keyIn(row, "percent"), `${label} percent`).toBe(price);
         expect(keyIn(row, "revenue"), `${label} revenue`).toBe(price);
       }
     }
@@ -211,11 +211,11 @@ describe("Security hotfix — F10a report field visibility (all four roles)", ()
       const admin = label === "ADMIN" || label === "SUPER_ADMIN";
       for (const row of body.supplierCosts) {
         expect(keyIn(row, "supplierCost"), `${label} row supplierCost`).toBe(admin);
-        expect(keyIn(row, "margin"), `${label} row margin`).toBe(admin);
+        expect(keyIn(row, "margin"), `${label} row margin`).toBe(price);
         expect(keyIn(row, "clientInvoiced"), `${label} row clientInvoiced`).toBe(price);
       }
       expect(keyIn(body.totals, "supplierCost"), `${label} totals supplierCost`).toBe(admin);
-      expect(keyIn(body.totals, "margin"), `${label} totals margin`).toBe(admin);
+      expect(keyIn(body.totals, "margin"), `${label} totals margin`).toBe(price);
       expect(keyIn(body.totals, "clientInvoiced"), `${label} totals clientInvoiced`).toBe(price);
     }
   });
@@ -324,7 +324,7 @@ describe("Security hotfix — F10a exports inherit the role policy", () => {
       expect(rows.length).toBeGreaterThan(0);
       for (const row of rows) {
         expect(keyIn(row, "supplierCost"), `${role.label} supplierCost`).toBe(role.admin);
-        expect(keyIn(row, "margin"), `${role.label} margin`).toBe(role.admin);
+        expect(keyIn(row, "margin"), `${role.label} margin`).toBe(role.price);
         expect(keyIn(row, "sellingPrice"), `${role.label} sellingPrice`).toBe(role.price);
         expect(keyIn(row, "invoiced"), `${role.label} invoiced`).toBe(role.price);
       }

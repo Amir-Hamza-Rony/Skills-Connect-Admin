@@ -46,7 +46,7 @@ export function RtoSubmissionBadge({ status }: { status: RtoSubmissionStatus }) 
 
 export function CertificateBadge({ status }: { status: CertificateStatus }) {
   if (status === "Delivered to Client" || status === "Certificate File Received")
-    return <Badge variant="success">{status}</Badge>
+    return <Badge variant="success">Delivered to Applicant</Badge>
   if (status === "Issued") return <Badge variant="success">{status}</Badge>
   if (status === "Pending") return <Badge variant="warning">{status}</Badge>
   return <Badge variant="outline">{status}</Badge>

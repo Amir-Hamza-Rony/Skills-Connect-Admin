@@ -53,7 +53,7 @@ export default function AdminPortal() {
         setStats([
           { label: "Qualifications", value: String(q?.items?.length ?? q?.length ?? 0) },
           { label: "RTO / RTO Partners", value: String(r?.items?.length ?? r?.length ?? 0) },
-          { label: "Agents", value: String(a?.items?.length ?? a?.length ?? 0) },
+          { label: "In-House Sales Team", value: String(a?.items?.length ?? a?.length ?? 0) },
           { label: "Staff / Users", value: String(u?.users?.length ?? u?.length ?? 0) },
           { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
         ])

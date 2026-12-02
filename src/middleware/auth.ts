@@ -145,13 +145,23 @@ export function checkOrderAccess(auth: AuthUser, order: any): boolean {
   if (role === "SUPER_ADMIN" || role === "ADMIN") return true;
   if (!order) return false;
 
-  if (role === "BDC") {
+  // SALES_BDC (incl. legacy BDC alias): own orders via bdc_id
+  if (role === "SALES_BDC") {
     return !!order.bdc_id && String(order.bdc_id) === userId;
   }
 
-  if (role === "B2B_AGENT") {
+  // EXTERNAL_BROKER (incl. legacy B2B_AGENT alias): own orders via b2b_agent_id
+  if (role === "EXTERNAL_BROKER") {
     return !!order.b2b_agent_id && String(order.b2b_agent_id) === userId;
   }
+
+  // CANDIDATE: own applications via clientId
+  if (role === "CANDIDATE") {
+    return !!order.clientId && String(order.clientId) === userId;
+  }
+
+  // OPS_ADMIN / ACCOUNTS / ADMIN / EMPLOYEE: no ownership restriction (unscoped)
+  if (role === "OPS_ADMIN" || role === "ACCOUNTS" || role === "EMPLOYEE") return true;
 
   return false;
 }
@@ -204,8 +214,8 @@ export function checkClientAccess(
 /**
  * Mask financial fields on a record based on the requesting user's role.
  * - SUPER_ADMIN / ADMIN: no masking.
- * - BDC: hides supplierCostSnapshot and any derived margin/net_profit.
- * - B2B_AGENT: hides supplierCostSnapshot and any derived margin/net_profit.
+ * - SALES_BDC (incl. legacy BDC alias): hides supplierCostSnapshot and any derived margin/net_profit.
+ * - EXTERNAL_BROKER (incl. legacy B2B_AGENT alias): hides supplierCostSnapshot and any derived margin/net_profit.
  *
  * Mutates and returns the record (caller should apply before serialization).
  */

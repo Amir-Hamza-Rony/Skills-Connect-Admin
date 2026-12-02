@@ -15,6 +15,7 @@ import {
   priceListOverlaps,
 } from "@/lib/pricing-validation";
 import { writeAudit } from "@/lib/audit";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 const PERMISSION = "pricing.manage";
 
@@ -52,6 +53,7 @@ async function requireAuth(req: AuthedRequest) {
 
 export const GET = withAuth(
   async (req: AuthedRequest) => {
+    const auth = req.auth!;
     const denied = await requireAuth(req);
     if (denied) return denied;
 
@@ -87,7 +89,7 @@ export const GET = withAuth(
     ]);
 
     return NextResponse.json({
-      items: docs.map(mapDoc),
+      items: applyFinancialVisibility(auth as any, docs.map(mapDoc)),
       total,
       page,
       pageSize,

@@ -189,7 +189,7 @@ export const POST = withAuth("orders.manage",
 
     // Attach the RTO-specific enrolment kit (auto-attaching upon application creation).
     if (rtoId && qualificationId) {
-      const kits = await (await collection("rto_enrolment_kits")).find({
+      const kits = await (await collection("enrolment_kits")).find({
         issuingRtoId: safeObjectId(rtoId)!,
         qualificationId: safeObjectId(qualificationId)!,
       }).toArray();

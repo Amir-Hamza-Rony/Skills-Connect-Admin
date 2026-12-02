@@ -5,9 +5,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, type AuthedRequest } from "@/middleware/auth";
+import { withAuth, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 const UPDATABLE_FIELDS = new Set(["dueDate", "status"]);
 
@@ -18,6 +19,7 @@ const PATCHABLE_STATUSES = new Set(["Draft", "Sent"]);
 
 export const GET = withAuth("finance.view",
   async (req: AuthedRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
+    const auth = req.auth!;
     const resolvedParams = await (params ?? {});
     const { id } = resolvedParams;
 
@@ -32,7 +34,21 @@ export const GET = withAuth("finance.view",
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Invoice not found." } }, { status: 404 });
     }
 
-    return NextResponse.json({
+    // Record-level scoping: scoped roles only see invoices on orders they own.
+    const role = (auth as any).role;
+    const roleNames = (auth as any).roleNames ?? [];
+    const isScoped = role === "SALES_BDC" || role === "EXTERNAL_BROKER" || role === "CANDIDATE" ||
+      roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
+
+    if (isScoped) {
+      const orderOid = safeObjectId(doc.orderId);
+      const order = orderOid ? await (await collection("orders")).findOne({ _id: orderOid }) : null;
+      if (!order || !checkOrderAccess(auth as any, order)) {
+        return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this invoice." } }, { status: 403 });
+      }
+    }
+
+    const invoice = {
       id: String(doc._id),
       orderId: String(doc.orderId),
       invoiceNumber: doc.invoiceNumber,
@@ -48,7 +64,8 @@ export const GET = withAuth("finance.view",
       external: doc.external ?? null,
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
-    });
+    };
+    return NextResponse.json(applyFinancialVisibility(auth as any, invoice));
   },
 );
 

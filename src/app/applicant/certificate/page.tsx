@@ -35,12 +35,13 @@ function StatusPill({ status }: { status: string }) {
     "Certificate File Received": "bg-blue-100 text-blue-700 border border-blue-200",
     "Delivered to Client": "bg-emerald-100 text-emerald-700 border border-emerald-200",
   }
+  const label = status === "Delivered to Client" ? "Delivered to Applicant" : status
   return (
     <span className={cn(
       "inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold border",
       variants[status] || variants["Not Issued"],
     )}>
-      {status}
+      {label}
     </span>
   )
 }
@@ -158,7 +159,7 @@ export default function CertificatePage() {
               <div className="flex items-center justify-between">
                 <div>
                   <span className="font-medium">{certificate.certificateNumber ?? "Certificate"}</span>
-                  <p className="text-xs text-muted-foreground">{certificate.status}</p>
+                  <p className="text-xs text-muted-foreground">{certificate.status === "Delivered to Client" ? "Delivered to Applicant" : certificate.status}</p>
                 </div>
                 <StatusPill status={certificate.status} />
               </div>

@@ -13,8 +13,8 @@ import { hasPermission } from "@/lib/permissions"
 import {
   checklistFor,
   downloadDocument,
+  listAllDocuments,
   listClients,
-  listDocuments,
   listOrders,
   uploadDocument,
   reviewDocument,
@@ -90,17 +90,17 @@ export function DocumentsPage() {
     void (async () => {
       setLoadError(null)
       try {
-        const [o, c, q, u] = await Promise.all([
+        const [o, c, q, u, all] = await Promise.all([
           listOrders(),
           listClients(),
           listQualifications(),
           listUserDirectory(),
+          listAllDocuments(),
         ])
         setOrders(o)
         setClients(c)
         setQuals(q)
         setUsers(u)
-        const all = (await Promise.all(o.map((ord) => listDocuments(ord.id)))).flat()
         setDocs(all)
       } catch (err) {
         setLoadError(err instanceof Error ? err.message : "Failed to load documents.")

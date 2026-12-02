@@ -258,20 +258,73 @@ export const ALL_ROLES: RoleName[] = [
 ]
 
 /**
- * Resolve the primary role that drives dashboard scoping and display.
- * Priority follows ALL_ROLES. Legacy role is a fallback.
+ * Canonical role resolution for alias normalization.
+ *
+ * Maps legacy aliases to their canonical role so that every comparison site
+ * (permissions, route-guard, financial-visibility, RLS filters) treats them
+ * identically:
+ *   BDC          -> SALES_BDC
+ *   B2B_AGENT    -> EXTERNAL_BROKER
+ *   ADMIN        -> SUPER_ADMIN
+ *   EMPLOYEE     -> OPS_ADMIN
+ *
+ * Stored role values in the database are NOT renamed; normalization happens
+ * at the auth/comparison layer only.
+ */
+export function canonicalRole(role: RoleName | null | undefined): RoleName | null {
+  if (!role) return null;
+  switch (role) {
+    case "BDC": return "SALES_BDC";
+    case "B2B_AGENT": return "EXTERNAL_BROKER";
+    case "ADMIN": return "SUPER_ADMIN";
+    case "EMPLOYEE": return "OPS_ADMIN";
+    default: return role;
+  }
+}
+
+/**
+ * Resolve the canonical primary role from a token payload, applying alias
+ * normalization. Returns null if no recognizable role is present.
+ *
+ * Aliases are resolved by canonical priority order
+ * (SUPER_ADMIN > OPS_ADMIN > ACCOUNTS > SALES_BDC > EXTERNAL_BROKER >
+ * CANDIDATE), so a token carrying both "BDC" and "ADMIN" resolves to
+ * SUPER_ADMIN, not SALES_BDC.
+ */
+export function resolveCanonicalRole(input: {
+  role?: string | null;
+  roleNames?: readonly string[] | null;
+}): RoleName | null {
+  const names = Array.isArray(input.roleNames) ? input.roleNames : [];
+  const canonicalRoles = ["SUPER_ADMIN", "OPS_ADMIN", "ACCOUNTS", "SALES_BDC", "EXTERNAL_BROKER", "CANDIDATE"] as const;
+
+  // Check canonical roles first (direct match)
+  for (const role of canonicalRoles) {
+    if (names.includes(role)) return role;
+  }
+
+  // Check aliases by canonical priority order
+  for (const canonical of canonicalRoles) {
+    for (const alias of names) {
+      if (canonicalRole(alias as unknown as RoleName) === canonical) return canonical;
+    }
+  }
+
+  const legacyRole = input.role;
+  if (legacyRole) {
+    const canonical = canonicalRole(legacyRole as unknown as RoleName);
+    if (canonical && (canonicalRoles as readonly RoleName[]).includes(canonical)) return canonical;
+  }
+  return null;
+}
+
+/**
+ * Backwards-compatible wrapper: resolves the primary role with alias
+ * normalization applied. Alias to resolveCanonicalRole.
  */
 export function resolvePrimaryRole(input: {
   role?: string | null;
   roleNames?: readonly string[] | null;
 }): RoleName | null {
-  const names = Array.isArray(input.roleNames) ? input.roleNames : [];
-  for (const role of ALL_ROLES) {
-    if (names.includes(role)) return role;
-  }
-  const legacyRole = input.role;
-  if (legacyRole && (ALL_ROLES as readonly string[]).includes(legacyRole)) {
-    return legacyRole as RoleName;
-  }
-  return null;
+  return resolveCanonicalRole(input);
 }

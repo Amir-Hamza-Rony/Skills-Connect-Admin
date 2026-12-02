@@ -11,6 +11,7 @@ import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
 import * as ExcelJS from "exceljs";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 
 const PERMISSION = "pricing.manage";
 const MAX_FILE_SIZE = 10 * 1024 * 1024;
@@ -144,6 +145,7 @@ async function requireAuth(req: AuthedRequest) {
 
 export const POST = withAuth(
   async (req: AuthedRequest) => {
+    const auth = req.auth!;
     const denied = await requireAuth(req);
     if (denied) return denied;
 
@@ -292,7 +294,7 @@ export const POST = withAuth(
       },
     });
 
-    return NextResponse.json({
+    const response = {
       preview: {
         filename: file.name,
         sheet: PRICE_MATRIX_SHEET,
@@ -304,6 +306,7 @@ export const POST = withAuth(
         rows: previewRows,
       },
       agents: agents.map((a: any) => ({ id: String(a._id), name: a.name, contact: a.contact })),
-    });
+    };
+    return NextResponse.json(applyFinancialVisibility(auth as any, response));
   },
 );

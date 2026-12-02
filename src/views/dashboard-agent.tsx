@@ -58,7 +58,7 @@ export function AgentDashboardPage() {
           kpis: [
             k("Open Pipeline", "Lead → Won", Handshake, pipeline.length),
             k("Pipeline Value", "Selling price of open deals", TrendingUp, aud(pipelineValue)),
-            k("Total Booked", "All order value", Wallet, aud(sales)),
+            k("Total Booked", "All enrolment value", Wallet, aud(sales)),
           ],
         },
         {

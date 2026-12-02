@@ -147,15 +147,17 @@ export const PATCH = withAuth("orders.manage",
     if (status === "Completed") update.completedAt = now;
     if (statusReasonNote) update.statusReasonNote = statusReasonNote;
 
-    // Immutable price snapshots on RECEIVED (docs v5.1 §2, v5.0 §5).
-    if (status === "RECEIVED" && before !== "RECEIVED") {
+    // Immutable price snapshots on first exit from DRAFT (docs v5.1 §2, v5.0 §5).
+    // Idempotent: only fires when before === "DRAFT", so later transitions
+    // (RECEIVED → IN_PROGRESS → DELIVERED, etc.) never overwrite snap* values.
+    if (before === "DRAFT" && status !== "DRAFT") {
       update.snapTrueRtoCost = order.trueRtoCost ?? null;
       update.snapApprovedInternalCost = order.approvedInternalCost ?? null;
       update.snapB2bWholesalePrice = order.b2bWholesalePrice ?? null;
       update.snapB2cRetailPrice = order.b2cRetailPrice ?? null;
       update.snapSalePrice = order.sellingPrice;
       update.snapAdditionalFees = order.feeTotal;
-      update.snapDiscount = 0;
+      update.snapDiscount = order.snapDiscount ?? 0;
       update.snapTotalBilled = order.sellingPrice + order.feeTotal;
     }
 
@@ -174,13 +176,14 @@ export const PATCH = withAuth("orders.manage",
       action: "status_transition",
       before: { status: before },
       after: { status, statusReasonNote },
-      snapshots: status === "RECEIVED" ? {
+      snapshots: before === "DRAFT" && status !== "DRAFT" ? {
         snapTrueRtoCost: order.trueRtoCost ?? null,
         snapApprovedInternalCost: order.approvedInternalCost ?? null,
         snapB2bWholesalePrice: order.b2bWholesalePrice ?? null,
         snapB2cRetailPrice: order.b2cRetailPrice ?? null,
         snapSalePrice: order.sellingPrice,
         snapAdditionalFees: order.feeTotal,
+        snapDiscount: order.snapDiscount ?? 0,
         snapTotalBilled: order.sellingPrice + order.feeTotal,
       } : null,
     });
