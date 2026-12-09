@@ -29,8 +29,10 @@ export const GET = withAuth("clients.view",
     if (search) {
       filter.$or = [
         { legalName: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
         { preferredName: { $regex: search, $options: "i" } },
+        { givenNames: { $regex: search, $options: "i" } },
+        { surname: { $regex: search, $options: "i" } },
+        { email: { $regex: search, $options: "i" } },
       ];
     }
     const docs = await clientsColl.find(filter).sort({ createdAt: -1 }).toArray();
@@ -47,6 +49,9 @@ export const GET = withAuth("clients.view",
         id: String(c._id),
         legalName: c.legalName,
         preferredName: c.preferredName,
+        // M2 canonical name fields.
+        givenNames: c.givenNames ?? null,
+        surname: c.surname ?? null,
         email: c.email,
         phone: c.phone,
         status: c.status,
@@ -55,6 +60,14 @@ export const GET = withAuth("clients.view",
         createdAt: c.createdAt,
         // 100-Point ID verification total (non-PII) — used by the staff drawer.
         idPointsVerified: c.id_points_verified ?? null,
+        // M2 applicant profile fields.
+        courseName: c.courseName ?? null,
+        enrolmentDate: c.enrolmentDate ?? null,
+        gender: c.gender ?? null,
+        nationality: c.nationality ?? null,
+        emergencyContact: c.emergencyContact ?? null,
+        citizenResident: c.citizenResident ?? null,
+        services: c.services ?? null,
       })),
     });
   },
@@ -70,10 +83,16 @@ export const POST = withAuth("clients.manage",
       return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Invalid request body." } }, { status: 400 });
     }
 
-    const legalName = typeof body.legalName === "string" ? body.legalName.trim() : "";
+    const bodyLegalName = typeof body.legalName === "string" ? body.legalName.trim() : "";
+    const givenNames = normalizeOptionalString(body.givenNames);
+    const surname = normalizeOptionalString(body.surname);
+    // Backward-compat: canonical givenNames/surname compose the stored legalName.
+    const legalName = (givenNames || surname)
+      ? [givenNames, surname].filter(Boolean).join(" ").trim()
+      : bodyLegalName;
     const email = normalizeEmail(body.email);
-    if (!legalName || !email) {
-      return NextResponse.json({ error: { code: "BAD_REQUEST", message: "legalName and email required." } }, { status: 400 });
+    if (!legalName) {
+      return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Name and email required." } }, { status: 400 });
     }
     if (!isValidEmail(email)) {
       return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Invalid email format." } }, { status: 400 });
@@ -99,8 +118,11 @@ export const POST = withAuth("clients.manage",
 
     const now = new Date();
     const doc: Record<string, unknown> = {
-      legalName,
+      legalName: legalName,
       preferredName: normalizeOptionalString(body.preferredName) ?? "",
+      // M2 canonical name fields.
+      givenNames,
+      surname,
       email,
       phone: normalizeOptionalString(body.phone) ?? "",
       contacts: normalizeContacts(body.contacts),
@@ -114,6 +136,22 @@ export const POST = withAuth("clients.manage",
       visaStatus: normalizeOptionalString(body.visaStatus),
       referredByStudentId,
       externalReferrerName: normalizeOptionalString(body.externalReferrerName),
+      // M2 applicant profile fields.
+      courseName: normalizeOptionalString(body.courseName),
+      enrolmentDate: normalizeOptionalString(body.enrolmentDate),
+      gender: body.gender === "Male" || body.gender === "Female" || body.gender === "Other" ? body.gender : null,
+      nationality: normalizeOptionalString(body.nationality),
+      emergencyContact: (() => {
+        const ec = body.emergencyContact;
+        if (!ec || typeof ec !== "object") return null;
+        return {
+          name: normalizeOptionalString((ec as any).name),
+          relationship: normalizeOptionalString((ec as any).relationship),
+          mobile: normalizeOptionalString((ec as any).mobile),
+        };
+      })(),
+      citizenResident: body.citizenResident === "Yes" || body.citizenResident === "No" ? body.citizenResident : null,
+      services: Array.isArray(body.services) ? body.services.filter((s: unknown) => typeof s === "string") : null,
       createdAt: now,
       updatedAt: now,
     };

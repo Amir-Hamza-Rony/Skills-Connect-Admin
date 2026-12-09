@@ -10,7 +10,7 @@ import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { createRto, listRtos, listQualifications, listScopes, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
-import type { Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode } from "@/lib/types"
+import type { Agent, Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -39,6 +39,8 @@ const TRAINING_PACKAGE_TAGS: TrainingPackageTag[] = [
   "CHC", "AUR", "BSB", "CPC", "CPP", "HLT", "ICT", "FNS", "TLI", "SIS",
 ]
 
+const COMPLIANCE_RISKS: Array<"High" | "Medium" | "Low"> = ["High", "Medium", "Low"]
+
 export function RtosPage() {
   const { user } = useAuth()
   const [rows, setRows] = useState<Rto[] | null>(null)
@@ -46,21 +48,21 @@ export function RtosPage() {
   const [editing, setEditing] = useState<Rto | null>(null)
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState("")
-  const [statusFilter, setStatusFilter] = useState<RtoStatus | "">("")
+  const [complianceRiskFilter, setComplianceRiskFilter] = useState<"High" | "Medium" | "Low" | "">("")
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null)
+
+  // Add/Edit form state
   const [legalName, setLegalName] = useState("")
-  const [tradingName, setTradingName] = useState("")
+  const [rtoName, setRtoName] = useState("")
   const [rtoCode, setRtoCode] = useState("")
   const [cricosCode, setCricosCode] = useState("")
   const [contacts, setContacts] = useState("")
-  const [status, setStatus] = useState<RtoStatus>("active")
+  const [complianceRisk, setComplianceRisk] = useState<"High" | "Medium" | "Low" | "">("")
   const [website, setWebsite] = useState("")
-  const [accreditationNumber, setAccreditationNumber] = useState("")
-  const [accreditationBody, setAccreditationBody] = useState("")
-  const [accreditationExpiry, setAccreditationExpiry] = useState("")
-  const [accreditationStatus, setAccreditationStatus] = useState<RtoAccreditationStatus | null>(null)
-  const [accreditationNotes, setAccreditationNotes] = useState("")
+  const [enrolmentLink, setEnrolmentLink] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+
   const [allScopes, setAllScopes] = useState<RtoQualificationScope[] | null>(null)
   const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
@@ -99,59 +101,87 @@ export function RtosPage() {
     })()
   }, [viewing])
 
-  const visible = useMemo(() => {
+const visible = useMemo(() => {
     const list = rows ?? []
-    const scopes = allScopes ?? []
-    const rtoIdsWithScopes = new Set(scopes.map((s) => s.issuingRtoId))
-    return list.filter((r) => {
-      if (search && !rtoLabel(r).toLowerCase().includes(search.toLowerCase())) return false
-      if (statusFilter && r.status !== statusFilter) return false
-      if (tagFilter && !rtoIdsWithScopes.has(r.id)) return false
-      return true
-    })
-  }, [rows, search, statusFilter, tagFilter, allScopes])
+    // Filter out undefined entries to prevent crashes in filter/sort
+    const cleanList = list.filter((r) => r !== undefined)
+    const q = search.trim().toLowerCase()
+    return cleanList
+      .filter((r) => {
+        if (q) {
+          const name = `${r.tradingName ?? ""} ${r.legalName ?? ""}`.toLowerCase()
+          const contactsText = Array.isArray(r.contacts)
+            ? r.contacts.map((c) => `${c.name ?? ""} ${c.email ?? ""} ${c.phone ?? ""}`).join(" ").toLowerCase()
+            : ""
+          const haystack = [
+            name,
+            r.rtoCode,
+            r.cricosCode ?? "",
+            r.complianceRisk ?? "",
+            contactsText,
+            r.enrolmentLink ?? "",
+          ].join(" ").toLowerCase()
+          if (!haystack.includes(q)) return false
+        }
+        if (complianceRiskFilter && r.complianceRisk !== complianceRiskFilter) return false
+        return true
+      })
+      .sort((a, b) => {
+        if (!sort) return 0
+        const get = (r: Rto) => {
+          switch (sort.key) {
+            case "rtoName": return r.tradingName ?? ""
+            case "rtoCode": return r.rtoCode
+            case "cricosCode": return r.cricosCode ?? ""
+            case "complianceRisk": return r.complianceRisk ?? ""
+            case "contacts": return Array.isArray(r.contacts) ? r.contacts.length : 0
+            case "enrolmentLink": return r.enrolmentLink ?? ""
+            default: return ""
+          }
+        }
+        const av = get(a)
+        const bv = get(b)
+        if (typeof av === "number" && typeof bv === "number") {
+          return sort.dir === "asc" ? av - bv : bv - av
+        }
+        const cmp = String(av).localeCompare(String(bv))
+        return sort.dir === "asc" ? cmp : -cmp
+      })
+  }, [rows, search, complianceRiskFilter, sort])
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!legalName.trim() || !tradingName.trim() || !rtoCode.trim()) {
-      setError("Legal name, trading name, and RTO code are required.")
+    if (!legalName.trim() || !rtoName.trim() || !rtoCode.trim()) {
+      setError("Legal name, RTO name, and RTO code are required.")
       return
     }
     setSaving(true)
     try {
       const created = await createRto({
         legalName: legalName.trim(),
-        tradingName: tradingName.trim(),
+        tradingName: rtoName.trim(),
         rtoCode: rtoCode.trim().toUpperCase(),
         cricosCode: cricosCode.trim() || null,
         contacts: contacts.trim()
           ? [{ name: "", role: "", email: "", phone: contacts.trim() }]
           : [],
-        status,
-        complianceNote: "",
+        status: "active",
+        complianceRisk: complianceRisk || null,
         website: website.trim() || "",
-        accreditationNumber: accreditationNumber.trim() || null,
-        accreditationBody: accreditationBody.trim() || null,
-        accreditationExpiry: accreditationExpiry.trim() || null,
-        accreditationStatus: accreditationStatus ?? undefined,
+        enrolmentLink: enrolmentLink.trim() || null,
+        complianceNote: "",
+        accreditationNumber: null,
+        accreditationBody: null,
+        accreditationExpiry: null,
+        lastAuditDate: null,
+        accreditationStatus: null,
         supportingDocumentIds: [],
-        accreditationNotes: accreditationNotes.trim() || null,
+        accreditationNotes: null,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setLegalName("")
-      setTradingName("")
-      setRtoCode("")
-      setCricosCode("")
-      setContacts("")
-      setStatus("active")
-      setWebsite("")
-      setAccreditationNumber("")
-      setAccreditationBody("")
-      setAccreditationExpiry("")
-      setAccreditationStatus(null)
-      setAccreditationNotes("")
+      resetForm()
     } catch (err: any) {
       setError(err?.message ?? "Failed to create RTO. The code may already exist.")
     } finally {
@@ -159,31 +189,37 @@ export function RtosPage() {
     }
   }
 
+  function resetForm() {
+    setLegalName("")
+    setRtoName("")
+    setRtoCode("")
+    setCricosCode("")
+    setContacts("")
+    setComplianceRisk("")
+    setWebsite("")
+    setEnrolmentLink("")
+  }
+
   async function onUpdate(e: FormEvent, r: Rto) {
     e.preventDefault()
     setError(null)
-    if (!legalName.trim() || !tradingName.trim() || !rtoCode.trim()) {
-      setError("Legal name, trading name, and RTO code are required.")
+    if (!legalName.trim() || !rtoName.trim() || !rtoCode.trim()) {
+      setError("Legal name, RTO name, and RTO code are required.")
       return
     }
     setSaving(true)
     try {
       const updated = await updateRto(r.id, {
         legalName: legalName.trim(),
-        tradingName: tradingName.trim(),
+        tradingName: rtoName.trim(),
         rtoCode: rtoCode.trim().toUpperCase(),
         cricosCode: cricosCode.trim() || null,
         contacts: contacts.trim()
           ? [{ name: "", role: "", email: "", phone: contacts.trim() }]
           : [],
-        status,
+        complianceRisk: complianceRisk || null,
         website: website.trim() || "",
-        accreditationNumber: accreditationNumber.trim() || null,
-        accreditationBody: accreditationBody.trim() || null,
-        accreditationExpiry: accreditationExpiry.trim() || null,
-        accreditationStatus: accreditationStatus ?? undefined,
-        supportingDocumentIds: [],
-        accreditationNotes: accreditationNotes.trim() || null,
+        enrolmentLink: enrolmentLink.trim() || null,
       })
       setRows((prev) =>
         prev?.map((r_) => (r_.id === updated.id ? updated : r_)) ?? null,
@@ -352,13 +388,13 @@ export function RtosPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-            RTO / RTO Partners
+            RTOs
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Provider directory · {visible.length} providers
           </p>
         </div>
-        <div className="flex flex-wrap items-center gap-2">
+        <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button onClick={() => setCreating(true)}>
             Add RTO
@@ -367,37 +403,24 @@ export function RtosPage() {
       </div>
 
       <div className="flex flex-wrap items-center gap-3 mb-3">
-        <div className="relative w-full md:w-64">
+        <div className="relative w-full md:w-80">
           <input
             type="search"
-            placeholder="Search trading name or code…"
+            placeholder="Search name, code, CRICOS, risk, contact or enrolment link…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
           />
         </div>
         <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as RtoStatus | "")}
+          value={complianceRiskFilter}
+          onChange={(e) => setComplianceRiskFilter(e.target.value as "High" | "Medium" | "Low" | "")}
           className={inputCls}
         >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="at-risk">At risk</option>
-          <option value="suspended">Suspended</option>
-          <option value="inactive">Inactive</option>
-        </select>
-        <select
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value as TrainingPackageTag | "")}
-          className={inputCls}
-        >
-          <option value="">All tags</option>
-          {TRAINING_PACKAGE_TAGS.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
+          <option value="">All compliance risk</option>
+          <option value="High">High</option>
+          <option value="Medium">Medium</option>
+          <option value="Low">Low</option>
         </select>
       </div>
 
@@ -405,42 +428,66 @@ export function RtosPage() {
         rows={visible}
         emptyMessage="No providers match the current filters."
         rowLabel={rtoLabel}
+        sortConfig={sort}
+        onSortChange={(key) => {
+          if (sort?.key === key) {
+            setSort({ key, dir: sort.dir === "asc" ? "desc" : "asc" })
+          } else {
+            setSort({ key, dir: "asc" })
+          }
+        }}
         columns={[
-          { key: "tradingName", label: "Trading name" },
-          { key: "rtoCode", label: "RTO code" },
-          { key: "cricosCode", label: "CRICOS", render: (r) => r.cricosCode ?? "—" },
           {
-            key: "status",
-            label: "Status",
+            key: "rtoName",
+            label: "RTO Name",
+            sortable: true,
+            render: (r) => <span className="font-medium">{r.tradingName ?? "—"}</span>,
+          },
+          {
+            key: "rtoCode",
+            label: "RTO Code",
+            sortable: true,
+            render: (r) => <span className="font-mono text-muted-foreground">{r?.rtoCode ?? "—"}</span>,
+          },
+          {
+            key: "cricosCode",
+            label: "CRICOS Provider Code",
+            sortable: true,
+            render: (r) => <span className="text-muted-foreground">{r.cricosCode ?? "—"}</span>,
+          },
+          {
+            key: "complianceRisk",
+            label: "Compliance Risk",
+            sortable: true,
             render: (r) => (
-              <Badge variant={STATUS_VARIANT[r.status]}>
-                {r.status === "at-risk" ? "At risk" : r.status[0].toUpperCase() + r.status.slice(1)}
+              <Badge variant={r.complianceRisk === "High" ? "destructive" : r.complianceRisk === "Medium" ? "warning" : "outline"}>
+                {r.complianceRisk ?? "—"}
               </Badge>
             ),
           },
           {
             key: "contacts",
-            label: "Contacts",
-            render: (r) => <Badge variant="secondary">{r.contacts.length}</Badge>,
-          },
-          {
-            key: "accreditation",
-            label: "Accreditation",
-            render: (r) => (
-              <Badge variant={accreditationVariant(r.accreditationStatus ?? null)}>
-                {r.accreditationStatus ? r.accreditationStatus[0].toUpperCase() + r.accreditationStatus.slice(1) : "—"}
-              </Badge>
-            ),
-          },
-          {
-            key: "trueRtoCost",
-            label: "Lowest True RTO Cost",
+            label: "RTO Contact Details",
+            sortable: true,
             render: (r) => {
-              const scopes = (allScopes ?? []).filter((s) => s.issuingRtoId === r.id)
-              if (scopes.length === 0) return <span className="text-muted-foreground">—</span>
-              const lowest = Math.min(...scopes.map((s) => s.trueRtoCost))
-              return <span className="font-mono text-sm">AUD {lowest.toLocaleString()}</span>
+              const cs = Array.isArray(r.contacts) ? r.contacts : []
+              if (cs.length === 0) return <span className="text-muted-foreground">—</span>
+              return <span className="text-muted-foreground truncate" title={cs.map((c) => c.name).join(", ")}>{cs.map((c) => c.name).join(", ")}</span>
             },
+          },
+          {
+            key: "enrolmentLink",
+            label: "Enrolment Link",
+            sortable: true,
+            render: (r) => (
+              r.enrolmentLink ? (
+                <a href={r.enrolmentLink} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:underline text-sm">
+                  Enrolment Link
+                </a>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )
+            ),
           },
           {
             key: "actions",
@@ -448,38 +495,34 @@ export function RtosPage() {
             render: (r) => (
               <div className="flex items-center gap-2">
                 <Button
-                 
                   variant="outline"
+                  size="sm"
                   onClick={() => {
                     setLegalName(r.legalName)
-                    setTradingName(r.tradingName)
+                    setRtoName(r.tradingName)
                     setRtoCode(r.rtoCode)
                     setCricosCode(r.cricosCode ?? "")
                     setContacts(Array.isArray(r.contacts) && r.contacts.length > 0
                       ? r.contacts.map((c: any) => `${c.name || ""} ${c.email || ""} ${c.phone || ""}`).join("; ")
                       : "")
-                    setStatus(r.status)
+                    setComplianceRisk(r.complianceRisk ?? "")
                     setWebsite(r.website ?? "")
-                    setAccreditationNumber(r.accreditationNumber ?? "")
-                    setAccreditationBody(r.accreditationBody ?? "")
-                    setAccreditationExpiry(r.accreditationExpiry ?? "")
-                    setAccreditationStatus(r.accreditationStatus ?? null)
-                    setAccreditationNotes(r.accreditationNotes ?? "")
+                    setEnrolmentLink(r.enrolmentLink ?? "")
                     setEditing(r)
                   }}
                 >
                   Edit
                 </Button>
                 <Button
-                 
                   variant={r.status === "active" ? "destructive" : "default"}
+                  size="sm"
                   onClick={() => toggleStatus(r)}
                 >
                   {r.status === "active" ? "Deactivate" : "Activate"}
                 </Button>
                 <Button
-                 
                   variant="outline"
+                  size="sm"
                   onClick={() => setViewing(r)}
                 >
                   View
@@ -493,12 +536,12 @@ export function RtosPage() {
       <Dialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="Add RTO / RTO Partner"
+        title="Add RTO"
         description="Provider record — qualifications attach via the Pricing module."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="space-y-1.5">
-            <label htmlFor="rto-legal" className="text-sm font-medium">Legal name</label>
+            <label htmlFor="rto-legal" className="text-sm font-medium">Legal Name</label>
             <input
               id="rto-legal"
               value={legalName}
@@ -509,17 +552,17 @@ export function RtosPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="rto-trading" className="text-sm font-medium">Trading name</label>
+              <label htmlFor="rto-name" className="text-sm font-medium">RTO Name</label>
               <input
-                id="rto-trading"
-                value={tradingName}
-                onChange={(e) => setTradingName(e.target.value)}
+                id="rto-name"
+                value={rtoName}
+                onChange={(e) => setRtoName(e.target.value)}
                 placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="rto-code" className="text-sm font-medium">RTO code</label>
+              <label htmlFor="rto-code" className="text-sm font-medium">RTO Code</label>
               <input
                 id="rto-code"
                 value={rtoCode}
@@ -552,17 +595,17 @@ export function RtosPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="rto-status" className="text-sm font-medium">Status</label>
+              <label htmlFor="rto-compliance-risk" className="text-sm font-medium">Compliance Risk</label>
               <select
-                id="rto-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as RtoStatus)}
+                id="rto-compliance-risk"
+                value={complianceRisk}
+                onChange={(e) => setComplianceRisk(e.target.value as "High" | "Medium" | "Low" | "")}
                 className={inputCls}
               >
-                <option value="active">Active</option>
-                <option value="at-risk">At risk</option>
-                <option value="suspended">Suspended</option>
-                <option value="inactive">Inactive</option>
+                <option value="">Select…</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
               </select>
             </div>
             <div className="space-y-1.5">
@@ -576,65 +619,16 @@ export function RtosPage() {
               />
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="rto-accred-no" className="text-sm font-medium">Accreditation Number</label>
-              <input
-                id="rto-accred-no"
-                value={accreditationNumber}
-                onChange={(e) => setAccreditationNumber(e.target.value)}
-                placeholder="RTO12345"
-                className={inputCls}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="rto-accred-body" className="text-sm font-medium">Accreditation Body</label>
-              <input
-                id="rto-accred-body"
-                value={accreditationBody}
-                onChange={(e) => setAccreditationBody(e.target.value)}
-                placeholder="ASQA"
-                className={inputCls}
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="rto-accred-expiry" className="text-sm font-medium">Accreditation Expiry</label>
-              <input
-                id="rto-accred-expiry"
-                type="date"
-                value={accreditationExpiry}
-                onChange={(e) => setAccreditationExpiry(e.target.value)}
-                className={inputCls}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="rto-accred-status" className="text-sm font-medium">Accreditation Status</label>
-              <select
-                id="rto-accred-status"
-                value={accreditationStatus ?? ""}
-                onChange={(e) => setAccreditationStatus((e.target.value as RtoAccreditationStatus) || null)}
-                className={inputCls}
-              >
-                <option value="">Not set</option>
-                <option value="accredited">Accredited</option>
-                <option value="expiring">Expiring</option>
-                <option value="expired">Expired</option>
-                <option value="pending">Pending</option>
-                <option value="suspended">Suspended</option>
-              </select>
-            </div>
-          </div>
           <div className="space-y-1.5">
-            <label htmlFor="rto-accred-notes" className="text-sm font-medium">Accreditation Notes</label>
-            <textarea
-              id="rto-accred-notes"
-              value={accreditationNotes}
-              onChange={(e) => setAccreditationNotes(e.target.value)}
-              rows={2}
+            <label htmlFor="rto-enrolment-link" className="text-sm font-medium">Enrolment Link</label>
+            <input
+              id="rto-enrolment-link"
+              value={enrolmentLink}
+              onChange={(e) => setEnrolmentLink(e.target.value)}
+              placeholder="https://provider.example/enrol"
               className={inputCls}
             />
+            <p className="text-xs text-muted-foreground">Shown as a clickable link in the RTO table.</p>
           </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
@@ -657,12 +651,12 @@ export function RtosPage() {
       <Dialog
         open={editing !== null}
         onClose={() => setEditing(null)}
-        title="Edit RTO / RTO Partner"
+        title="Edit RTO"
         description={editing ? `Code: ${editing.rtoCode}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="space-y-1.5">
-            <label htmlFor="er-legal" className="text-sm font-medium">Legal name</label>
+            <label htmlFor="er-legal" className="text-sm font-medium">Legal Name</label>
             <input
               id="er-legal"
               value={legalName}
@@ -673,17 +667,17 @@ export function RtosPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="er-trading" className="text-sm font-medium">Trading name</label>
+              <label htmlFor="er-name" className="text-sm font-medium">RTO Name</label>
               <input
-                id="er-trading"
-                value={tradingName}
-                onChange={(e) => setTradingName(e.target.value)}
+                id="er-name"
+                value={rtoName}
+                onChange={(e) => setRtoName(e.target.value)}
                 placeholder="Demo Skills RTO Partner"
                 className={inputCls}
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="er-code" className="text-sm font-medium">RTO code</label>
+              <label htmlFor="er-code" className="text-sm font-medium">RTO Code</label>
               <input
                 id="er-code"
                 value={rtoCode}
@@ -716,17 +710,17 @@ export function RtosPage() {
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="er-status" className="text-sm font-medium">Status</label>
+              <label htmlFor="er-compliance-risk" className="text-sm font-medium">Compliance Risk</label>
               <select
-                id="er-status"
-                value={status}
-                onChange={(e) => setStatus(e.target.value as RtoStatus)}
+                id="er-compliance-risk"
+                value={complianceRisk}
+                onChange={(e) => setComplianceRisk(e.target.value as "High" | "Medium" | "Low" | "")}
                 className={inputCls}
               >
-                <option value="active">Active</option>
-                <option value="at-risk">At risk</option>
-                <option value="suspended">Suspended</option>
-                <option value="inactive">Inactive</option>
+                <option value="">Select…</option>
+                <option value="High">High</option>
+                <option value="Medium">Medium</option>
+                <option value="Low">Low</option>
               </select>
             </div>
             <div className="space-y-1.5">
@@ -740,61 +734,13 @@ export function RtosPage() {
               />
             </div>
           </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="er-accred-no" className="text-sm font-medium">Accreditation Number</label>
-              <input
-                id="er-accred-no"
-                value={accreditationNumber}
-                onChange={(e) => setAccreditationNumber(e.target.value)}
-                className={inputCls}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="er-accred-body" className="text-sm font-medium">Accreditation Body</label>
-              <input
-                id="er-accred-body"
-                value={accreditationBody}
-                onChange={(e) => setAccreditationBody(e.target.value)}
-                className={inputCls}
-              />
-            </div>
-          </div>
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="er-accred-expiry" className="text-sm font-medium">Accreditation Expiry</label>
-              <input
-                id="er-accred-expiry"
-                type="date"
-                value={accreditationExpiry}
-                onChange={(e) => setAccreditationExpiry(e.target.value)}
-                className={inputCls}
-              />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="er-accred-status" className="text-sm font-medium">Accreditation Status</label>
-              <select
-                id="er-accred-status"
-                value={accreditationStatus ?? ""}
-                onChange={(e) => setAccreditationStatus((e.target.value as RtoAccreditationStatus) || null)}
-                className={inputCls}
-              >
-                <option value="">Not set</option>
-                <option value="accredited">Accredited</option>
-                <option value="expiring">Expiring</option>
-                <option value="expired">Expired</option>
-                <option value="pending">Pending</option>
-                <option value="suspended">Suspended</option>
-              </select>
-            </div>
-          </div>
           <div className="space-y-1.5">
-            <label htmlFor="er-accred-notes" className="text-sm font-medium">Accreditation Notes</label>
-            <textarea
-              id="er-accred-notes"
-              value={accreditationNotes}
-              onChange={(e) => setAccreditationNotes(e.target.value)}
-              rows={2}
+            <label htmlFor="er-enrolment-link" className="text-sm font-medium">Enrolment Link</label>
+            <input
+              id="er-enrolment-link"
+              value={enrolmentLink}
+              onChange={(e) => setEnrolmentLink(e.target.value)}
+              placeholder="https://provider.example/enrol"
               className={inputCls}
             />
           </div>
@@ -819,16 +765,29 @@ export function RtosPage() {
       <Dialog
         open={viewing !== null}
         onClose={() => setViewing(null)}
-        title={viewing ? rtoLabel(viewing) : "RTO / RTO Partner"}
+        title={viewing ? rtoLabel(viewing) : "RTO"}
         description={viewing?.legalName}
       >
         {viewing && (
           <div className="space-y-3 text-sm">
-            <p className="text-muted-foreground">{viewing.complianceNote ?? "No compliance note recorded."}</p>
-            <p>
-              Website:{" "}
-              <span className="text-muted-foreground">{viewing.website ?? "—"}</span>
-            </p>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Website</span>
+              <span className="font-medium">{viewing.website ?? "—"}</span>
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Enrolment Link</span>
+              {viewing.enrolmentLink ? (
+                <a href={viewing.enrolmentLink} target="_blank" rel="noopener noreferrer" className="text-primary underline underline-offset-4 hover:underline">
+                  Enrolment Link
+                </a>
+              ) : (
+                <span className="text-muted-foreground">—</span>
+              )}
+            </div>
+            <div className="flex justify-between text-sm">
+              <span className="text-muted-foreground">Compliance Risk</span>
+              <span className="font-medium">{viewing.complianceRisk ?? "—"}</span>
+            </div>
             {viewing.accreditationNumber || viewing.accreditationBody || viewing.accreditationStatus && (
               <div className="space-y-1 pt-2 border-t">
                 <h4 className="font-semibold text-sm">Accreditation</h4>
@@ -1006,4 +965,3 @@ export function RtosPage() {
     </div>
   )
 }
-

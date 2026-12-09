@@ -209,6 +209,8 @@ export const POST = withAuth(
         cricosCode: body.cricosCode ?? null,
         contacts: body.contacts ?? [],
         status: String(body.status),
+        complianceRisk: body.complianceRisk === "High" || body.complianceRisk === "Medium" || body.complianceRisk === "Low" ? body.complianceRisk : null,
+        enrolmentLink: body.enrolmentLink ? String(body.enrolmentLink).trim() || null : null,
         complianceNote: String(body.complianceNote ?? "").trim() || null,
         website: String(body.website ?? "").trim() || null,
         accreditationNumber: body.accreditationNumber ? String(body.accreditationNumber).trim() || null : null,

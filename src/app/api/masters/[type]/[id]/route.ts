@@ -142,6 +142,11 @@ export const PATCH = withAuth(
         }
         update.status = String(body.status);
       }
+      if (body.complianceRisk !== undefined) {
+        update.complianceRisk = body.complianceRisk === "High" || body.complianceRisk === "Medium" || body.complianceRisk === "Low" ? body.complianceRisk : null;
+      }
+      if (body.enrolmentLink !== undefined)
+        update.enrolmentLink = body.enrolmentLink ? String(body.enrolmentLink).trim() || null : null;
       if (body.complianceNote !== undefined)
         update.complianceNote = String(body.complianceNote ?? "").trim() || null;
       if (body.website !== undefined)

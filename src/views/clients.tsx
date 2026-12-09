@@ -1,5 +1,5 @@
 "use client"
-import { useEffect, useState, type FormEvent } from "react"
+import { useEffect, useState, type FormEvent, useMemo } from "react"
 import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
@@ -11,26 +11,54 @@ import { useAuth } from "@/lib/auth"
 import { createClient, listClients, primaryPhone } from "@/lib/ops-store"
 import { listAgents, agentLabel } from "@/lib/store"
 import type { Agent, Client } from "@/lib/types"
-import { useMemo } from "react"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+const SERVICES: string[] = [
+  "RPL",
+  "Online",
+  "Classroom",
+  "Blended",
+  "Skill Assessment",
+  "Visa Services",
+  "Licensing",
+]
+
+/** Canonical display name: Given Name/s + Surname, falling back to the legacy
+ * legalName / preferredName for the 894 pre-existing clients. No migration is
+ * performed; legacy records render their stored legalName. */
+export function applicantName(c: Client | null | undefined): string {
+  if (!c) return "—"
+  const g = (c.givenNames ?? "").trim()
+  const s = (c.surname ?? "").trim()
+  const canon = g ? (s ? `${g} ${s}` : g) : s
+  return canon || c.legalName || c.preferredName || "—"
+}
 
 export function ClientsPage() {
   const { user: me } = useAuth()
   const [rows, setRows] = useState<Client[] | null>(null)
   const [agents, setAgents] = useState<Agent[]>([])
   const [creating, setCreating] = useState(false)
-  const [legalName, setLegalName] = useState("")
-  const [preferredName, setPreferredName] = useState("")
+  const [givenNames, setGivenNames] = useState("")
+  const [surname, setSurname] = useState("")
   const [phone, setPhone] = useState("")
   const [email, setEmail] = useState("")
-  const [usiNumber, setUsiNumber] = useState("")
   const [dob, setDob] = useState("")
   const [visaStatus, setVisaStatus] = useState("")
   const [address, setAddress] = useState("")
   const [sourceAgentId, setSourceAgentId] = useState("")
   const [notes, setNotes] = useState("")
+  const [courseName, setCourseName] = useState("")
+  const [enrolmentDate, setEnrolmentDate] = useState("")
+  const [gender, setGender] = useState<"Male" | "Female" | "Other" | "">("")
+  const [nationality, setNationality] = useState("")
+  const [ecName, setEcName] = useState("")
+  const [ecRelationship, setEcRelationship] = useState("")
+  const [ecMobile, setEcMobile] = useState("")
+  const [citizenResident, setCitizenResident] = useState<"Yes" | "No" | "">("")
+  const [services, setServices] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -47,27 +75,30 @@ export function ClientsPage() {
     [agents],
   )
 
+  function toggleService(value: string) {
+    setServices((prev) =>
+      prev.includes(value) ? prev.filter((v) => v !== value) : [...prev, value],
+    )
+  }
+
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!legalName.trim() || !phone.trim() || !email.trim()) {
-      setError("Legal name, phone, and email are required.")
+    if (!givenNames.trim() || !phone.trim() || !email.trim()) {
+      setError("Given Name/s, phone, and email are required.")
       return
     }
     setSaving(true)
     try {
       const created = await createClient({
-        legalName: legalName.trim(),
-        preferredName: preferredName.trim() || legalName.trim(),
+        legalName: givenNames.trim(),
+        preferredName: "",
+        givenNames: givenNames.trim(),
+        surname: surname.trim() || null,
         email: email.trim(),
         phone: phone.trim() || undefined,
         dob: dob.trim() || null,
-        usiNumber: usiNumber.trim() || null,
         visaStatus: visaStatus.trim() || null,
-        contacts: [
-          { label: "Mobile", type: "phone", value: phone.trim(), primary: true },
-          { label: "Email", type: "email", value: email.trim(), primary: true },
-        ],
         addresses: address.trim()
           ? [
               {
@@ -84,19 +115,42 @@ export function ClientsPage() {
         status: "Active",
         sourceAgentId: sourceAgentId || null,
         notes: notes.trim(),
+        courseName: courseName.trim() || null,
+        enrolmentDate: enrolmentDate.trim() || null,
+        gender: gender || null,
+        nationality: nationality.trim() || null,
+        emergencyContact: {
+          name: ecName.trim() || null,
+          relationship: ecRelationship.trim() || null,
+          mobile: ecMobile.trim() || null,
+        },
+        citizenResident: citizenResident || null,
+        services: services.length ? services : null,
+        contacts: [
+          { label: "Mobile", type: "phone", value: phone.trim(), primary: true },
+          { label: "Email", type: "email", value: email.trim(), primary: true },
+        ],
       }, me?.id ?? "preview-user")
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setLegalName("")
-      setPreferredName("")
+      setGivenNames("")
+      setSurname("")
       setPhone("")
       setEmail("")
-      setUsiNumber("")
       setDob("")
       setVisaStatus("")
       setAddress("")
       setSourceAgentId("")
       setNotes("")
+      setCourseName("")
+      setEnrolmentDate("")
+      setGender("")
+      setNationality("")
+      setEcName("")
+      setEcRelationship("")
+      setEcMobile("")
+      setCitizenResident("")
+      setServices([])
     } finally {
       setSaving(false)
     }
@@ -131,10 +185,10 @@ export function ClientsPage() {
       <DataTable<Client>
         rows={rows}
         emptyMessage="No applicants yet — add the first one."
-        rowLabel={(c) => c.legalName}
+        rowLabel={(c) => applicantName(c)}
         columns={[
           {
-            key: "legalName",
+            key: "applicant",
             label: "Applicant",
             render: (c) => (
               <span>
@@ -142,10 +196,10 @@ export function ClientsPage() {
                   href={`/clients/${c.id}`}
                   className="font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded"
                 >
-                  {c.legalName}
+                  {applicantName(c)}
                 </Link>
                 <span className="block text-xs text-muted-foreground">
-                  {c.preferredName} · {primaryPhone(c) || c.email}
+                  {primaryPhone(c) || c.email}
                 </span>
               </span>
             ),
@@ -179,37 +233,103 @@ export function ClientsPage() {
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="c-legal" className="text-sm font-medium">Legal name</label>
-              <input id="c-legal" value={legalName} onChange={(e) => setLegalName(e.target.value)} placeholder="Full legal name" className={inputCls} />
+              <label htmlFor="c-given" className="text-sm font-medium">Given Name/s</label>
+              <input id="c-given" value={givenNames} onChange={(e) => setGivenNames(e.target.value)} placeholder="e.g. Sarah Jane" className={inputCls} required />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="c-pref" className="text-sm font-medium">Preferred name</label>
-              <input id="c-pref" value={preferredName} onChange={(e) => setPreferredName(e.target.value)} placeholder="What they go by" className={inputCls} />
+              <label htmlFor="c-surname" className="text-sm font-medium">Surname</label>
+              <input id="c-surname" value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="e.g. Citizen" className={inputCls} />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="c-phone" className="text-sm font-medium">Phone</label>
-              <input id="c-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04xx xxx xxx" className={inputCls} />
+              <label htmlFor="c-phone" className="text-sm font-medium">Phone Number/s</label>
+              <input id="c-phone" value={phone} onChange={(e) => setPhone(e.target.value)} placeholder="04xx xxx xxx" className={inputCls} required />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="c-email" className="text-sm font-medium">Email</label>
-              <input id="c-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="applicant@example.com" className={inputCls} />
+              <label htmlFor="c-email" className="text-sm font-medium">Email Address</label>
+              <input id="c-email" type="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="applicant@example.com" className={inputCls} required />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
-            <div className="space-y-1.5">
-              <label htmlFor="c-usi" className="text-sm font-medium">USI Number</label>
-              <input id="c-usi" value={usiNumber} onChange={(e) => setUsiNumber(e.target.value)} placeholder="1234567890" className={inputCls} />
-            </div>
             <div className="space-y-1.5">
               <label htmlFor="c-dob" className="text-sm font-medium">Date of Birth</label>
               <input id="c-dob" type="date" value={dob} onChange={(e) => setDob(e.target.value)} className={inputCls} />
             </div>
+            <div className="space-y-1.5">
+              <label htmlFor="c-visa" className="text-sm font-medium">Visa Status</label>
+              <input id="c-visa" value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. Citizen, PR, Student Visa" className={inputCls} />
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5">
+              <label htmlFor="c-course" className="text-sm font-medium">Course Name / Directory</label>
+              <input id="c-course" value={courseName} onChange={(e) => setCourseName(e.target.value)} placeholder="e.g. Certificate III" className={inputCls} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="c-enrolment" className="text-sm font-medium">Enrolment Date</label>
+              <input id="c-enrolment" type="date" value={enrolmentDate} onChange={(e) => setEnrolmentDate(e.target.value)} className={inputCls} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="c-gender" className="text-sm font-medium">Gender</label>
+              <select id="c-gender" value={gender} onChange={(e) => setGender(e.target.value as "Male" | "Female" | "Other" | "")} className={inputCls}>
+                <option value="">Select…</option>
+                <option value="Male">Male</option>
+                <option value="Female">Female</option>
+                <option value="Other">Other</option>
+              </select>
+            </div>
+          </div>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="c-nationality" className="text-sm font-medium">Nationality</label>
+              <input id="c-nationality" value={nationality} onChange={(e) => setNationality(e.target.value)} placeholder="e.g. Australian" className={inputCls} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="c-citizen" className="text-sm font-medium">Citizen or Permanent Resident?</label>
+              <select id="c-citizen" value={citizenResident} onChange={(e) => setCitizenResident(e.target.value as "Yes" | "No" | "")} className={inputCls}>
+                <option value="">Select…</option>
+                <option value="Yes">Yes</option>
+                <option value="No">No</option>
+              </select>
+            </div>
           </div>
           <div className="space-y-1.5">
-            <label htmlFor="c-visa" className="text-sm font-medium">Visa Status</label>
-            <input id="c-visa" value={visaStatus} onChange={(e) => setVisaStatus(e.target.value)} placeholder="e.g. Citizen, PR, Student Visa" className={inputCls} />
+            <label className="text-sm font-block font-medium">Emergency Contact</label>
+            <div className="grid gap-3 sm:grid-cols-3">
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">Name</label>
+                <input id="c-ec-name" value={ecName} onChange={(e) => setEcName(e.target.value)} placeholder="Name" className={inputCls} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">Relationship</label>
+                <input id="c-ec-rel" value={ecRelationship} onChange={(e) => setEcRelationship(e.target.value)} placeholder="e.g. Parent" className={inputCls} />
+              </div>
+              <div className="space-y-1">
+                <label className="text-xs text-muted-foreground">Mobile</label>
+                <input id="c-ec-mobile" value={ecMobile} onChange={(e) => setEcMobile(e.target.value)} placeholder="04xx xxx xxx" className={inputCls} />
+              </div>
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label className="text-sm font-medium">Services (multi-select)</label>
+            <div className="grid gap-2 sm:grid-cols-3">
+              {SERVICES.map((svc) => (
+                <label key={svc} className="flex items-center gap-2 p-2 border rounded-md cursor-pointer hover:bg-accent/50 text-sm select-none">
+                  <input
+                    type="checkbox"
+                    checked={services.includes(svc)}
+                    onChange={() => toggleService(svc)}
+                    className="rounded text-primary"
+                  />
+                  {svc}
+                </label>
+              ))}
+            </div>
+            <p className="text-xs text-muted-foreground">
+              Multi-select: an applicant may require more than one service (e.g.
+              RPL and Visa Services).
+            </p>
           </div>
           <div className="space-y-1.5">
             <label htmlFor="c-addr" className="text-sm font-medium">Address</label>

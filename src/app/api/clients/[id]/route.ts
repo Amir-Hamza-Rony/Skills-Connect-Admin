@@ -85,6 +85,8 @@ export const PATCH = withAuth("clients.manage",
       update.legalName = value;
     }
     if (patch.preferredName !== undefined) update.preferredName = normalizeOptionalString(patch.preferredName) ?? "";
+    if (patch.givenNames !== undefined) update.givenNames = normalizeOptionalString(patch.givenNames);
+    if (patch.surname !== undefined) update.surname = normalizeOptionalString(patch.surname);
     if (patch.email !== undefined) {
       const email = normalizeEmail(patch.email);
       if (!isValidEmail(email)) {
@@ -118,6 +120,30 @@ export const PATCH = withAuth("clients.manage",
         }
       }
       update.referredByStudentId = value;
+    }
+    if (patch.courseName !== undefined) update.courseName = normalizeOptionalString(patch.courseName);
+    if (patch.enrolmentDate !== undefined) update.enrolmentDate = normalizeOptionalString(patch.enrolmentDate);
+    if (patch.gender !== undefined) {
+      update.gender = patch.gender === "Male" || patch.gender === "Female" || patch.gender === "Other" ? patch.gender : null;
+    }
+    if (patch.nationality !== undefined) update.nationality = normalizeOptionalString(patch.nationality);
+    if (patch.emergencyContact !== undefined) {
+      const ec = patch.emergencyContact;
+      update.emergencyContact = ec && typeof ec === "object"
+        ? {
+            name: normalizeOptionalString((ec as any).name),
+            relationship: normalizeOptionalString((ec as any).relationship),
+            mobile: normalizeOptionalString((ec as any).mobile),
+          }
+        : null;
+    }
+    if (patch.citizenResident !== undefined) {
+      update.citizenResident = patch.citizenResident === "Yes" || patch.citizenResident === "No" ? patch.citizenResident : null;
+    }
+    if (patch.services !== undefined) {
+      update.services = Array.isArray(patch.services)
+        ? patch.services.filter((s: unknown) => typeof s === "string")
+        : null;
     }
     if (patch.contacts !== undefined) update.contacts = normalizeContacts(patch.contacts);
     if (patch.addresses !== undefined) update.addresses = normalizeAddresses(patch.addresses);

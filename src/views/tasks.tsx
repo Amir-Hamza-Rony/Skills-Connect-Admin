@@ -14,6 +14,7 @@ import {
 } from "@/lib/ops-store"
 import { listUserDirectory } from "@/lib/store"
 import type { Client, Order, TaskStatus, UserRef, WorkflowTask } from "@/lib/types"
+import { applicantName } from "@/views/clients"
 
 const STATUS_VARIANT: Record<TaskStatus, "secondary" | "info" | "success" | "destructive"> = {
   Todo: "secondary",
@@ -99,7 +100,7 @@ export function TasksPage() {
             label: "Enrolment",
             render: (t) => (
               <Link href={`/orders/${t.orderId}`} className="text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded text-xs">
-                {clientById.get(orderById.get(t.orderId)?.clientId ?? "")?.legalName ?? t.orderId}
+                {clientById.get(orderById.get(t.orderId)?.clientId ?? "") ? applicantName(clientById.get(orderById.get(t.orderId)?.clientId ?? "")) : t.orderId}
               </Link>
             ),
           },

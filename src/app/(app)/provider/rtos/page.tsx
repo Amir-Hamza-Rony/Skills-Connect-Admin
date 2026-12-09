@@ -7,7 +7,7 @@ export default function Page() {
     <RequirePermission perm="rto.manage">
       <Tabs
         tabs={[
-          { label: "Issuing RTOs", href: "/provider/rtos" },
+          { label: "RTOs", href: "/provider/rtos" },
           { label: "Intermediary Partners", href: "/provider/rpl-partners" },
           { label: "Enrolment Kits", href: "/provider/enrolment-kits" },
         ]}

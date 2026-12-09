@@ -150,6 +150,9 @@ export interface Rto {
   status: RtoStatus
   complianceNote: string
   website: string
+  /** New Section 5 fields. Additive — legacy records render empty gracefully. */
+  complianceRisk?: "High" | "Medium" | "Low" | null
+  enrolmentLink?: string | null
   /** Additive Phase 3 accreditation fields — all optional for backward compatibility. */
   accreditationNumber?: string | null
   accreditationBody?: string | null
@@ -376,6 +379,10 @@ export interface Client {
   id: string
   legalName: string
   preferredName: string
+  /** Canonical name fields (M2). Given Name/s + Surname. Legacy records may lack
+   *  these; displays fall back to legalName / preferredName. */
+  givenNames?: string | null
+  surname?: string | null
   /** Primary email — the dedupe key. Richer contact methods live in `contacts`. */
   email: string
   contacts: ClientContact[]
@@ -396,6 +403,14 @@ export interface Client {
   id_points_verified?: number | null
   /** Canonical API spelling returned by the public client serializer. */
   idPointsVerified?: number | null
+  /** M2 applicant profile fields (Section 2). Optional so legacy records stay valid. */
+  courseName?: string | null
+  enrolmentDate?: string | null
+  gender?: "Male" | "Female" | "Other" | null
+  nationality?: string | null
+  emergencyContact?: { name?: string | null; relationship?: string | null; mobile?: string | null } | null
+  citizenResident?: "Yes" | "No" | null
+  services?: string[] | null
 }
 
 export interface StatusChange {
@@ -496,6 +511,9 @@ export interface Order {
   commissionAmount?: number | null
   /** Status reason note mandatory for ON_HOLD / CANCELLED. */
   statusReasonNote?: string | null
+  /** Additive M2 fields — optional so existing applications remain valid. */
+  countryOfOrigin?: string | null
+  leadSource?: string | null
 }
 
 /** RTO processing record for an order (Phase 3). */

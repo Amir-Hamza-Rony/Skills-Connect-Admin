@@ -168,6 +168,9 @@ export function toPublicClient(doc: Record<string, any>): Record<string, unknown
     id: String(doc._id),
     legalName: doc.legalName,
     preferredName: doc.preferredName ?? "",
+    // M2 canonical name fields; legacy records fall back to legalName/preferredName.
+    givenNames: doc.givenNames ?? null,
+    surname: doc.surname ?? null,
     email: doc.email,
     phone: doc.phone ?? "",
     status: doc.status ?? "Prospect",
@@ -180,5 +183,13 @@ export function toPublicClient(doc: Record<string, any>): Record<string, unknown
     createdAt: doc.createdAt,
     updatedAt: doc.updatedAt ?? null,
     idPointsVerified: doc.id_points_verified ?? null,
+    // M2 applicant profile fields.
+    courseName: doc.courseName ?? null,
+    enrolmentDate: doc.enrolmentDate ?? null,
+    gender: doc.gender ?? null,
+    nationality: doc.nationality ?? null,
+    emergencyContact: doc.emergencyContact ?? null,
+    citizenResident: doc.citizenResident ?? null,
+    services: doc.services ?? null,
   };
 }

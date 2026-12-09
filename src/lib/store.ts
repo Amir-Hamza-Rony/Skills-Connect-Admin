@@ -163,7 +163,7 @@ export async function createRto(r: Omit<Rto, "id">): Promise<Rto> {
 
 export async function updateRto(
   id: string,
-  patch: Partial<Pick<Rto, "legalName" | "tradingName" | "rtoCode" | "cricosCode" | "contacts" | "status" | "complianceNote" | "website" | "accreditationNumber" | "accreditationBody" | "accreditationExpiry" | "lastAuditDate" | "accreditationStatus" | "supportingDocumentIds" | "accreditationNotes">>,
+  patch: Partial<Pick<Rto, "legalName" | "tradingName" | "rtoCode" | "cricosCode" | "contacts" | "status" | "complianceRisk" | "enrolmentLink" | "complianceNote" | "website" | "accreditationNumber" | "accreditationBody" | "accreditationExpiry" | "lastAuditDate" | "accreditationStatus" | "supportingDocumentIds" | "accreditationNotes">>,
 ): Promise<Rto> {
   const data = await apiFetch<{ item: Rto }>(`/masters/rtos/${id}`, {
     method: "PATCH",
@@ -432,7 +432,8 @@ export function agentLabel(a: Agent): string {
   return a.name
 }
 
-export function rtoLabel(r: Rto): string {
+export function rtoLabel(r: Rto | null | undefined): string {
+  if (!r) return "—"
   return `${r.tradingName} (${r.rtoCode})`
 }
 

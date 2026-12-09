@@ -219,7 +219,7 @@ export default function PartnerPortal() {
               <CardDescription>Submit Level 1 & Level 2 enrolment applications</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
-              <NavLinkItem icon={ClipboardList} label="Enrolments" href="/enrolments" />
+              <NavLinkItem icon={ClipboardList} label="Applications" href="/enrolments" />
               <NavLinkItem icon={GraduationCap} label="Qualifications" href="/provider/qualifications" />
               <NavLinkItem icon={Users} label="Applicants" href="/candidates" />
             </CardContent>
