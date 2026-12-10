@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { api } from "@/lib/api"
 import {
   agentLabel,
@@ -267,19 +268,12 @@ export function CommissionRecordsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="calc-agent" className="text-sm font-medium">Agent</label>
-              <select
-                id="calc-agent"
+              <SearchableSelect
                 value={agentId}
-                onChange={(e) => setAgentId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select agent…</option>
-                {agents.map((a) => (
-                  <option key={a.id} value={a.id}>
-                    {agentLabel(a)}
-                  </option>
-                ))}
-              </select>
+                options={agents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select agent…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="calc-month" className="text-sm font-medium">Period month</label>

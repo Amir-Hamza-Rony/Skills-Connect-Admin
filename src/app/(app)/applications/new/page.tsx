@@ -8,6 +8,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
@@ -322,24 +323,21 @@ export default function Level1IntakePage() {
                   <CardContent className="space-y-3">
                     <div className="space-y-2">
                       <Label htmlFor="l1-qual">Interested Qualification</Label>
-                      <select
-                        id="l1-qual"
+                      <SearchableSelect
                         value={interestedQualification}
-                        onChange={(e) => {
-                          setInterestedQualification(e.target.value)
+                        options={quals.map((q) => ({
+                          id: q.id,
+                          label: `${q.code} — ${q.title}`,
+                        }))}
+                        onChange={(v) => {
+                          const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
+                          setInterestedQualification(nv)
                           setDeliveryMode("")
                           setIssuingRtoId("")
                           setIntermediaryPartnerId(null)
                         }}
-                        className={inputCls}
-                      >
-                        <option value="">Select a qualification…</option>
-                        {quals.map((q) => (
-                          <option key={q.id} value={q.id}>
-                            {q.code} — {q.title}
-                          </option>
-                        ))}
-                      </select>
+                        placeholder="Select a qualification…"
+                      />
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="l1-mode">Delivery Mode</Label>
@@ -362,39 +360,32 @@ export default function Level1IntakePage() {
                     </div>
                     <div className="space-y-2">
                       <Label htmlFor="l1-rto">RTO</Label>
-                      <select
-                        id="l1-rto"
+                      <SearchableSelect
                         value={issuingRtoId}
-                        onChange={(e) => setIssuingRtoId(e.target.value)}
-                        className={inputCls}
-                      >
-                        <option value="">Select an RTO…</option>
-                    {filteredRtos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.tradingName ?? r.legalName} ({r.rtoCode})
-                      </option>
-                    ))}
-                  </select>
-                </div>
-                <div className="space-y-2">
-                  <Label htmlFor="l1-partner">Intermediary Partner</Label>
-                  <select
-                    id="l1-partner"
-                    value={intermediaryPartnerId ?? ""}
-                    onChange={(e) =>
-                      setIntermediaryPartnerId(e.target.value ? e.target.value : null)
-                    }
-                    className={inputCls}
-                    disabled={issuingRtoId === "" || filteredPartners.length === 0}
-                  >
-                    <option value="">Select partner…</option>
-                    {filteredPartners.map((p) => (
-                      <option key={String(p.id)} value={p.id ?? ""}>
-                        {p.name}
-                      </option>
-                    ))}
-                  </select>
-                </div>
+                        options={filteredRtos.map((r) => ({
+                          id: r.id,
+                          label: `${r.tradingName ?? r.legalName} (${r.rtoCode})`,
+                        }))}
+                        onChange={(v) => setIssuingRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                        placeholder="Select an RTO…"
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="l1-partner">Intermediary Partner</Label>
+                      <SearchableSelect
+                        value={intermediaryPartnerId ?? ""}
+                        options={filteredPartners.map((p) => ({
+                          id: p.id ?? "",
+                          label: p.name,
+                        }))}
+                        onChange={(v) =>
+                          setIntermediaryPartnerId(
+                            Array.isArray(v) ? (v[0] ?? null) : (v ?? null),
+                          )}
+                        placeholder="Select partner…"
+                        disabled={issuingRtoId === "" || filteredPartners.length === 0}
+                      />
+                    </div>
                 {scopeNote && (
                   <p className="text-sm text-warning">{scopeNote}</p>
                 )}

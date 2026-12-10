@@ -5,6 +5,7 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   createRtoPartner,
@@ -548,33 +549,22 @@ export function RtoPartnersPage() {
             />
           </div>
 
-          {/* Section 4: qualifications attached inside the Add Partner form. */}
           <div className="space-y-1.5">
             <label htmlFor="rtop-quals" className="text-sm font-medium">
               Qualifications (attach to partner)
             </label>
-            <select
-              id="rtop-quals"
+            <SearchableSelect
               multiple
-              size={6}
               value={selectedQualIds}
-              onChange={(e) => {
-                const vals = Array.from(e.target.selectedOptions, (o) => o.value)
-                setSelectedQualIds(vals)
-              }}
-              className={inputCls}
-            >
-              <option value="">Select qualifications…</option>
-              {allQuals.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.code} — {q.title}
-                </option>
-              ))}
-            </select>
+              options={allQuals.map((q) => ({
+                id: q.id,
+                label: `${q.code} — ${q.title}`,
+              }))}
+              onChange={(v) => setSelectedQualIds(Array.isArray(v) ? v : [v])}
+              placeholder="Select qualifications…"
+            />
             <p className="text-xs text-muted-foreground">
-              Stored on the partner record as qualificationIds (a partner field,
-              not scope rows). Select one or more to attach qualifications to
-              this RTO Partner from inside the Add form.
+              Select one or more qualifications for this partner.
             </p>
           </div>
 
@@ -723,23 +713,19 @@ export function RtoPartnersPage() {
             <label htmlFor="ertop-quals" className="text-sm font-medium">
               Qualifications (attached to partner)
             </label>
-            <select
-              id="ertop-quals"
+            <SearchableSelect
               multiple
-              size={6}
               value={selectedQualIds}
-              onChange={(e) => {
-                const vals = Array.from(e.target.selectedOptions, (o) => o.value)
-                setSelectedQualIds(vals)
-              }}
-              className={inputCls}
-            >
-              {allQuals.map((q) => (
-                <option key={q.id} value={q.id}>
-                  {q.code} — {q.title}
-                </option>
-              ))}
-            </select>
+              options={allQuals.map((q) => ({
+                id: q.id,
+                label: `${q.code} — ${q.title}`,
+              }))}
+              onChange={(v) => setSelectedQualIds(Array.isArray(v) ? v : [v])}
+              placeholder="Select qualifications…"
+            />
+            <p className="text-xs text-muted-foreground">
+              Select one or more qualifications for this partner.
+            </p>
           </div>
           {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
@@ -861,22 +847,15 @@ export function RtoPartnersPage() {
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium">Issuing RTO</label>
-                  <select
+                  <SearchableSelect
                     value={connectedIssuingRtoId ?? ""}
-                    onChange={(e) => setConnectedIssuingRtoId(e.target.value || null)}
-                    className={inputCls}
-                  >
-                    <option value="">Select issuing RTO…</option>
-                    {allRtos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.tradingName} ({r.rtoCode})
-                      </option>
-                    ))}
-                  </select>
-                  <p className="text-[10px] text-muted-foreground">
-                    Full RTO list — selects the issuing RTO whose price list is
-                    shown for the partner's qualifications.
-                  </p>
+                    options={allRtos.map((r) => ({
+                      id: r.id,
+                      label: `${r.tradingName} (${r.rtoCode})`,
+                    }))}
+                    onChange={(v) => setConnectedIssuingRtoId(Array.isArray(v) ? (v[0] ?? null) : (v ?? null))}
+                    placeholder="Select issuing RTO…"
+                  />
                 </div>
               </div>
 

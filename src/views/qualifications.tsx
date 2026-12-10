@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Label } from "@/components/ui/label"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import {
@@ -92,10 +93,6 @@ export function QualificationsPage() {
   const handleDeliveryModesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     const selected = Array.from(e.target.selectedOptions).map((o) => o.value)
     setDeliveryModes(selected as DeliveryMode[])
-  }
-
-  const handleBundledCodesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setBundledCodes(Array.from(e.target.selectedOptions).map((o) => o.value))
   }
 
   /* ---------- Section 4: price entry management ---------- */
@@ -889,21 +886,18 @@ export function QualificationsPage() {
               <label htmlFor="q-bundled" className="text-sm font-medium">
                 Bundled course codes
               </label>
-              <select
-                id="q-bundled"
+              <SearchableSelect
                 multiple
                 value={bundledCodes}
-                onChange={handleBundledCodesChange}
-                className={inputCls}
-              >
-                {(rows ?? [])
+                options={(rows ?? [])
                   .filter((q) => q.code !== code.trim().toUpperCase())
-                  .map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.code}
-                    </option>
-                  ))}
-              </select>
+                  .map((q) => ({
+                    id: q.code,
+                    label: `${q.code} — ${q.title}`,
+                  }))}
+                onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
+                placeholder="Select bundled course codes…"
+              />
               <p className="text-xs text-muted-foreground">
                 Select the component qualification codes that make up this
                 bundle.
@@ -1242,21 +1236,18 @@ export function QualificationsPage() {
               <label htmlFor="eq-bundled" className="text-sm font-medium">
                 Bundled course codes
               </label>
-              <select
-                id="eq-bundled"
+              <SearchableSelect
                 multiple
                 value={bundledCodes}
-                onChange={handleBundledCodesChange}
-                className={inputCls}
-              >
-                {(rows ?? [])
+                options={(rows ?? [])
                   .filter((q) => q.code !== editing.code)
-                  .map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.code}
-                    </option>
-                  ))}
-              </select>
+                  .map((q) => ({
+                    id: q.code,
+                    label: `${q.code} — ${q.title}`,
+                  }))}
+                onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
+                placeholder="Select bundled course codes…"
+              />
             </div>
           )}
           {error && (
@@ -1441,18 +1432,20 @@ export function QualificationsPage() {
               <form onSubmit={(e) => { e.preventDefault(); if (editingScopeId) onUpdateScope(viewScopes.find((s) => s.id === editingScopeId)!); else onCreateScope() }} className="grid gap-2 sm:grid-cols-4 items-end">
                 <div>
                   <Label className="text-xs font-medium">Issuing RTO</Label>
-                  <select
-                    value={scopeForm.issuingRtoId}
-                    onChange={(e) => setScopeForm((p) => ({ ...p, issuingRtoId: e.target.value }))}
-                    className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
-                  >
-                    <option value="">Select RTO</option>
-                    {allRtos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.tradingName ?? r.legalName} ({r.rtoCode})
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    value={scopeForm.issuingRtoId ?? ""}
+                    options={allRtos.map((r) => ({
+                      id: r.id,
+                      label: `${r.tradingName ?? r.legalName} (${r.rtoCode})`,
+                    }))}
+                    onChange={(v) =>
+                      setScopeForm((p) => ({
+                        ...p,
+                        issuingRtoId: Array.isArray(v) ? (v[0] ?? "") : (v ?? ""),
+                      }))
+                    }
+                    placeholder="Select RTO…"
+                  />
                 </div>
                 <div>
                   <Label className="text-xs font-medium">Delivery Mode</Label>

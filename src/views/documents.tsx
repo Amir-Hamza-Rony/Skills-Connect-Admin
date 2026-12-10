@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { DocumentStatusBadge } from "@/components/status-badge"
 import { useAuth } from "@/lib/auth"
 import { hasPermission } from "@/lib/permissions"
@@ -251,20 +252,18 @@ export function DocumentsPage() {
             {q} <span className="text-xs tabular-nums">({counts.get(q) ?? 0})</span>
           </button>
         ))}
-        <select
+        <SearchableSelect
           aria-label="Filter by enrolment"
           value={orderFilter}
-          onChange={(e) => setOrderFilter(e.target.value)}
+          options={orders.map((o) => ({
+            id: o.id,
+            label: clientById.get(o.clientId)?.legalName ?? o.id,
+            secondaryText: qualById.get(o.qualificationId)?.code,
+          }))}
+          onChange={(e) => setOrderFilter(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}
           className={`${inputCls} w-auto`}
-        >
-          <option value="">All enrolments</option>
-          {orders.map((o) => (
-            <option key={o.id} value={o.id}>
-              {clientById.get(o.clientId)?.legalName ?? o.id} ·{" "}
-              {qualById.get(o.qualificationId)?.code ?? ""}
-            </option>
-          ))}
-        </select>
+          placeholder="All enrolments"
+        />
       </div>
 
       {formError && (

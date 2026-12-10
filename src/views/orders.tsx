@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
@@ -281,24 +282,27 @@ export function OrdersPage() {
             </optgroup>
           ))}
         </select>
-        <select aria-label="Filter by qualification" value={fQual} onChange={(e) => setFQual(e.target.value)} className={inputCls}>
-          <option value="">All qualifications</option>
-          {quals.map((q) => (
-            <option key={q.id} value={q.id}>{qualificationLabel(q)}</option>
-          ))}
-        </select>
-        <select aria-label="Filter by agent" value={fAgent} onChange={(e) => setFAgent(e.target.value)} className={inputCls}>
-          <option value="">All agents</option>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-          ))}
-        </select>
-        <select aria-label="Filter by RTO" value={fRto} onChange={(e) => setFRto(e.target.value)} className={inputCls}>
-          <option value="">All RTOs</option>
-          {rtos.map((r) => (
-            <option key={r.id} value={r.id}>{rtoLabel(r)}</option>
-          ))}
-        </select>
+        <SearchableSelect
+          aria-label="Filter by qualification"
+          value={fQual}
+          options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+          onChange={(v) => setFQual(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All qualifications…"
+        />
+        <SearchableSelect
+          aria-label="Filter by agent"
+          value={fAgent}
+          options={agents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+          onChange={(v) => setFAgent(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All agents…"
+        />
+        <SearchableSelect
+          aria-label="Filter by RTO"
+          value={fRto}
+          options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+          onChange={(v) => setFRto(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All RTOs…"
+        />
         <select aria-label="Filter by payment status" value={fPay} onChange={(e) => setFPay(e.target.value)} className={inputCls}>
           <option value="">All payment statuses</option>
           {["Unpaid", "Part Paid", "Paid", "Overdue", "Refunded"].map((s) => (
@@ -432,50 +436,54 @@ export function OrdersPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="o-client" className="text-sm font-medium">Applicant</label>
-              <select id="o-client" value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputCls}>
-                <option value="">Select applicant…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.legalName}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={clientId}
+                options={clients.map((c) => ({
+                  id: c.id,
+                  label: applicantName(c),
+                  secondaryText: c.email,
+                }))}
+                onChange={(v) => setClientId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select applicant…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-qual" className="text-sm font-medium">Qualification</label>
-              <select id="o-qual" value={qualificationId} onChange={(e) => setQualificationId(e.target.value)} className={inputCls}>
-                <option value="">Select qualification…</option>
-                {quals.map((q) => (
-                  <option key={q.id} value={q.id}>{qualificationLabel(q)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={qualificationId}
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select qualification…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="o-sales" className="text-sm font-medium">Sales agent</label>
-              <select id="o-sales" value={salesAgentId} onChange={(e) => setSalesAgentId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {salesAgents.map((a) => (
-                  <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={salesAgentId}
+                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setSalesAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-src" className="text-sm font-medium">Source agent</label>
-              <select id="o-src" value={sourceAgentId} onChange={(e) => setSourceAgentId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {sources.map((a) => (
-                  <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={sourceAgentId}
+                options={sources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-rto" className="text-sm font-medium">Issuing RTO</label>
-              <select id="o-rto" value={rtoId} onChange={(e) => setRtoId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {rtos.map((r) => (
-                  <option key={r.id} value={r.id}>{rtoLabel(r)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={rtoId}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

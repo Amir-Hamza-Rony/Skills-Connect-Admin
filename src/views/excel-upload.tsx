@@ -6,6 +6,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { ToastItem, useToast } from "@/components/toast"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   createExcelTemplate,
   deleteExcelTemplate,
@@ -200,18 +201,15 @@ export function ExcelUploadPage() {
           <div className="grid gap-3 sm:grid-cols-3 mb-4">
             <div className="space-y-2">
               <label className="text-sm font-medium">Template</label>
-              <select
+              <SearchableSelect
                 value={selectedTemplate ?? ""}
-                onChange={(e) => setSelectedTemplate(e.target.value || null)}
-                className={inputCls}
-              >
-                <option value="">Select a template…</option>
-                {templates.map((t: any) => (
-                  <option key={t.id} value={t.id}>
-                    {t.name} ({t.scope})
-                  </option>
-                ))}
-              </select>
+                options={templates.map((t: any) => ({
+                  id: t.id,
+                  label: `${t.name} (${t.scope})`,
+                }))}
+                onChange={(v) => setSelectedTemplate(Array.isArray(v) ? (v[0] ?? null) : (v ?? null))}
+                placeholder="Select a template…"
+              />
             </div>
           </div>
           <div className="flex justify-end gap-2">
