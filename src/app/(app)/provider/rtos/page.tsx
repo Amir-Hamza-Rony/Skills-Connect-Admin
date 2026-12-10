@@ -8,7 +8,7 @@ export default function Page() {
       <Tabs
         tabs={[
           { label: "RTOs", href: "/provider/rtos" },
-          { label: "Intermediary Partners", href: "/provider/rpl-partners" },
+          { label: "RTO Partner", href: "/provider/rpl-partners" },
           { label: "Enrolment Kits", href: "/provider/enrolment-kits" },
         ]}
         aria-label="RTOs & Partners sections"

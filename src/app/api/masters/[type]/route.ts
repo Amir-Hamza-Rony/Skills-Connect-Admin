@@ -8,6 +8,7 @@
 import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
+import { applyFinancialVisibility } from "@/lib/financial-visibility";
 import {
   requireFields,
   normalizeCode,
@@ -26,7 +27,7 @@ const PERMISSION_MAP: Record<string, string> = {
 };
 
 const REQUIRED: Record<string, string[]> = {
-  qualifications: ["code", "title", "trainingPackage", "industry", "status"],
+  qualifications: ["code", "title", "trainingPackage", "status"],
   rtos: ["legalName", "tradingName", "rtoCode", "status"],
   agents: ["name", "type"],
   "supplier-routes": [
@@ -108,8 +109,13 @@ export const GET = withAuth(
       coll.countDocuments(filter),
     ]);
 
+    const items = docs.map((d: any) => ({ id: String(d._id), ...d }));
+    const visibilityFilteredItems =
+      type === "qualifications"
+        ? applyFinancialVisibility(auth as any, items)
+        : items;
     return NextResponse.json({
-      items: docs.map((d: any) => ({ id: String(d._id), ...d })),
+      items: visibilityFilteredItems,
       total,
       page,
       pageSize,
@@ -168,7 +174,7 @@ export const POST = withAuth(
         code,
         title: String(body.title).trim(),
         trainingPackage: String(body.trainingPackage).trim(),
-        industry: String(body.industry).trim(),
+        industry: body.industry ? String(body.industry).trim() : "",
         status: String(body.status),
         licensingRefs: body.licensingRefs ?? [],
         isBundle: body.isBundle === true,
@@ -178,6 +184,27 @@ export const POST = withAuth(
           : [],
         bundledCourseCodes: Array.isArray(body.bundledCourseCodes)
           ? body.bundledCourseCodes
+          : [],
+        notes: body.notes ? String(body.notes).trim() || null : null,
+        complaint: body.complaint === "Good" || body.complaint === "Moderate" || body.complaint === "Average" ? body.complaint : null,
+        entryRequirement: body.entryRequirement ? String(body.entryRequirement).trim() || null : null,
+        priceEntries: Array.isArray(body.priceEntries)
+          ? body.priceEntries.map((e: any) => ({
+              id: e.id || String(new Date().getTime() + Math.random()),
+              providerType: e.providerType,
+              providerId: e.providerId,
+              providerName: e.providerName,
+              basePrice: Number(e.basePrice) || 0,
+              standardPrice: Number(e.standardPrice) || 0,
+              b2bAgentPrice: e.b2bAgentPrice !== undefined && e.b2bAgentPrice !== null ? Number(e.b2bAgentPrice) : null,
+              rtoPartnerPrice: e.rtoPartnerPrice !== undefined && e.rtoPartnerPrice !== null ? Number(e.rtoPartnerPrice) : null,
+              currency: e.currency || "AUD",
+              effectiveFrom: e.effectiveFrom || new Date().toISOString(),
+              effectiveTo: e.effectiveTo || null,
+              status: e.status || "active",
+              createdAt: e.createdAt || now.toISOString(),
+              updatedAt: now.toISOString(),
+            }))
           : [],
         createdAt: now,
         updatedAt: now,

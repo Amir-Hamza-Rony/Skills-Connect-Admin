@@ -1,9 +1,14 @@
 /**
- * GET /api/rpl-partners/[id] — get an RPL partner
- * PATCH /api/rpl-partners/[id] — update an RPL partner
- * DELETE /api/rpl-partners/[id] — deactivate an RPL partner (soft delete via status)
+ * GET /api/rpl-partners/[id] — get an RTO partner
+ * PATCH /api/rpl-partners/[id] — update an RTO partner
+ * DELETE /api/rpl-partners/[id] — deactivate an RTO partner (soft delete via status)
  *
  * Requires `rplPartners.view` (get) or `rplPartners.manage` (update/delete).
+ *
+ * Section 6 fields stored on the record: companyName, tradingName, abn,
+ * contactPerson, mobileNumber, whatsAppNumber, emailAddress, website, note
+ * plus qualificationIds. Legacy aliases (email, notes, partnerCode, legalName,
+ * phone, address) are still accepted and preserved — nothing is deleted.
  */
 
 import { NextResponse } from "next/server";
@@ -17,11 +22,42 @@ const WRITE_PERM = "rplPartners.manage";
 
 const VALID_STATUSES = new Set(["active", "inactive"]);
 
+const TEXT_FIELDS = [
+  "companyName",
+  "tradingName",
+  "abn",
+  "contactPerson",
+  "mobileNumber",
+  "whatsAppNumber",
+  "emailAddress",
+  "website",
+  "note",
+  "partnerCode",
+  "legalName",
+  "email",
+  "phone",
+  "address",
+  "notes",
+];
+
 function invalidId() {
   return NextResponse.json(
     { error: { code: "INVALID_ID", message: "Invalid id format." } },
     { status: 400 },
   );
+}
+
+function trimStr(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+}
+
+function mapDoc(d: any) {
+  return {
+    id: String(d._id),
+    ...d,
+  };
 }
 
 export const GET = withAuth(VIEW_PERM,
@@ -34,11 +70,11 @@ export const GET = withAuth(VIEW_PERM,
     const doc = await coll.findOne({ _id: masterId });
     if (!doc) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "RPL partner not found." } },
+        { error: { code: "NOT_FOUND", message: "RTO partner not found." } },
         { status: 404 },
       );
     }
-    return NextResponse.json({ rplPartner: { id: String(doc._id), ...doc } });
+    return NextResponse.json({ rplPartner: mapDoc(doc) });
   },
 );
 
@@ -63,32 +99,45 @@ export const PATCH = withAuth(WRITE_PERM,
     const existing = await coll.findOne({ _id: masterId });
     if (!existing) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "RPL partner not found." } },
+        { error: { code: "NOT_FOUND", message: "RTO partner not found." } },
         { status: 404 },
       );
     }
 
-    const before = { partnerCode: existing.partnerCode, legalName: existing.legalName, status: existing.status };
+    const before = { partnerCode: existing.partnerCode, companyName: existing.companyName, status: existing.status };
     const update: Record<string, unknown> = { updatedAt: new Date() };
 
     if (body.partnerCode !== undefined) {
-      const code = normalizeCode(body.partnerCode);
-      const dup = await coll.findOne({ partnerCode: code, _id: { $ne: masterId } });
+      const code = trimStr(body.partnerCode);
+      if (!code) {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Partner code must not be empty." } },
+          { status: 400 },
+        );
+      }
+      const normalized = normalizeCode(code);
+      const dup = await coll.findOne({ partnerCode: normalized, _id: { $ne: masterId } });
       if (dup) {
         return NextResponse.json(
           { error: { code: "CONFLICT", message: `Partner code ${code} already exists.` } },
           { status: 409 },
         );
       }
-      update.partnerCode = code;
+      update.partnerCode = normalized;
     }
-    if (body.legalName !== undefined) update.legalName = String(body.legalName).trim();
-    if (body.tradingName !== undefined) update.tradingName = String(body.tradingName ?? "").trim() || null;
-    if (body.contactPerson !== undefined) update.contactPerson = String(body.contactPerson ?? "").trim() || null;
-    if (body.email !== undefined) update.email = String(body.email ?? "").trim() || null;
-    if (body.phone !== undefined) update.phone = String(body.phone ?? "").trim() || null;
-    if (body.address !== undefined) update.address = String(body.address ?? "").trim() || null;
-    if (body.notes !== undefined) update.notes = String(body.notes ?? "").trim() || null;
+    for (const field of TEXT_FIELDS) {
+      if (body[field] !== undefined) update[field] = trimStr(body[field]);
+    }
+    // Canonical -> legacy mirror (and vice versa) so neither name loses data.
+    if (body.emailAddress !== undefined && body.email === undefined) update.email = update.emailAddress;
+    if (body.email !== undefined && body.emailAddress === undefined) update.emailAddress = update.email;
+    if (body.note !== undefined && body.notes === undefined) update.notes = update.note;
+    if (body.notes !== undefined && body.note === undefined) update.note = update.notes;
+    if (Array.isArray(body.qualificationIds)) {
+      update.qualificationIds = body.qualificationIds
+        .filter((id: unknown) => typeof id === "string" && id.trim() !== "")
+        .map((id: string) => id.trim());
+    }
     if (body.status !== undefined) {
       if (!VALID_STATUSES.has(String(body.status))) {
         return NextResponse.json(
@@ -109,10 +158,10 @@ export const PATCH = withAuth(WRITE_PERM,
       entityId: String(masterId),
       action: "update",
       before,
-      after: { partnerCode: updated?.partnerCode, legalName: updated?.legalName, status: updated?.status },
+      after: { partnerCode: updated?.partnerCode, companyName: updated?.companyName, status: updated?.status },
     });
 
-    return NextResponse.json({ rplPartner: { id: String(updated?._id), ...updated } });
+    return NextResponse.json({ rplPartner: mapDoc(updated!) });
   },
 );
 
@@ -127,7 +176,7 @@ export const DELETE = withAuth(WRITE_PERM,
     const existing = await coll.findOne({ _id: masterId });
     if (!existing) {
       return NextResponse.json(
-        { error: { code: "NOT_FOUND", message: "RPL partner not found." } },
+        { error: { code: "NOT_FOUND", message: "RTO partner not found." } },
         { status: 404 },
       );
     }

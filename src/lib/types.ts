@@ -67,7 +67,9 @@ export interface Agent {
 
 export type QualificationStatus = "current" | "superseded"
 
-export type DeliveryMode = "RPL" | "ONLINE" | "CLASSROOM"
+export type DeliveryMode = "RPL" | "ONLINE" | "CLASSROOM" | "BLENDED"
+
+export type ComplaintRating = "Good" | "Moderate" | "Average"
 
 export type TrainingPackageTag =
   | "CHC" | "AUR" | "BSB" | "CPC" | "CPP" | "HLT"
@@ -96,6 +98,40 @@ export interface Qualification {
   bundledCourseCodes?: string[]
   /** Training package tags for filtering and grouping. */
   trainingPackageTags?: TrainingPackageTag[]
+  /** Free-text notes on the qualification. */
+  notes?: string | null
+  /** Complaint rating: Good | Moderate | Average. */
+  complaint?: ComplaintRating | null
+  /** Free-text entry requirement. */
+  entryRequirement?: string | null
+  /** Price entries maintained inside the Qualification (Section 4). One qualification
+   * has MANY entries; each entry belongs to ONE provider (RTO or RTO Partner). */
+  priceEntries?: QualificationPriceEntry[]
+}
+
+/** A single provider's price entry for a qualification. */
+export interface QualificationPriceEntry {
+  id: string
+  /** "RTO" or "RTO_PARTNER" — which provider type this entry belongs to. */
+  providerType: "RTO" | "RTO_PARTNER"
+  /** ObjectId of the RTO or RTO Partner record. */
+  providerId: string
+  /** Denormalized display name of the provider. */
+  providerName: string
+  /** Base Price — recommended retail price. */
+  basePrice: number
+  /** Standard Price — standard list price. */
+  standardPrice: number
+  /** B2B Agent Price — tiered wholesale rate billed to External Brokers. */
+  b2bAgentPrice: number | null
+  /** RTO Partner Price — the wholesale price owed to the RTO / RTO Partner. */
+  rtoPartnerPrice: number | null
+  currency: Currency
+  effectiveFrom: string
+  effectiveTo: string | null
+  status: "active" | "inactive"
+  createdAt: string
+  updatedAt: string
 }
 
 /** Composite-key scope: qualification + partner + RTO + delivery mode → costs. */
@@ -165,20 +201,35 @@ export interface Rto {
 
 export type RplPartnerStatus = "active" | "inactive"
 
-export interface RplPartner {
+export interface RtoPartner {
   id: string
-  partnerCode: string
-  legalName: string
+  /** Company (legal) name — "Company Name" column. */
+  companyName: string
   tradingName: string | null
+  /** ABN of the partner organisation. */
+  abn: string | null
   contactPerson: string | null
-  email: string | null
-  phone: string | null
-  address: string | null
+  mobileNumber: string | null
+  whatsAppNumber: string | null
+  emailAddress: string | null
+  website: string | null
+  note: string | null
   status: RplPartnerStatus
-  notes: string | null
+  /** Qualification ids attached to this partner (Section 4 — stored as a partner field, not scope rows). */
+  qualificationIds: string[]
+  /** Legacy fields retained on stored records — never purged or deleted by the rename. */
+  partnerCode?: string
+  legalName?: string
+  address?: string | null
+  phone?: string | null
+  email?: string | null
+  notes?: string | null
   createdAt: string
   updatedAt: string
 }
+
+/** Backward-compatible alias: the RPL Partner record is now the RTO Partner record. */
+export type RplPartner = RtoPartner
 
 export type RouteStatus = "active" | "expired"
 

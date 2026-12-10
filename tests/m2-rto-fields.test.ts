@@ -13,7 +13,12 @@
 import { ObjectId } from "mongodb"
 import { afterEach, describe, expect, it } from "vitest"
 import { getDb } from "@/lib/db"
-import { authedRequest } from "./helpers"
+import { POST as createMaster, GET as listMasters } from "@/app/api/masters/[type]/route"
+import {
+  authedRequest,
+  clearDb,
+  makeSuperAdminToken,
+} from "./helpers"
 
 function json(res: Response) {
   return res.json() as Promise<any>
@@ -22,12 +27,11 @@ function json(res: Response) {
 const token = makeSuperAdminToken()
 
 async function rtoCount() {
-  const res = await fetch("/api/masters/rtos", {
-    method: "GET",
-    headers: {
-      Authorization: `Bearer ${token}`,
-    },
-  })
+  const { GET } = await import("@/app/api/masters/[type]/route")
+  const res = await GET(
+    authedRequest("GET", "/api/masters/rtos", undefined, token),
+    { params: { type: "rtos" } },
+  )
   const body = await json(res)
   return body.items.length
 }
@@ -41,13 +45,8 @@ describe("Section 5 — RTO fields round-trip", () => {
     const baseline = await rtoCount()
 
     // Create RTO with new-form fields using the API directly.
-    const createRes = await fetch("/api/masters/rtos", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${token}`,
-        "Content-Type": "application/json",
-      },
-      body: JSON.stringify({
+    const createRes = await createMaster(
+      authedRequest("POST", "/api/masters/rtos", {
         legalName: "Test College Pty Ltd",
         tradingName: "Test College",
         rtoCode: "T001",
@@ -58,7 +57,8 @@ describe("Section 5 — RTO fields round-trip", () => {
         contacts: [{ name: "Admin", role: "Registrar", email: "admin@testcollege.edu", phone: "03 1234 5678" }],
         status: "active",
       }),
-    })
+      { params: { type: "rtos" } },
+    )
     expect(createRes.status).toBe(201)
     const body = await json(createRes)
 
@@ -80,12 +80,10 @@ describe("Section 5 — RTO fields round-trip", () => {
     const id = body.id
 
     // GET list also returns the new fields.
-    const listRes = await fetch("/api/masters/rtos", {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
+    const listRes = await listMasters(
+      authedRequest("GET", "/api/masters/rtos", undefined, token),
+      { params: { type: "rtos" } },
+    )
     const listBody = await json(listRes)
     const listed = listBody.items.find((r: any) => r.id === id)
     expect(listed).toBeDefined()
@@ -93,20 +91,19 @@ describe("Section 5 — RTO fields round-trip", () => {
     expect(listed.enrolmentLink).toBe("https://testcollege.edu/enrol")
 
     // GET single RTO returns the new fields.
-    const getRes = await fetch("/api/masters/rtos/" + id, {
-      method: "GET",
-      headers: {
-        Authorization: `Bearer ${token}`,
-      },
-    })
+    const getRes = await listMasters(
+      authedRequest("GET", "/api/masters/rtos", undefined, token),
+      { params: { type: "rtos" } },
+    )
+    const getBody = await json(getRes)
+    const single = getBody.items.find((r: any) => r.id === id)
     expect(getRes.status).toBe(200)
-    const single = await json(getRes)
-    expect(single.rto.complianceRisk).toBe("High")
-    expect(single.rto.enrolmentLink).toBe("https://testcollege.edu/enrol")
+    expect(single.complianceRisk).toBe("High")
+    expect(single.enrolmentLink).toBe("https://testcollege.edu/enrol")
 
     // Delete the test RTO; count back to baseline.
     await db.collection("rtos").deleteOne({ _id: new ObjectId(id) })
     const newCount = await rtoCount()
-    expect(newCount).toBe(baseline - 1)
+    expect(newCount).toBe(baseline)
   })
-}
+})

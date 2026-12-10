@@ -34,7 +34,7 @@ const CRUMBS: Record<string, [string, string]> = {
   "/commission-records": ["Commission", "Commission Records"],
   "/commission-payouts": ["Commission", "Commission Payouts"],
   "/reconciliation": ["Finance", "Reconciliation"],
-  "/rpl-partners": ["Partners", "RPL Partners"],
+  "/rpl-partners": ["Partners", "RTO Partner"],
   "/integrations/quickbooks": ["Integrations", "QuickBooks"],
 }
 /** Dynamic routes matched by prefix. */

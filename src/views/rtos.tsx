@@ -9,8 +9,8 @@ import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
-import { createRto, listRtos, listQualifications, listScopes, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
-import type { Agent, Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode } from "@/lib/types"
+import { createRto, listRtos, listQualifications, listScopes, listRtoPartners, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
+import type { Agent, Qualification, Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode, RtoPartner } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -67,7 +67,12 @@ export function RtosPage() {
   const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
   // Scope management state
-  const [allQuals, setAllQuals] = useState<{ id: string; code: string; title: string }[]>([])
+  const [allQuals, setAllQuals] = useState<Qualification[]>([])
+  const [allRtoPartners, setAllRtoPartners] = useState<{ id: string; companyName: string; tradingName: string | null }[]>([])
+  // Section 7: Connected Access state for RTO view
+  const [connectedRTOQualId, setConnectedRTOQualId] = useState<string | null>(null)
+  const [connectedRTOPartnerId, setConnectedRTOPartnerId] = useState<string | null>(null)
+  // Scope management state
   const [creatingScope, setCreatingScope] = useState(false)
   const [editingScopeId, setEditingScopeId] = useState<string | null>(null)
   const [scopeForm, setScopeForm] = useState({
@@ -86,7 +91,9 @@ export function RtosPage() {
       setRows(rts)
       setAllScopes(sc)
       const qs = await listQualifications()
-      setAllQuals(qs.map((q) => ({ id: q.id, code: q.code, title: q.title })))
+      setAllQuals(qs)
+      const ps = await listRtoPartners()
+      setAllRtoPartners(ps.map((p) => ({ id: p.id, companyName: p.companyName, tradingName: p.tradingName })))
     })()
   }, [])
 
@@ -959,6 +966,117 @@ const visible = useMemo(() => {
             {viewing && canManageScopes() && viewScopes === null && (
               <p className="text-sm text-muted-foreground mt-2">Loading scopes…</p>
             )}
+
+            {/* Section 7: Connected Access — Qualification price list from RTO side */}
+            <div className="pt-4 border-t">
+              <h3 className="font-semibold text-sm mb-2">Connected Access — Qualification Price List</h3>
+              <p className="text-xs text-muted-foreground mb-3">
+                View this RTO's qualification pricing. Select a qualification
+                from this RTO's scopes and an RTO Partner to see their price
+                entry for that qualification.
+              </p>
+              <div className="grid gap-3 sm:grid-cols-2 items-end mb-4">
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">Qualification</label>
+                  <select
+                    value={connectedRTOQualId ?? ""}
+                    onChange={(e) => setConnectedRTOQualId(e.target.value || null)}
+                    className={inputCls}
+                  >
+                    <option value="">Select qualification…</option>
+                    {viewScopes ? viewScopes.map((s) => {
+                      const qual = allQuals.find((q) => q.id === s.qualificationId)
+                      return qual ? (
+                        <option key={s.id} value={qual.id}>
+                          {qual.code} — {qual.title}
+                        </option>
+                      ) : null
+                    }) : null}
+                  </select>
+                </div>
+                <div className="space-y-1">
+                  <label className="text-xs font-medium">RTO Partner</label>
+                  <select
+                    value={connectedRTOPartnerId ?? ""}
+                    onChange={(e) => setConnectedRTOPartnerId(e.target.value || null)}
+                    className={inputCls}
+                  >
+                    <option value="">Select RTO Partner…</option>
+                    {allRtoPartners.map((p) => (
+                      <option key={p.id} value={p.id}>
+                        {p.companyName} ({p.tradingName ?? "—"})
+                      </option>
+                    ))}
+                  </select>
+                  <p className="text-[10px] text-muted-foreground">
+                    Full RTO Partner list — selects the partner whose price
+                    entry is shown for the selected qualification.
+                  </p>
+                </div>
+              </div>
+
+              {(!connectedRTOQualId || !connectedRTOPartnerId) ? (
+                <div className="rounded-lg border p-3 bg-muted/40">
+                  <p className="text-sm text-muted-foreground">
+                    Select a qualification and an RTO Partner to view the price
+                    entry.
+                  </p>
+                </div>
+              ) : null}
+
+              {connectedRTOQualId && connectedRTOPartnerId ? (
+                (() => {
+                  const qual = allQuals.find((q) => q.id === connectedRTOQualId)
+                  const entry = qual?.priceEntries?.find(
+                    (e) => e.providerId === connectedRTOPartnerId && e.providerType === "RTO_PARTNER"
+                  )
+                  return (
+                    <div className="rounded-lg border p-3">
+                      <p className="text-xs text-muted-foreground">
+                        Qualification:{" "}
+                        {qual ? `${qual.code} — ${qual.title}` : connectedRTOQualId}{" "}
+                        · Partner:{}{allRtoPartners.find((p) => p.id === connectedRTOPartnerId)?.companyName}
+                      </p>
+                      {entry ? (
+                        <div className="grid gap-2 sm:grid-cols-4 mt-2">
+                          <div className="space-y-1">
+                            <label className="text-xs font-medium">Base Price</label>
+                            <p className="font-mono">
+                              AUD {entry.basePrice.toLocaleString()}
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-medium">Standard Price</label>
+                            <p className="font-mono">
+                              AUD {entry.standardPrice.toLocaleString()}
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-medium">B2B Agent Price</label>
+                            <p className="font-mono text-muted-foreground">
+                              {entry.b2bAgentPrice !== null ? `AUD ${entry.b2bAgentPrice.toLocaleString()}` : "—"}
+                            </p>
+                          </div>
+                          <div className="space-y-1">
+                            <label className="text-xs font-medium">RTO Partner Price</label>
+                            <p className="font-mono text-muted-foreground">
+                              {entry.rtoPartnerPrice !== null ? `AUD ${entry.rtoPartnerPrice.toLocaleString()}` : "—"}
+                            </p>
+                          </div>
+                        </div>
+                      ) : (
+                        <p className="text-sm text-muted-foreground">
+                          No price entry found for this qualification + RTO
+                          Partner combination. Price entries are maintained on
+                          the Qualification record (Add / Edit qualification →
+                          Price Entries).
+                        </p>
+                      )}
+                    </div>
+                  )
+                })()
+              ) : null}
+            </div>
           </div>
         )}
       </Dialog>
