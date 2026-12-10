@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { createRto, listRtos, listQualifications, listScopes, listRtoPartners, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
@@ -835,18 +836,20 @@ const visible = useMemo(() => {
                 <form onSubmit={(e) => { e.preventDefault(); if (editingScopeId) onUpdateScope(); else onCreateScope() }} className="grid gap-2 sm:grid-cols-4 items-end">
                   <div>
                     <Label className="text-xs font-medium">Qualification</Label>
-                    <select
-                      value={scopeForm.qualificationId}
-                      onChange={(e) => setScopeForm((p) => ({ ...p, qualificationId: e.target.value }))}
-                      className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
-                    >
-                      <option value="">Select qualification</option>
-                      {allQuals.map((q) => (
-                        <option key={q.id} value={q.id}>
-                          {q.code} — {q.title}
-                        </option>
-                      ))}
-                    </select>
+                    <SearchableSelect
+                      value={scopeForm.qualificationId ?? ""}
+                      options={allQuals.map((q) => ({
+                        id: q.id,
+                        label: `${q.code} — ${q.title}`,
+                      }))}
+                      onChange={(v) =>
+                        setScopeForm((p) => ({
+                          ...p,
+                          qualificationId: Array.isArray(v) ? (v[0] ?? "") : (v ?? ""),
+                        }))
+                      }
+                      placeholder="Select qualification…"
+                    />
                   </div>
                   <div>
                     <Label className="text-xs font-medium">Delivery Mode</Label>
@@ -978,21 +981,27 @@ const visible = useMemo(() => {
               <div className="grid gap-3 sm:grid-cols-2 items-end mb-4">
                 <div className="space-y-1">
                   <label className="text-xs font-medium">Qualification</label>
-                  <select
+                  <SearchableSelect
                     value={connectedRTOQualId ?? ""}
-                    onChange={(e) => setConnectedRTOQualId(e.target.value || null)}
-                    className={inputCls}
-                  >
-                    <option value="">Select qualification…</option>
-                    {viewScopes ? viewScopes.map((s) => {
-                      const qual = allQuals.find((q) => q.id === s.qualificationId)
-                      return qual ? (
-                        <option key={s.id} value={qual.id}>
-                          {qual.code} — {qual.title}
-                        </option>
-                      ) : null
-                    }) : null}
-                  </select>
+                    options={
+                      viewScopes
+                        ? viewScopes
+                            .map((s) => {
+                              const qual = allQuals.find((q) => q.id === s.qualificationId)
+                              return qual
+                                ? { id: qual.id, label: `${qual.code} — ${qual.title}` }
+                                : null
+                            })
+                            .filter((o): o is { id: string; label: string } => o != null)
+                        : []
+                    }
+                    onChange={(v) =>
+                      setConnectedRTOQualId(
+                        Array.isArray(v) ? (v[0] ?? null) : (v ?? null),
+                      )
+                    }
+                    placeholder="Select qualification…"
+                  />
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium">RTO Partner</label>
