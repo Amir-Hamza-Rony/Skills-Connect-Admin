@@ -163,7 +163,7 @@ export function BundlesPage() {
         columns={[
           { key: "code", label: "Code" },
           { key: "title", label: "Title" },
-          { key: "trainingPackage", label: "Training package" },
+          { key: "trainingPackage", label: "Training Package" },
           {
             key: "components",
             label: "Component courses",
@@ -243,13 +243,13 @@ export function BundlesPage() {
                 id="b-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Dual qualification title"
+                placeholder="Dual Qualification title"
                 className={inputCls}
               />
             </div>
             <div className="grid gap-3 sm:grid-cols-2">
               <div className="space-y-1.5">
-                <label htmlFor="b-pkg" className="text-sm font-medium">Training package</label>
+                <label htmlFor="b-pkg" className="text-sm font-medium">Training Package</label>
                 <input
                   id="b-pkg"
                   value={pkg}

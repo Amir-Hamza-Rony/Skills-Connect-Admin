@@ -499,7 +499,7 @@ export function QualificationsPage() {
           { key: "title", label: "Title", sortable: true },
           {
             key: "trainingPackage",
-            label: "Training package",
+            label: "Training Package",
             sortable: true,
           },
           {
@@ -593,7 +593,7 @@ export function QualificationsPage() {
           setCreating(false)
           setBundledCodes([])
         }}
-        title="Add qualification"
+        title="Add Qualification"
         description="Catalogue entry — supplier pricing attaches in the Pricing module."
       >
         <form onSubmit={onCreate} className="space-y-3">
@@ -636,7 +636,7 @@ export function QualificationsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="q-pkg" className="text-sm font-medium">
-                Training package
+                Training Package
               </label>
               <input
                 id="q-pkg"
@@ -931,7 +931,7 @@ export function QualificationsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Adding…" : "Add qualification"}
+              {saving ? "Adding…" : "Add Qualification"}
             </Button>
           </div>
         </form>
@@ -986,7 +986,7 @@ export function QualificationsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="eq-pkg" className="text-sm font-medium">
-                Training package
+                Training Package
               </label>
               <input
                 id="eq-pkg"

@@ -178,7 +178,7 @@ export function ClientsPage() {
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => setCreating(true)}>
-            Add applicant
+            Add Applicant
           </Button>
         </div>
       </div>
@@ -228,7 +228,7 @@ export function ClientsPage() {
       <Dialog
         open={creating}
         onClose={() => setCreating(false)}
-        title="Add applicant"
+        title="Add Applicant"
         description="Created once — certificates attach as separate enrolments."
       >
         <form onSubmit={onCreate} className="space-y-3">
@@ -359,7 +359,7 @@ export function ClientsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Adding…" : "Add applicant"}
+              {saving ? "Adding…" : "Add Applicant"}
             </Button>
           </div>
         </form>

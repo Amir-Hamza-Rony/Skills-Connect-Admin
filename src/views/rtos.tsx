@@ -425,7 +425,7 @@ const visible = useMemo(() => {
           onChange={(e) => setComplianceRiskFilter(e.target.value as "High" | "Medium" | "Low" | "")}
           className={inputCls}
         >
-          <option value="">All compliance risk</option>
+          <option value="">All Compliance Risk</option>
           <option value="High">High</option>
           <option value="Medium">Medium</option>
           <option value="Low">Low</option>
