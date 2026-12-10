@@ -60,15 +60,6 @@ export default function ApplicantLayout({ children }: { children: ReactNode }) {
               100-Point ID Vault
             </a>
             <a
-              href="/applicant/usi"
-              className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
-                pathname.startsWith("/applicant/usi") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary"
-              }`}
-              onClick={() => setNavOpen(false)}
-            >
-              USI Verification
-            </a>
-            <a
               href="/applicant/avetmiss"
               className={`flex items-center gap-3 rounded-md px-3 py-2 text-sm ${
                 pathname.startsWith("/applicant/avetmiss") ? "bg-primary/10 text-primary" : "text-muted-foreground hover:bg-secondary"
@@ -146,7 +137,6 @@ export default function ApplicantLayout({ children }: { children: ReactNode }) {
 function pageTitle(pathname: string): string {
   if (pathname === "/applicant") return "Dashboard"
   if (pathname.startsWith("/applicant/id-vault")) return "100-Point ID Vault"
-  if (pathname.startsWith("/applicant/usi")) return "USI Verification"
   if (pathname.startsWith("/applicant/avetmiss")) return "Enrolment Form"
   if (pathname.startsWith("/applicant/evidence")) return "Evidence Upload"
   if (pathname.startsWith("/applicant/certificate")) return "Certificate"

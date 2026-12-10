@@ -9,6 +9,7 @@ import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/com
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
@@ -23,6 +24,7 @@ import {
 } from "@/lib/store"
 import type { Agent, Client, Order, OrderDocument, Qualification, Rto } from "@/lib/types"
 import { ORDER_STATUS_GROUPS } from "@/lib/types"
+import { applicantName } from "@/views/clients"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -61,6 +63,9 @@ export function OrdersPage() {
   const [fRto, setFRto] = useState("")
   const [fPay, setFPay] = useState("")
   const [fChannel, setFChannel] = useState("")
+
+  const [search, setSearch] = useState("")
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null)
 
   const [creating, setCreating] = useState(searchParams.get("client") !== null)
   const [clientId, setClientId] = useState(searchParams.get("client") ?? "")
@@ -105,16 +110,51 @@ export function OrdersPage() {
 
   const visible = useMemo(
     () =>
-      (orders ?? []).filter(
-        (o) =>
-          (!fStatus || o.status === fStatus) &&
-          (!fQual || o.qualificationId === fQual) &&
-          (!fAgent || o.salesAgentId === fAgent || o.sourceAgentId === fAgent) &&
-          (!fRto || o.rtoId === fRto) &&
-          (!fPay || o.paymentStatus === fPay) &&
-          (!fChannel || (o.channelType ?? "") === fChannel),
-      ),
-    [orders, fStatus, fQual, fAgent, fRto, fPay, fChannel],
+      (orders ?? [])
+        .filter(
+          (o) =>
+            (!fStatus || o.status === fStatus) &&
+            (!fQual || o.qualificationId === fQual) &&
+            (!fAgent || o.salesAgentId === fAgent || o.sourceAgentId === fAgent) &&
+            (!fRto || o.rtoId === fRto) &&
+            (!fPay || o.paymentStatus === fPay) &&
+            (!fChannel || (o.channelType ?? "") === fChannel) &&
+            (!search ||
+              o.id.toLowerCase().includes(search) ||
+              clientById.get(o.clientId)?.legalName?.toLowerCase().includes(search) ||
+              qualById.get(o.qualificationId)?.code?.toLowerCase().includes(search)),
+        )
+        .sort((a, b) => {
+          if (!sort) return 0
+          const get = (o: Order) => {
+            switch (sort.key) {
+              case "client":
+                return clientById.get(o.clientId)?.legalName ?? ""
+              case "qual":
+                return qualById.get(o.qualificationId)?.code ?? ""
+              case "route":
+                return agentById.get(o.salesAgentId)?.name ?? ""
+              case "channel":
+                return o.channelType ?? ""
+              case "money":
+                return o.sellingPrice
+              case "payment":
+                return o.paymentStatus
+              case "status":
+                return o.status
+              default:
+                return ""
+            }
+          }
+          const av = get(a)
+          const bv = get(b)
+          if (typeof av === "number" && typeof bv === "number") {
+            return sort.dir === "asc" ? av - bv : bv - av
+          }
+          const cmp = String(av).localeCompare(String(bv))
+          return sort.dir === "asc" ? cmp : -cmp
+        }),
+    [orders, fStatus, fQual, fAgent, fRto, fPay, fChannel, search, sort, clients, quals, agents],
   )
 
   const currentFilter = useMemo(
@@ -199,7 +239,7 @@ export function OrdersPage() {
   if (!orders) {
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
-        <Skeleton className="h-10 w-56" aria-label="Loading enrolments" />
+        <Skeleton className="h-10 w-56" aria-label="Loading applications" />
         <Skeleton className="h-64 w-full" />
       </div>
     )
@@ -209,9 +249,9 @@ export function OrdersPage() {
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Enrolments</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Applications</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Certificate / enrolment records · {visible.length} of {orders.length} shown
+            Certificate / application records · {visible.length} of {orders.length} shown
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -223,6 +263,15 @@ export function OrdersPage() {
       </div>
 
       <div className="grid grid-cols-2 gap-2 pb-4 lg:grid-cols-4">
+        <div className="col-span-2 lg:col-span-4">
+          <input
+            aria-label="Search applications"
+            placeholder="Search by application ID, applicant or qualification…"
+            value={search}
+            onChange={(e) => setSearch(e.target.value)}
+            className={inputCls}
+          />
+        </div>
         <select aria-label="Filter by status" value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={inputCls}>
           <option value="">All statuses</option>
           {ORDER_STATUS_GROUPS.map((g) => (
@@ -233,24 +282,27 @@ export function OrdersPage() {
             </optgroup>
           ))}
         </select>
-        <select aria-label="Filter by qualification" value={fQual} onChange={(e) => setFQual(e.target.value)} className={inputCls}>
-          <option value="">All qualifications</option>
-          {quals.map((q) => (
-            <option key={q.id} value={q.id}>{qualificationLabel(q)}</option>
-          ))}
-        </select>
-        <select aria-label="Filter by agent" value={fAgent} onChange={(e) => setFAgent(e.target.value)} className={inputCls}>
-          <option value="">All agents</option>
-          {agents.map((a) => (
-            <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-          ))}
-        </select>
-        <select aria-label="Filter by RTO" value={fRto} onChange={(e) => setFRto(e.target.value)} className={inputCls}>
-          <option value="">All RTOs</option>
-          {rtos.map((r) => (
-            <option key={r.id} value={r.id}>{rtoLabel(r)}</option>
-          ))}
-        </select>
+        <SearchableSelect
+          aria-label="Filter by qualification"
+          value={fQual}
+          options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+          onChange={(v) => setFQual(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All qualifications…"
+        />
+        <SearchableSelect
+          aria-label="Filter by agent"
+          value={fAgent}
+          options={agents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+          onChange={(v) => setFAgent(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All agents…"
+        />
+        <SearchableSelect
+          aria-label="Filter by RTO"
+          value={fRto}
+          options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+          onChange={(v) => setFRto(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All RTOs…"
+        />
         <select aria-label="Filter by payment status" value={fPay} onChange={(e) => setFPay(e.target.value)} className={inputCls}>
           <option value="">All payment statuses</option>
           {["Unpaid", "Part Paid", "Paid", "Overdue", "Refunded"].map((s) => (
@@ -274,13 +326,22 @@ export function OrdersPage() {
 
       <DataTable<Order>
         rows={visible}
-        emptyMessage="No enrolments match these filters."
+        emptyMessage="No applications match these filters."
         rowLabel={(o) => `${clientById.get(o.clientId)?.legalName ?? o.id} — ${qualById.get(o.qualificationId)?.code ?? ""}`}
         onRowClick={openDrawer}
+        sortConfig={sort}
+        onSortChange={(key) => {
+          if (sort?.key === key) {
+            setSort({ key, dir: sort.dir === "asc" ? "desc" : "asc" })
+          } else {
+            setSort({ key, dir: "asc" })
+          }
+        }}
         columns={[
           {
             key: "client",
             label: "Applicant",
+            sortable: true,
             render: (o) => (
               <Link href={`/clients/${o.clientId}`} className="font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                 {clientById.get(o.clientId)?.legalName ?? o.clientId}
@@ -290,6 +351,7 @@ export function OrdersPage() {
           {
             key: "qual",
             label: "Qualification",
+            sortable: true,
             render: (o) => (
               <Link href={`/orders/${o.id}`} className="text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                 {qualById.get(o.qualificationId)?.code ?? "—"}
@@ -312,11 +374,13 @@ export function OrdersPage() {
           {
             key: "channel",
             label: "Channel",
+            sortable: true,
             render: (o) => <Badge variant="secondary">{o.channelType ?? "—"}</Badge>,
           },
           {
             key: "money",
             label: "PRICE",
+            sortable: true,
             render: (o) => (
               <span className="tabular-nums">{aud(o.sellingPrice)} <span className="text-muted-foreground">/ {aud(grossMargin(o))}</span></span>
             ),
@@ -324,6 +388,7 @@ export function OrdersPage() {
           {
             key: "payment",
             label: "Payment",
+            sortable: true,
             render: (o) => (
               <Badge
                 variant={
@@ -343,7 +408,20 @@ export function OrdersPage() {
           {
             key: "status",
             label: "Status",
+            sortable: true,
             render: (o) => <OrderStatusBadge status={o.status} />,
+          },
+          {
+            key: "countryOfOrigin",
+            label: "Country of Origin",
+            sortable: true,
+            render: (o) => <span className="text-muted-foreground">{o.countryOfOrigin ?? "—"}</span>,
+          },
+          {
+            key: "leadSource",
+            label: "Lead Source",
+            sortable: true,
+            render: (o) => <span className="text-muted-foreground">{o.leadSource ?? "—"}</span>,
           },
         ]}
       />
@@ -351,57 +429,61 @@ export function OrdersPage() {
       <Dialog
         open={creating}
         onClose={closeCreate}
-        title="New certificate enrolment"
+        title="New application"
         description="Wholesale cost snapshots from the active pricing route at creation."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="o-client" className="text-sm font-medium">Applicant</label>
-              <select id="o-client" value={clientId} onChange={(e) => setClientId(e.target.value)} className={inputCls}>
-                <option value="">Select applicant…</option>
-                {clients.map((c) => (
-                  <option key={c.id} value={c.id}>{c.legalName}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={clientId}
+                options={clients.map((c) => ({
+                  id: c.id,
+                  label: applicantName(c),
+                  secondaryText: c.email,
+                }))}
+                onChange={(v) => setClientId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select applicant…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-qual" className="text-sm font-medium">Qualification</label>
-              <select id="o-qual" value={qualificationId} onChange={(e) => setQualificationId(e.target.value)} className={inputCls}>
-                <option value="">Select qualification…</option>
-                {quals.map((q) => (
-                  <option key={q.id} value={q.id}>{qualificationLabel(q)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={qualificationId}
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select qualification…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="o-sales" className="text-sm font-medium">Sales agent</label>
-              <select id="o-sales" value={salesAgentId} onChange={(e) => setSalesAgentId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {salesAgents.map((a) => (
-                  <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={salesAgentId}
+                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setSalesAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-src" className="text-sm font-medium">Source agent</label>
-              <select id="o-src" value={sourceAgentId} onChange={(e) => setSourceAgentId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {sources.map((a) => (
-                  <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={sourceAgentId}
+                options={sources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-rto" className="text-sm font-medium">Issuing RTO</label>
-              <select id="o-rto" value={rtoId} onChange={(e) => setRtoId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {rtos.map((r) => (
-                  <option key={r.id} value={r.id}>{rtoLabel(r)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={rtoId}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -422,7 +504,7 @@ export function OrdersPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Creating…" : "Create enrolment"}
+              {saving ? "Creating…" : "Create Application"}
             </Button>
           </div>
         </form>
@@ -470,12 +552,8 @@ export function OrdersPage() {
                 <CardContent>
                   <dl className="space-y-1 text-sm">
                     <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Legal name</dt>
-                      <dd className="font-medium">{drawerClient?.legalName ?? "—"}</dd>
-                    </div>
-                    <div className="flex justify-between gap-3">
-                      <dt className="text-muted-foreground">Preferred name</dt>
-                      <dd>{drawerClient?.preferredName || "—"}</dd>
+                      <dt className="text-muted-foreground">Name</dt>
+                      <dd className="font-medium">{applicantName(drawerClient)}</dd>
                     </div>
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">Email</dt>
@@ -494,22 +572,6 @@ export function OrdersPage() {
                       <dd>{qualById.get(drawerOrder.qualificationId)?.code ?? "—"}</dd>
                     </div>
                   </dl>
-                </CardContent>
-              </Card>
-
-              <Card className="p-3">
-                <CardHeader>
-                  <CardTitle className="text-sm">USI Number</CardTitle>
-                </CardHeader>
-                <CardContent>
-                  <div className="flex items-start justify-between gap-2">
-                    <p className="text-sm text-muted-foreground">
-                      Not exposed by any staff-facing API. The client serializer
-                      deliberately withholds <code>usiNumber</code> as PII
-                      (client-validation.ts).
-                    </p>
-                    <Badge variant="outline">Restricted</Badge>
-                  </div>
                 </CardContent>
               </Card>
 

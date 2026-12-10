@@ -28,7 +28,18 @@ const loginRateLimiter = createRateLimiter({
 
 export async function POST(req: NextRequest): Promise<NextResponse> {
   try {
-    const { email, password } = await req.json();
+    let email: string | undefined;
+    let password: string | undefined;
+    try {
+      const parsed = (await req.json()) as { email?: unknown; password?: unknown };
+      email = typeof parsed.email === "string" ? parsed.email : undefined;
+      password = typeof parsed.password === "string" ? parsed.password : undefined;
+    } catch {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Request body must be valid JSON." } },
+        { status: 400 },
+      );
+    }
 
     // Rate limit before any database work — matches Express backend.
     const forwardedFor = req.headers.get("x-forwarded-for") ?? "";

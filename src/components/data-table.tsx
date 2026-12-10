@@ -5,12 +5,24 @@ export interface Column<T> {
   key: string
   label: string
   render?: (row: T) => ReactNode
+  /** When true the header is clickable and drives client-side sorting. Default true. */
+  sortable?: boolean
+}
+
+function SortIndicator({ dir }: { dir: "asc" | "desc" }) {
+  return (
+    <span className="ml-1 text-xs text-muted-foreground">
+      {dir === "asc" ? "▲" : "▼"}
+    </span>
+  )
 }
 
 /**
  * Consistent data-table pattern for every module: sticky header,
  * row hover, horizontal inner scroll (page never scrolls sideways),
- * empty state with guidance.
+ * empty state with guidance. Optional client-side sorting: columns flagged
+ * `sortable` render clickable headers; the parent supplies `sortConfig` and
+ * `onSortChange` and is responsible for sorting `rows` before passing them in.
  */
 export function DataTable<T extends { id: string }>({
   columns,
@@ -18,6 +30,8 @@ export function DataTable<T extends { id: string }>({
   emptyMessage,
   rowLabel,
   onRowClick,
+  sortConfig,
+  onSortChange,
 }: {
   columns: Array<Column<T>>
   rows: T[]
@@ -25,6 +39,8 @@ export function DataTable<T extends { id: string }>({
   rowLabel?: (row: T) => string
   /** When supplied, rows are clickable and keyboard-activatable. */
   onRowClick?: (row: T) => void
+  sortConfig?: { key: string; dir: "asc" | "desc" } | null
+  onSortChange?: (key: string) => void
 }) {
   if (rows.length === 0) {
     return (
@@ -39,15 +55,31 @@ export function DataTable<T extends { id: string }>({
       <table className="w-full min-w-[640px] text-sm">
         <thead className="sticky top-0 bg-muted/60">
           <tr>
-            {columns.map((c) => (
-              <th
-                key={c.key}
-                scope="col"
-                className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground"
-              >
-                {c.label}
-              </th>
-            ))}
+            {columns.map((c) => {
+              const sortable = c.sortable !== false && !!onSortChange
+              const active = sortConfig?.key === c.key
+              return (
+                <th
+                  key={c.key}
+                  scope="col"
+                  className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                >
+                  {sortable ? (
+                    <button
+                      type="button"
+                      onClick={() => onSortChange(c.key)}
+                      className="flex items-center gap-1 text-inherit hover:text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring"
+                      aria-sort={active ? (sortConfig.dir === "asc" ? "ascending" : "descending") : "none"}
+                    >
+                      {c.label}
+                      {active && <SortIndicator dir={sortConfig.dir} />}
+                    </button>
+                  ) : (
+                    c.label
+                  )}
+                </th>
+              )
+            })}
           </tr>
         </thead>
         <tbody>

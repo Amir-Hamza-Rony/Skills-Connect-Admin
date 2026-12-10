@@ -103,6 +103,19 @@ const INVOICE_FIELDS = [
   "snapTotalBilled",
 ] as const;
 
+/** Qualification price entry fields — Section 8 visibility rules.
+ * basePrice + standardPrice: visible to SALES roles + full financials viewers.
+ * b2bAgentPrice: visible to EXTERNAL_BROKER/B2B_AGENT + full financials viewers.
+ * rtoPartnerPrice: visible to full financials viewers only (SUPER_ADMIN/ACCOUNTS/ADMIN).
+ */
+const QUAL_PRICE_BASE_STD_FIELDS = ["basePrice", "standardPrice"] as const;
+const QUAL_PRICE_B2B_AGENT_FIELDS = ["b2bAgentPrice"] as const;
+const QUAL_PRICE_RTO_PARTNER_FIELDS = ["rtoPartnerPrice"] as const;
+
+const QUAL_PRICE_BASE_STD = new Set<string>(QUAL_PRICE_BASE_STD_FIELDS);
+const QUAL_PRICE_B2B_AGENT = new Set<string>(QUAL_PRICE_B2B_AGENT_FIELDS);
+const QUAL_PRICE_RTO_PARTNER = new Set<string>(QUAL_PRICE_RTO_PARTNER_FIELDS);
+
 const TRUE_RTO_COST = new Set<string>(TRUE_RTO_COST_FIELDS);
 const APPROVED_INTERNAL = new Set<string>(APPROVED_INTERNAL_FIELDS);
 const B2B_WHOLESALE = new Set<string>(B2B_WHOLESALE_FIELDS);
@@ -151,6 +164,25 @@ export function canViewB2BWholesale(auth: AuthUser): boolean {
   return false;
 }
 
+/** Can view qualification price entry Base Price + Standard Price (SALES roles + full financials). */
+export function canViewQualBaseStd(auth: AuthUser): boolean {
+  if (canViewAllFinancials(auth)) return true;
+  const roles = rolesOf(auth);
+  return roles.includes("SALES_BDC") || roles.includes("BDC");
+}
+
+/** Can view qualification price entry B2B Agent Price (EXTERNAL_BROKER/B2B_AGENT + full financials). */
+export function canViewQualB2BAgent(auth: AuthUser): boolean {
+  if (canViewAllFinancials(auth)) return true;
+  const roles = rolesOf(auth);
+  return roles.includes("EXTERNAL_BROKER") || roles.includes("B2B_AGENT");
+}
+
+/** Can view qualification price entry RTO Partner Price (full financials only). */
+export function canViewQualRtoPartner(auth: AuthUser): boolean {
+  return canViewAllFinancials(auth);
+}
+
 /** B2B candidate (channel_type EXTERNAL_BROKER) sees NO pricing/invoice data. */
 export function isB2BCandidate(auth: AuthUser): boolean {
   const roles = rolesOf(auth);
@@ -170,6 +202,9 @@ export function applyFinancialVisibility<T>(auth: AuthUser, value: T): T {
   const hideB2C = !canViewPriceAndRevenue(auth);
   const hideB2B = !canViewB2BWholesale(auth);
   const hideInvoices = isB2BCandidate(auth);
+  const hideQualBaseStd = !canViewQualBaseStd(auth);
+  const hideQualB2BAgent = !canViewQualB2BAgent(auth);
+  const hideQualRtoPartner = !canViewQualRtoPartner(auth);
 
   const visit = (node: unknown): void => {
     if (Array.isArray(node)) {
@@ -199,6 +234,18 @@ export function applyFinancialVisibility<T>(auth: AuthUser, value: T): T {
         continue;
       }
       if (hideInvoices && INVOICE.has(key)) {
+        delete record[key];
+        continue;
+      }
+      if (hideQualBaseStd && QUAL_PRICE_BASE_STD.has(key)) {
+        delete record[key];
+        continue;
+      }
+      if (hideQualB2BAgent && QUAL_PRICE_B2B_AGENT.has(key)) {
+        delete record[key];
+        continue;
+      }
+      if (hideQualRtoPartner && QUAL_PRICE_RTO_PARTNER.has(key)) {
         delete record[key];
         continue;
       }

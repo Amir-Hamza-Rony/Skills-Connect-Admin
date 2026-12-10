@@ -4,6 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react"
 import { Badge } from "@/components/ui/badge"
 import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { api } from "@/lib/api"
 import { listUserDirectory } from "@/lib/store"
 import type { UserRef } from "@/lib/types"
@@ -94,28 +95,22 @@ export function AuditPage() {
       </div>
 
       <div className="flex flex-wrap gap-2 pb-4">
-        <select
+        <SearchableSelect
           aria-label="Filter by entity type"
           value={entityType}
-          onChange={(e) => setEntityType(e.target.value)}
+          options={entityTypes.map((t) => ({ id: t, label: t }))}
+          onChange={(v) => setEntityType(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           className={`${inputCls} w-auto`}
-        >
-          <option value="">All entity types</option>
-          {entityTypes.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
-        <select
+          placeholder="All entity types"
+        />
+        <SearchableSelect
           aria-label="Filter by action"
           value={action}
-          onChange={(e) => setAction(e.target.value)}
+          options={actions.map((a) => ({ id: a, label: a }))}
+          onChange={(v) => setAction(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           className={`${inputCls} w-auto`}
-        >
-          <option value="">All actions</option>
-          {actions.map((a) => (
-            <option key={a} value={a}>{a}</option>
-          ))}
-        </select>
+          placeholder="All actions"
+        />
         <input
           aria-label="Search audit events"
           value={search}

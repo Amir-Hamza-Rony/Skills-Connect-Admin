@@ -11,6 +11,7 @@ import type {
   Role,
   RoleName,
   Rto,
+  RtoPartner,
   RtoQualificationScope,
   SupplierRoute,
   User,
@@ -18,7 +19,6 @@ import type {
   AgentCommissionRule,
   CommissionRecord,
   CommissionPayout,
-  RplPartner,
   CertificateDelivery,
 } from "@/lib/types"
 
@@ -139,6 +139,10 @@ export async function updateQualification(
       | "bundledCourseCodes"
       | "deliveryModes"
       | "trainingPackageTags"
+      | "notes"
+      | "complaint"
+      | "entryRequirement"
+      | "priceEntries"
     >
   >,
 ): Promise<Qualification> {
@@ -163,7 +167,7 @@ export async function createRto(r: Omit<Rto, "id">): Promise<Rto> {
 
 export async function updateRto(
   id: string,
-  patch: Partial<Pick<Rto, "legalName" | "tradingName" | "rtoCode" | "cricosCode" | "contacts" | "status" | "complianceNote" | "website" | "accreditationNumber" | "accreditationBody" | "accreditationExpiry" | "lastAuditDate" | "accreditationStatus" | "supportingDocumentIds" | "accreditationNotes">>,
+  patch: Partial<Pick<Rto, "legalName" | "tradingName" | "rtoCode" | "cricosCode" | "contacts" | "status" | "complianceRisk" | "enrolmentLink" | "complianceNote" | "website" | "accreditationNumber" | "accreditationBody" | "accreditationExpiry" | "lastAuditDate" | "accreditationStatus" | "supportingDocumentIds" | "accreditationNotes">>,
 ): Promise<Rto> {
   const data = await apiFetch<{ item: Rto }>(`/masters/rtos/${id}`, {
     method: "PATCH",
@@ -432,7 +436,8 @@ export function agentLabel(a: Agent): string {
   return a.name
 }
 
-export function rtoLabel(r: Rto): string {
+export function rtoLabel(r: Rto | null | undefined): string {
+  if (!r) return "—"
   return `${r.tradingName} (${r.rtoCode})`
 }
 
@@ -758,53 +763,80 @@ export async function createCommissionPayout({
   } as CommissionPayout
 }
 
-/* ---------- RPL Partners ---------- */
+/* ---------- RTO Partners ---------- */
 
-export interface RplPartnerItem extends RplPartner {}
+export interface RtoPartnerItem extends RtoPartner {}
 
-export async function listRplPartners({
+export async function listRtoPartners({
   status,
   search,
-}: { status?: string; search?: string } = {}): Promise<RplPartner[]> {
+}: { status?: string; search?: string } = {}): Promise<RtoPartner[]> {
   const params = new URLSearchParams()
   if (status) params.set("status", status)
   if (search) params.set("search", search)
-  const data = await apiFetch<{ items: RplPartner[]; total: number }>(
+  const data = await apiFetch<{ items: RtoPartner[]; total: number }>(
     `/rpl-partners?${params.toString()}`,
   )
   return data.items
 }
 
-export async function createRplPartner(
-  p: Omit<RplPartner, "id" | "createdAt" | "updatedAt">,
-): Promise<RplPartner> {
-  const data = await apiFetch<{ rplPartner: RplPartner }>(
+export async function createRtoPartner(
+  p: Omit<RtoPartner, "id" | "createdAt" | "updatedAt">,
+): Promise<RtoPartner> {
+  const data = await apiFetch<{ rplPartner: RtoPartner }>(
     "/rpl-partners",
     { method: "POST", body: p },
   )
   return data.rplPartner
 }
 
-export async function updateRplPartner(
+export async function updateRtoPartner(
   id: string,
-  patch: Partial<Pick<RplPartner, "partnerCode" | "legalName" | "tradingName" | "contactPerson" | "email" | "phone" | "address" | "status" | "notes">>,
-): Promise<RplPartner> {
-  const data = await apiFetch<{ rplPartner: RplPartner }>(
+  patch: Partial<
+    Pick<
+      RtoPartner,
+      | "companyName"
+      | "tradingName"
+      | "abn"
+      | "contactPerson"
+      | "mobileNumber"
+      | "whatsAppNumber"
+      | "emailAddress"
+      | "website"
+      | "note"
+      | "qualificationIds"
+      | "status"
+      | "partnerCode"
+      | "legalName"
+      | "address"
+      | "phone"
+    >
+  >,
+): Promise<RtoPartner> {
+  const data = await apiFetch<{ rplPartner: RtoPartner }>(
     `/rpl-partners/${id}`,
     { method: "PATCH", body: patch },
   )
   return data.rplPartner
 }
 
-export async function deleteRplPartner(id: string): Promise<void> {
+export async function deleteRtoPartner(id: string): Promise<void> {
   await apiFetch<{ ok: boolean }>(`/rpl-partners/${id}`, {
     method: "DELETE",
   })
 }
 
-export function rplPartnerLabel(p: RplPartner): string {
-  return `${p.tradingName ?? p.legalName} (${p.partnerCode})`
+export function rtoPartnerLabel(p: RtoPartner): string {
+  return `${p.companyName} (${p.tradingName ?? p.partnerCode ?? "—"})`
 }
+
+// Backward-compatible aliases for the pre-rename names.
+export type RplPartnerItem = RtoPartnerItem
+export const listRplPartners = listRtoPartners
+export const createRplPartner = createRtoPartner
+export const updateRplPartner = updateRtoPartner
+export const deleteRplPartner = deleteRtoPartner
+export const rplPartnerLabel = rtoPartnerLabel
 
 /* ---------- Certificate Deliveries ---------- */
 

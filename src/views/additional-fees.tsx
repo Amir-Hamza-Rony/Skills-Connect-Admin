@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   createAdditionalFee,
   listAdditionalFees,
@@ -233,26 +234,15 @@ export function AdditionalFeesPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="af-reference" className="text-sm font-medium">Reference</label>
-            <select
-              id="af-reference"
+            <SearchableSelect
               value={referenceId}
-              onChange={(e) => setReferenceId(e.target.value)}
-              className={inputCls}
-            >
-              <option value="">Select…</option>
-              {applicability === "qualification"
-                ? quals.map((q) => (
-                    <option key={q.id} value={q.id}>
-                      {qualificationLabel(q)}
-                    </option>
-                  ))
-                : cats.map((c) => (
-                    <option key={c.id} value={c.id}>
-                      {c.code} — {c.name}
-                    </option>
-                  ))}
-            </select>
-          </div>
+              options={applicability === "qualification"
+                ? quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))
+                : cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+              onChange={(v) => setReferenceId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+              placeholder="Select…"
+              />
+            </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="af-amount" className="text-sm font-medium">Amount</label>

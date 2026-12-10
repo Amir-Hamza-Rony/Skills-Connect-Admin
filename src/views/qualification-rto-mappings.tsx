@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { ToastItem, useToast } from "@/components/toast"
 import {
   createMapping,
@@ -188,30 +189,18 @@ export function QualificationRtoMappingsPage() {
             className={inputCls}
           />
         </div>
-        <select
+        <SearchableSelect
           value={qualFilter}
-          onChange={(e) => setQualFilter(e.target.value)}
-          className={inputCls}
-        >
-          <option value="">All qualifications</option>
-          {quals.map((q) => (
-            <option key={q.id} value={q.id}>
-              {qualificationLabel(q)}
-            </option>
-          ))}
-        </select>
-        <select
+          options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+          onChange={(v) => setQualFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All qualifications…"
+        />
+        <SearchableSelect
           value={rtoFilter}
-          onChange={(e) => setRtoFilter(e.target.value)}
-          className={inputCls}
-        >
-          <option value="">All RTOs</option>
-          {rtos.map((r) => (
-            <option key={r.id} value={r.id}>
-              {rtoLabel(r)}
-            </option>
-          ))}
-        </select>
+          options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+          onChange={(v) => setRtoFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All RTOs…"
+        />
         <select
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "active" | "inactive" | "")}
@@ -294,35 +283,21 @@ export function QualificationRtoMappingsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="m-qual" className="text-sm font-medium">Qualification</label>
-              <select
-                id="m-qual"
+              <SearchableSelect
                 value={qualificationId}
-                onChange={(e) => setQualificationId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select qualification…</option>
-                {quals.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {qualificationLabel(q)}
-                  </option>
-                ))}
-              </select>
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select qualification…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="m-rto" className="text-sm font-medium">RTO</label>
-              <select
-                id="m-rto"
+              <SearchableSelect
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select RTO…</option>
-                {rtos.map((r) => (
-                  <option key={r.id} value={r.id}>
-                    {rtoLabel(r)}
-                  </option>
-                ))}
-              </select>
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select RTO…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

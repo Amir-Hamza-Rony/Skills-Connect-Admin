@@ -117,6 +117,38 @@ export const PATCH = withAuth(
         update.bundledCourseCodes = Array.isArray(body.bundledCourseCodes)
           ? body.bundledCourseCodes
           : [];
+      if (body.notes !== undefined)
+        update.notes = body.notes ? String(body.notes).trim() || null : null;
+      if (body.complaint !== undefined)
+        update.complaint =
+          body.complaint === "Good" ||
+          body.complaint === "Moderate" ||
+          body.complaint === "Average"
+            ? body.complaint
+            : null;
+      if (body.entryRequirement !== undefined)
+        update.entryRequirement = body.entryRequirement
+          ? String(body.entryRequirement).trim() || null
+          : null;
+      if (body.priceEntries !== undefined)
+        update.priceEntries = Array.isArray(body.priceEntries)
+          ? body.priceEntries.map((e: any) => ({
+              id: e.id || String(Date.now() + Math.random()),
+              providerType: e.providerType,
+              providerId: e.providerId,
+              providerName: e.providerName,
+              basePrice: Number(e.basePrice) || 0,
+              standardPrice: Number(e.standardPrice) || 0,
+              b2bAgentPrice: e.b2bAgentPrice !== undefined && e.b2bAgentPrice !== null ? Number(e.b2bAgentPrice) : null,
+              rtoPartnerPrice: e.rtoPartnerPrice !== undefined && e.rtoPartnerPrice !== null ? Number(e.rtoPartnerPrice) : null,
+              currency: e.currency || "AUD",
+              effectiveFrom: e.effectiveFrom || new Date().toISOString(),
+              effectiveTo: e.effectiveTo || null,
+              status: e.status || "active",
+              createdAt: e.createdAt || new Date().toISOString(),
+              updatedAt: new Date().toISOString(),
+            }))
+          : [];
     } else if (type === "rtos") {
       if (body.rtoCode !== undefined) {
         const rtoCode = normalizeCode(body.rtoCode);
@@ -142,6 +174,11 @@ export const PATCH = withAuth(
         }
         update.status = String(body.status);
       }
+      if (body.complianceRisk !== undefined) {
+        update.complianceRisk = body.complianceRisk === "High" || body.complianceRisk === "Medium" || body.complianceRisk === "Low" ? body.complianceRisk : null;
+      }
+      if (body.enrolmentLink !== undefined)
+        update.enrolmentLink = body.enrolmentLink ? String(body.enrolmentLink).trim() || null : null;
       if (body.complianceNote !== undefined)
         update.complianceNote = String(body.complianceNote ?? "").trim() || null;
       if (body.website !== undefined)

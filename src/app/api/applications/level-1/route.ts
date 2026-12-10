@@ -49,6 +49,8 @@ export const POST = withAuth("orders.manage",
       mobile,
       interestedQualification,
       issuingRtoId,
+      countryOfOrigin,
+      leadSource,
     } = body;
 
     if (!legalGivenNames || !familyName || !email || !mobile) {
@@ -164,6 +166,8 @@ export const POST = withAuth("orders.manage",
           bdc_id: isBDC ? actor.userId : null,
           b2b_agent_id: isBroker ? actor.userId : null,
           enrollmentCode: candidateCode,
+          countryOfOrigin: countryOfOrigin ? String(countryOfOrigin).trim() || null : null,
+          leadSource: leadSource ? String(leadSource).trim() || null : null,
         });
         enrollmentCode = candidateCode;
         break;
@@ -245,6 +249,8 @@ export const POST = withAuth("orders.manage",
         rtoId,
         channelType,
         enrollmentCode,
+        countryOfOrigin,
+        leadSource,
       },
     });
 
@@ -257,6 +263,8 @@ export const POST = withAuth("orders.manage",
         status: "DRAFT",
         candidateId,
         channelType,
+        countryOfOrigin: countryOfOrigin ? String(countryOfOrigin).trim() || null : null,
+        leadSource: leadSource ? String(leadSource).trim() || null : null,
       },
       magicLink: {
         purpose: "Level 1 lead intake — complete Level 2 AVETMISS in /applicant",

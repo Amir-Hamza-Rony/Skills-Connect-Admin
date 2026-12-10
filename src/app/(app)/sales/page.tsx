@@ -50,7 +50,7 @@ export default function SalesPortal() {
         ])
         setStats([
           { label: "My Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Applications", value: String(o?.orders?.length ?? o?.length ?? 0) },
           { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
           { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
         ])
@@ -102,12 +102,12 @@ export default function SalesPortal() {
         <div className="grid gap-6 lg:grid-cols-3">
           <Card>
             <CardHeader>
-              <CardTitle>Applicants & Enrolments</CardTitle>
-              <CardDescription>Track your applicants and their certificate enrolments</CardDescription>
+              <CardTitle>Applicants & Applications</CardTitle>
+              <CardDescription>Track your applicants and their applications</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               <NavLinkItem icon={Users} label="Applicants" href="/candidates" />
-              <NavLinkItem icon={ClipboardList} label="Enrolments" href="/enrolments" />
+              <NavLinkItem icon={ClipboardList} label="Applications" href="/enrolments" />
               <NavLinkItem icon={GraduationCap} label="Qualifications" href="/provider/qualifications" />
             </CardContent>
           </Card>

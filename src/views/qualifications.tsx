@@ -5,24 +5,32 @@ import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import {
   createQualification,
   listQualifications,
   listRtos,
+  listRtoPartners,
   qualificationLabel,
   updateQualification,
-  listScopes,
   listScopesForQualification,
   listEnrolmentKits,
   createScope,
   updateScope,
   deleteScope,
 } from "@/lib/store"
-import type { Qualification, QualificationStatus, TrainingPackageTag, DeliveryMode, RtoQualificationScope, EnrolmentKit } from "@/lib/types"
+import type {
+  Qualification,
+  QualificationStatus,
+  ComplaintRating,
+  DeliveryMode,
+  QualificationPriceEntry,
+  RtoQualificationScope,
+  EnrolmentKit,
+} from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -32,9 +40,14 @@ const STATUS_VARIANT: Record<QualificationStatus, "success" | "warning"> = {
   superseded: "warning",
 }
 
-const TRAINING_PACKAGE_TAGS: TrainingPackageTag[] = [
-  "CHC", "AUR", "BSB", "CPC", "CPP", "HLT", "ICT", "FNS", "TLI", "SIS",
+const MODE_OF_DELIVERY_OPTIONS: DeliveryMode[] = [
+  "RPL",
+  "ONLINE",
+  "CLASSROOM",
+  "BLENDED",
 ]
+
+const COMPLAINT_OPTIONS: ComplaintRating[] = ["Good", "Moderate", "Average"]
 
 export function QualificationsPage() {
   const { user } = useAuth()
@@ -44,23 +57,27 @@ export function QualificationsPage() {
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState("")
   const [statusFilter, setStatusFilter] = useState<QualificationStatus | "">("")
-  const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
+  const [sort, setSort] = useState<{ key: string; dir: "asc" | "desc" } | null>(null)
   const [code, setCode] = useState("")
   const [title, setTitle] = useState("")
   const [pkg, setPkg] = useState("")
-  const [industry, setIndustry] = useState("")
   const [licensingRefs, setLicensingRefs] = useState("")
   const [status, setStatus] = useState<QualificationStatus>("current")
   const [isBundle, setIsBundle] = useState(false)
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([])
-  const [trainingPackageTags, setTrainingPackageTags] = useState<TrainingPackageTag[]>([])
+  const [notes, setNotes] = useState("")
+  const [complaint, setComplaint] = useState<ComplaintRating | "">("")
+  const [entryRequirement, setEntryRequirement] = useState("")
   const [bundledCodes, setBundledCodes] = useState<string[]>([])
+  // Section 4: price entries state
+  const [priceEntries, setPriceEntries] = useState<QualificationPriceEntry[]>([])
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
   const [viewKits, setViewKits] = useState<EnrolmentKit[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  // Scope management state
+  // Reference data
   const [allRtos, setAllRtos] = useState<{ id: string; tradingName: string; legalName: string; rtoCode: string }[]>([])
+  const [allRtoPartners, setAllRtoPartners] = useState<{ id: string; companyName: string; tradingName: string | null }[]>([])
   const [creatingScope, setCreatingScope] = useState(false)
   const [editingScopeId, setEditingScopeId] = useState<string | null>(null)
   const [scopeForm, setScopeForm] = useState({
@@ -78,20 +95,52 @@ export function QualificationsPage() {
     setDeliveryModes(selected as DeliveryMode[])
   }
 
-  const handleTagsChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    const selected = Array.from(e.target.selectedOptions).map((o) => o.value)
-    setTrainingPackageTags(selected as TrainingPackageTag[])
+  /* ---------- Section 4: price entry management ---------- */
+
+  function addPriceEntry() {
+    setPriceEntries((prev) => [
+      ...prev,
+      {
+        id: String(Date.now() + Math.random()),
+        providerType: "RTO" as const,
+        providerId: "",
+        providerName: "",
+        basePrice: 0,
+        standardPrice: 0,
+        b2bAgentPrice: null,
+        rtoPartnerPrice: null,
+        currency: "AUD",
+        effectiveFrom: new Date().toISOString(),
+        effectiveTo: null,
+        status: "active",
+        createdAt: new Date().toISOString(),
+        updatedAt: new Date().toISOString(),
+      },
+    ])
   }
 
-  const handleBundledCodesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setBundledCodes(Array.from(e.target.selectedOptions).map((o) => o.value))
+  function removePriceEntry(index: number) {
+    setPriceEntries((prev) => prev.filter((_, i) => i !== index))
+  }
+
+  function updatePriceEntry(index: number, field: keyof QualificationPriceEntry, value: unknown) {
+    setPriceEntries((prev) => {
+      const next = [...prev]
+      next[index] = { ...next[index], [field]: value }
+      return next
+    })
   }
 
   useEffect(() => {
     void (async () => {
-      const [q, r] = await Promise.all([listQualifications(), listRtos()])
+      const [q, r, p] = await Promise.all([
+        listQualifications(),
+        listRtos(),
+        listRtoPartners(),
+      ])
       setRows(q)
       setAllRtos(r.map((r) => ({ id: r.id, tradingName: r.tradingName, legalName: r.legalName, rtoCode: r.rtoCode })))
+      setAllRtoPartners(p.map((p) => ({ id: p.id, companyName: p.companyName, tradingName: p.tradingName })))
     })()
   }, [])
 
@@ -113,22 +162,57 @@ export function QualificationsPage() {
 
   const visible = useMemo(() => {
     const list = rows ?? []
-    return list.filter((q) => {
-      // Master Courses tab lists non-bundle qualifications only; bundles live
-      // under the Dual-Course Bundles tab.
-      if (q.isBundle) return false
-      if (search && !qualificationLabel(q).toLowerCase().includes(search.toLowerCase())) return false
-      if (statusFilter && q.status !== statusFilter) return false
-      if (tagFilter && !q.trainingPackageTags?.includes(tagFilter)) return false
-      return true
-    })
-  }, [rows, search, statusFilter, tagFilter])
+    const q = search.trim().toLowerCase()
+    return list
+      .filter((qual) => {
+        // Master Courses tab lists non-bundle qualifications only; bundles live
+        // under the Dual-Course Bundles tab.
+        if (qual.isBundle) return false
+        if (q) {
+          const haystack = [
+            qual.code,
+            qual.title,
+            qual.trainingPackage,
+            qual.industry,
+            qual.notes ?? "",
+            qual.complaint ?? "",
+            qual.entryRequirement ?? "",
+          ]
+            .join(" ")
+            .toLowerCase()
+          if (!haystack.includes(q)) return false
+        }
+        if (statusFilter && qual.status !== statusFilter) return false
+        return true
+      })
+      .sort((a, b) => {
+        if (!sort) return 0
+        const get = (r: Qualification) => {
+          switch (sort.key) {
+            case "code": return r.code
+            case "title": return r.title
+            case "trainingPackage": return r.trainingPackage
+            case "industry": return r.industry
+            case "complaint": return r.complaint ?? ""
+            case "notes": return r.notes ?? ""
+            case "entryRequirement": return r.entryRequirement ?? ""
+            case "deliveryModes": return (r.deliveryModes ?? []).join(", ")
+            case "status": return r.status
+            default: return ""
+          }
+        }
+        const av = get(a)
+        const bv = get(b)
+        const cmp = String(av).localeCompare(String(bv))
+        return sort.dir === "asc" ? cmp : -cmp
+      })
+  }, [rows, search, statusFilter, sort])
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!code.trim() || !title.trim() || !pkg.trim() || !industry.trim()) {
-      setError("Code, title, training package, and industry are required.")
+    if (!code.trim() || !title.trim() || !pkg.trim()) {
+      setError("Code, title, and training package are required.")
       return
     }
     setSaving(true)
@@ -137,28 +221,33 @@ export function QualificationsPage() {
         code: code.trim().toUpperCase(),
         title: title.trim(),
         trainingPackage: pkg.trim(),
-        industry: industry.trim(),
+        industry: "",
         status,
         isBundle,
         bundledCourseCodes: bundledCodes,
         deliveryModes,
-        trainingPackageTags,
+        notes: notes.trim() || null,
+        complaint: complaint || null,
+        entryRequirement: entryRequirement.trim() || null,
         licensingRefs: licensingRefs.trim()
           ? JSON.parse(licensingRefs.trim())
           : [],
+        priceEntries,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
       setCode("")
       setTitle("")
       setPkg("")
-      setIndustry("")
       setLicensingRefs("")
       setStatus("current")
       setIsBundle(false)
       setBundledCodes([])
       setDeliveryModes([])
-      setTrainingPackageTags([])
+      setNotes("")
+      setComplaint("")
+      setEntryRequirement("")
+      setPriceEntries([])
     } catch (err: any) {
       setError(err?.message ?? "Failed to create qualification. The code may already exist.")
     } finally {
@@ -169,8 +258,8 @@ export function QualificationsPage() {
   async function onUpdate(e: FormEvent, q: Qualification) {
     e.preventDefault()
     setError(null)
-    if (!code.trim() || !title.trim() || !pkg.trim() || !industry.trim()) {
-      setError("Code, title, training package, and industry are required.")
+    if (!code.trim() || !title.trim() || !pkg.trim()) {
+      setError("Code, title, and training package are required.")
       return
     }
     setSaving(true)
@@ -179,12 +268,16 @@ export function QualificationsPage() {
         code: code.trim().toUpperCase(),
         title: title.trim(),
         trainingPackage: pkg.trim(),
-        industry: industry.trim(),
+        industry: "",
         status,
         isBundle,
         bundledCourseCodes: bundledCodes,
         deliveryModes,
-        trainingPackageTags,
+        notes: notes.trim() || null,
+        complaint: complaint || null,
+        entryRequirement: entryRequirement.trim() || null,
+        trainingPackageTags: [],
+        priceEntries,
       })
       setRows((prev) =>
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
@@ -372,7 +465,7 @@ export function QualificationsPage() {
         <div className="relative w-full md:w-64">
           <input
             type="search"
-            placeholder="Search code or title…"
+            placeholder="Search code, title, package, industry, notes, entry requirement…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
@@ -387,63 +480,56 @@ export function QualificationsPage() {
           <option value="current">Current</option>
           <option value="superseded">Superseded</option>
         </select>
-        <select
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value as TrainingPackageTag | "")}
-          className={inputCls}
-        >
-          <option value="">All tags</option>
-          {TRAINING_PACKAGE_TAGS.map((t) => (
-            <option key={t} value={t}>
-              {t}
-            </option>
-          ))}
-        </select>
       </div>
 
       <DataTable<Qualification>
         rows={visible}
         emptyMessage="No qualifications match the current filters."
         rowLabel={qualificationLabel}
+        sortConfig={sort}
+        onSortChange={(key) => {
+          if (sort?.key === key) {
+            setSort({ key, dir: sort.dir === "asc" ? "desc" : "asc" })
+          } else {
+            setSort({ key, dir: "asc" })
+          }
+        }}
         columns={[
-          { key: "code", label: "Code" },
-          { key: "title", label: "Title" },
+          { key: "code", label: "Course Code", sortable: true },
+          { key: "title", label: "Title", sortable: true },
           {
             key: "trainingPackage",
             label: "Training package",
+            sortable: true,
           },
-          {
-            key: "tags",
-            label: "Tags",
-            render: (q) => (
-              <div className="flex flex-wrap gap-1">
-                {(q.trainingPackageTags ?? []).map((t) => (
-                  <Badge key={t} variant="secondary">{t}</Badge>
-                ))}
-              </div>
-            ),
-          },
-          { key: "industry", label: "Industry" },
           {
             key: "deliveryModes",
-            label: "Delivery modes",
+            label: "Mode of Delivery",
+            sortable: true,
             render: (q) => (
               <span className="text-muted-foreground text-sm">
-                {(q.deliveryModes ?? []).join(", ") || "—"}
+                {(q.deliveryModes ?? []).map((m) => m.charAt(0) + m.slice(1).toLowerCase()).join(", ") || "—"}
               </span>
             ),
           },
+          { key: "complaint", label: "Complaint", sortable: true },
           {
-            key: "isBundle",
-            label: "Bundle",
-            render: (q) =>
-              q.isBundle ? <Badge variant="success">Bundle</Badge> : (
-                <Badge variant="secondary">—</Badge>
-              ),
+            key: "notes",
+            label: "Notes",
+            sortable: true,
+            render: (q) => <span className="text-muted-foreground text-sm">{q.notes ?? "—"}</span>,
           },
+          {
+            key: "entryRequirement",
+            label: "Entry Requirement",
+            sortable: true,
+            render: (q) => <span className="text-muted-foreground text-sm">{q.entryRequirement ?? "—"}</span>,
+          },
+          { key: "isBundle", label: "Bundle", sortable: true },
           {
             key: "status",
             label: "Status",
+            sortable: true,
             render: (q) => (
               <Badge variant={STATUS_VARIANT[q.status]}>
                 {q.status === "current" ? "Current" : "Superseded"}
@@ -463,18 +549,19 @@ export function QualificationsPage() {
             render: (q) => (
               <div className="flex items-center gap-2">
                 <Button
-                 
                   variant="outline"
                   onClick={() => {
                     setCode(q.code)
                     setTitle(q.title)
                     setPkg(q.trainingPackage)
-                    setIndustry(q.industry)
                     setStatus(q.status)
                     setIsBundle(q.isBundle ?? false)
                     setBundledCodes(q.bundledCourseCodes ?? [])
                     setDeliveryModes(q.deliveryModes ?? [])
-                    setTrainingPackageTags(q.trainingPackageTags ?? [])
+                    setNotes(q.notes ?? "")
+                    setComplaint(q.complaint ?? "")
+                    setEntryRequirement(q.entryRequirement ?? "")
+                    setPriceEntries(q.priceEntries ?? [])
                     setEditing(q)
                   }}
                 >
@@ -512,7 +599,7 @@ export function QualificationsPage() {
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="q-code" className="text-sm font-medium">Code</label>
+              <label htmlFor="q-code" className="text-sm font-medium">Course Code</label>
               <input
                 id="q-code"
                 value={code}
@@ -560,14 +647,206 @@ export function QualificationsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="q-ind" className="text-sm font-medium">Industry</label>
-              <input
-                id="q-ind"
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
-                placeholder="Automotive"
+              <label htmlFor="q-notes" className="text-sm font-medium">Notes</label>
+              <textarea
+                id="q-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Free-text notes"
+                rows={2}
                 className={inputCls}
               />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="q-complaint" className="text-sm font-medium">Complaint</label>
+              <select
+                id="q-complaint"
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
+                className={inputCls}
+              >
+                <option value="">Select…</option>
+                {COMPLAINT_OPTIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="q-entryRequirement" className="text-sm font-medium">
+                Entry Requirement
+              </label>
+              <textarea
+                id="q-entryRequirement"
+                value={entryRequirement}
+                onChange={(e) => setEntryRequirement(e.target.value)}
+                placeholder="Free-text entry requirement"
+                rows={2}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="q-priceEntries" className="text-sm font-medium">
+              Price Entries (Section 4)
+            </label>
+            <p className="text-xs text-muted-foreground mb-2">
+              Each entry belongs to one provider (RTO or RTO Partner) and holds
+              four prices: Base, Standard, B2B Agent, RTO Partner (wholesale).
+            </p>
+            <div className="border rounded-lg p-3 space-y-3">
+              {priceEntries.map((entry, idx) => (
+                <div key={entry.id} className="border p-3 rounded bg-muted/40 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Entry {idx + 1}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => removePriceEntry(idx)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Provider Type</label>
+                      <select
+                        value={entry.providerType}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "providerType", e.target.value as "RTO" | "RTO_PARTNER")
+                        }
+                        className={inputCls}
+                      >
+                        <option value="RTO">RTO</option>
+                        <option value="RTO_PARTNER">RTO Partner</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Provider</label>
+                      <select
+                        value={entry.providerId}
+                        onChange={(e) => {
+                          const pid = e.target.value
+                          updatePriceEntry(idx, "providerId", pid)
+                          if (entry.providerType === "RTO") {
+                            const r = allRtos.find((x) => x.id === pid)
+                            if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
+                          } else {
+                            const p = allRtoPartners.find((x) => x.id === pid)
+                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
+                          }
+                        }}
+                        className={inputCls}
+                      >
+                        <option value="">Select provider…</option>
+                        {entry.providerType === "RTO"
+                          ? allRtos.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.tradingName} ({r.rtoCode})
+                              </option>
+                            ))
+                          : allRtoPartners.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.companyName} ({p.tradingName ?? "—"})
+                              </option>
+                            ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Base Price</label>
+                      <input
+                        type="number"
+                        value={entry.basePrice}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "basePrice", Number(e.target.value) || 0)
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Standard Price</label>
+                      <input
+                        type="number"
+                        value={entry.standardPrice}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "standardPrice", Number(e.target.value) || 0)
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">B2B Agent Price</label>
+                      <input
+                        type="number"
+                        value={entry.b2bAgentPrice ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "b2bAgentPrice",
+                            e.target.value === "" ? null : Number(e.target.value),
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">RTO Partner Price</label>
+                      <input
+                        type="number"
+                        value={entry.rtoPartnerPrice ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "rtoPartnerPrice",
+                            e.target.value === "" ? null : Number(e.target.value),
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Effective From</label>
+                      <input
+                        type="datetime-local"
+                        value={entry.effectiveFrom}
+                        onChange={(e) => updatePriceEntry(idx, "effectiveFrom", e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Effective To</label>
+                      <input
+                        type="datetime-local"
+                        value={entry.effectiveTo ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "effectiveTo",
+                            e.target.value === "" ? null : e.target.value,
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={addPriceEntry}
+                className="w-auto"
+              >
+                + Add price entry
+              </Button>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -586,7 +865,7 @@ export function QualificationsPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="q-deliveryModes" className="text-sm font-medium">
-              Delivery Modes
+              Mode of Delivery
             </label>
             <select
               id="q-deliveryModes"
@@ -595,27 +874,9 @@ export function QualificationsPage() {
               onChange={handleDeliveryModesChange}
               className={inputCls}
             >
-              {["RPL", "ONLINE", "CLASSROOM"].map((m) => (
+              {MODE_OF_DELIVERY_OPTIONS.map((m) => (
                 <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="q-tags" className="text-sm font-medium">
-              Training Package Tags
-            </label>
-            <select
-              id="q-tags"
-              multiple
-              value={trainingPackageTags}
-              onChange={handleTagsChange}
-              className={inputCls}
-            >
-              {TRAINING_PACKAGE_TAGS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+                  {m.charAt(0) + m.slice(1).toLowerCase()}
                 </option>
               ))}
             </select>
@@ -625,21 +886,18 @@ export function QualificationsPage() {
               <label htmlFor="q-bundled" className="text-sm font-medium">
                 Bundled course codes
               </label>
-              <select
-                id="q-bundled"
+              <SearchableSelect
                 multiple
                 value={bundledCodes}
-                onChange={handleBundledCodesChange}
-                className={inputCls}
-              >
-                {(rows ?? [])
+                options={(rows ?? [])
                   .filter((q) => q.code !== code.trim().toUpperCase())
-                  .map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.code}
-                    </option>
-                  ))}
-              </select>
+                  .map((q) => ({
+                    id: q.code,
+                    label: `${q.code} — ${q.title}`,
+                  }))}
+                onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
+                placeholder="Select bundled course codes…"
+              />
               <p className="text-xs text-muted-foreground">
                 Select the component qualification codes that make up this
                 bundle.
@@ -691,7 +949,7 @@ export function QualificationsPage() {
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <label htmlFor="eq-code" className="text-sm font-medium">Code</label>
+              <label htmlFor="eq-code" className="text-sm font-medium">Course Code</label>
               <input
                 id="eq-code"
                 value={code}
@@ -739,14 +997,206 @@ export function QualificationsPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="eq-ind" className="text-sm font-medium">Industry</label>
-              <input
-                id="eq-ind"
-                value={industry}
-                onChange={(e) => setIndustry(e.target.value)}
-                placeholder="Automotive"
+              <label htmlFor="eq-notes" className="text-sm font-medium">Notes</label>
+              <textarea
+                id="eq-notes"
+                value={notes}
+                onChange={(e) => setNotes(e.target.value)}
+                placeholder="Free-text notes"
+                rows={2}
                 className={inputCls}
               />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="eq-complaint" className="text-sm font-medium">Complaint</label>
+              <select
+                id="eq-complaint"
+                value={complaint}
+                onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
+                className={inputCls}
+              >
+                <option value="">Select…</option>
+                {COMPLAINT_OPTIONS.map((c) => (
+                  <option key={c} value={c}>
+                    {c}
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="eq-entryRequirement" className="text-sm font-medium">
+                Entry Requirement
+              </label>
+              <textarea
+                id="eq-entryRequirement"
+                value={entryRequirement}
+                onChange={(e) => setEntryRequirement(e.target.value)}
+                placeholder="Free-text entry requirement"
+                rows={2}
+                className={inputCls}
+              />
+            </div>
+          </div>
+          <div className="space-y-1.5">
+            <label htmlFor="eq-priceEntries" className="text-sm font-medium">
+              Price Entries (Section 4)
+            </label>
+            <p className="text-xs text-muted-foreground mb-2">
+              Each entry belongs to one provider (RTO or RTO Partner) and holds
+              four prices: Base, Standard, B2B Agent, RTO Partner (wholesale).
+            </p>
+            <div className="border rounded-lg p-3 space-y-3">
+              {priceEntries.map((entry, idx) => (
+                <div key={entry.id} className="border p-3 rounded bg-muted/40 space-y-2">
+                  <div className="flex items-center gap-2">
+                    <span className="text-xs font-semibold text-muted-foreground">
+                      Entry {idx + 1}
+                    </span>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => removePriceEntry(idx)}
+                    >
+                      Remove
+                    </Button>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-3">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Provider Type</label>
+                      <select
+                        value={entry.providerType}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "providerType", e.target.value as "RTO" | "RTO_PARTNER")
+                        }
+                        className={inputCls}
+                      >
+                        <option value="RTO">RTO</option>
+                        <option value="RTO_PARTNER">RTO Partner</option>
+                      </select>
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Provider</label>
+                      <select
+                        value={entry.providerId}
+                        onChange={(e) => {
+                          const pid = e.target.value
+                          updatePriceEntry(idx, "providerId", pid)
+                          if (entry.providerType === "RTO") {
+                            const r = allRtos.find((x) => x.id === pid)
+                            if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
+                          } else {
+                            const p = allRtoPartners.find((x) => x.id === pid)
+                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
+                          }
+                        }}
+                        className={inputCls}
+                      >
+                        <option value="">Select provider…</option>
+                        {entry.providerType === "RTO"
+                          ? allRtos.map((r) => (
+                              <option key={r.id} value={r.id}>
+                                {r.tradingName} ({r.rtoCode})
+                              </option>
+                            ))
+                          : allRtoPartners.map((p) => (
+                              <option key={p.id} value={p.id}>
+                                {p.companyName} ({p.tradingName ?? "—"})
+                              </option>
+                            ))}
+                      </select>
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-4">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Base Price</label>
+                      <input
+                        type="number"
+                        value={entry.basePrice}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "basePrice", Number(e.target.value) || 0)
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Standard Price</label>
+                      <input
+                        type="number"
+                        value={entry.standardPrice}
+                        onChange={(e) =>
+                          updatePriceEntry(idx, "standardPrice", Number(e.target.value) || 0)
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">B2B Agent Price</label>
+                      <input
+                        type="number"
+                        value={entry.b2bAgentPrice ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "b2bAgentPrice",
+                            e.target.value === "" ? null : Number(e.target.value),
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">RTO Partner Price</label>
+                      <input
+                        type="number"
+                        value={entry.rtoPartnerPrice ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "rtoPartnerPrice",
+                            e.target.value === "" ? null : Number(e.target.value),
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Effective From</label>
+                      <input
+                        type="datetime-local"
+                        value={entry.effectiveFrom}
+                        onChange={(e) => updatePriceEntry(idx, "effectiveFrom", e.target.value)}
+                        className={inputCls}
+                      />
+                    </div>
+                    <div className="space-y-1">
+                      <label className="text-xs font-medium">Effective To</label>
+                      <input
+                        type="datetime-local"
+                        value={entry.effectiveTo ?? ""}
+                        onChange={(e) =>
+                          updatePriceEntry(
+                            idx,
+                            "effectiveTo",
+                            e.target.value === "" ? null : e.target.value,
+                          )
+                        }
+                        className={inputCls}
+                      />
+                    </div>
+                  </div>
+                </div>
+              ))}
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={addPriceEntry}
+                className="w-auto"
+              >
+                + Add price entry
+              </Button>
             </div>
           </div>
           <div className="space-y-1.5">
@@ -765,7 +1215,7 @@ export function QualificationsPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="eq-deliveryModes" className="text-sm font-medium">
-              Delivery Modes
+              Mode of Delivery
             </label>
             <select
               id="eq-deliveryModes"
@@ -774,27 +1224,9 @@ export function QualificationsPage() {
               onChange={handleDeliveryModesChange}
               className={inputCls}
             >
-              {["RPL", "ONLINE", "CLASSROOM"].map((m) => (
+              {MODE_OF_DELIVERY_OPTIONS.map((m) => (
                 <option key={m} value={m}>
-                  {m}
-                </option>
-              ))}
-            </select>
-          </div>
-          <div className="space-y-1.5">
-            <label htmlFor="eq-tags" className="text-sm font-medium">
-              Training Package Tags
-            </label>
-            <select
-              id="eq-tags"
-              multiple
-              value={trainingPackageTags}
-              onChange={handleTagsChange}
-              className={inputCls}
-            >
-              {TRAINING_PACKAGE_TAGS.map((t) => (
-                <option key={t} value={t}>
-                  {t}
+                  {m.charAt(0) + m.slice(1).toLowerCase()}
                 </option>
               ))}
             </select>
@@ -804,21 +1236,18 @@ export function QualificationsPage() {
               <label htmlFor="eq-bundled" className="text-sm font-medium">
                 Bundled course codes
               </label>
-              <select
-                id="eq-bundled"
+              <SearchableSelect
                 multiple
                 value={bundledCodes}
-                onChange={handleBundledCodesChange}
-                className={inputCls}
-              >
-                {(rows ?? [])
+                options={(rows ?? [])
                   .filter((q) => q.code !== editing.code)
-                  .map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.code}
-                    </option>
-                  ))}
-              </select>
+                  .map((q) => ({
+                    id: q.code,
+                    label: `${q.code} — ${q.title}`,
+                  }))}
+                onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
+                placeholder="Select bundled course codes…"
+              />
             </div>
           )}
           {error && (
@@ -843,7 +1272,7 @@ export function QualificationsPage() {
         open={viewing !== null}
         onClose={() => setViewing(null)}
         title={viewing ? qualificationLabel(viewing) : "Qualification"}
-        description={viewing ? `${viewing.trainingPackage} · ${viewing.industry}` : undefined}
+        description={viewing ? viewing.trainingPackage : undefined}
       >
         <div className="space-y-4">
           <div className="flex flex-wrap items-center gap-2">
@@ -851,11 +1280,20 @@ export function QualificationsPage() {
               <Badge variant="success">Bundle (Dual Qualification)</Badge>
             )}
             {(viewing?.deliveryModes ?? []).map((m) => (
-              <Badge key={m} variant="secondary">{m}</Badge>
+              <Badge key={m} variant="secondary">{m.charAt(0) + m.slice(1).toLowerCase()}</Badge>
             ))}
-            {(viewing?.trainingPackageTags ?? []).map((t) => (
-              <Badge key={t} variant="outline">{t}</Badge>
-            ))}
+            {viewing?.complaint && (
+              <Badge key="complaint" variant="outline">Complaint: {viewing.complaint}</Badge>
+            )}
+          </div>
+
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">Notes</p>
+            <p className="text-sm">{viewing?.notes ?? "—"}</p>
+          </div>
+          <div className="rounded-lg border p-3">
+            <p className="text-xs text-muted-foreground">Entry Requirement</p>
+            <p className="text-sm">{viewing?.entryRequirement ?? "—"}</p>
           </div>
 
           <h3 className="pb-2 text-sm font-medium">Licensing & skills assessment</h3>
@@ -876,6 +1314,109 @@ export function QualificationsPage() {
             </ul>
           )}
 
+          {/* Section 4: Price entries maintained inside this qualification */}
+          <h3 className="pb-2 text-sm font-medium">Price Entries</h3>
+          {(!viewing || viewing.priceEntries?.length === 0) ? (
+            <p className="text-sm text-muted-foreground">
+              No price entries recorded for this qualification yet. Add entries
+              in the Add / Edit qualification form.
+            </p>
+          ) : (
+            <div className="overflow-x-auto rounded-xl border bg-card">
+              <table className="w-full text-sm">
+                <thead className="sticky top-0 bg-muted/50">
+                  <tr>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Provider
+                    </th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Provider Type
+                    </th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Base Price
+                    </th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Standard Price
+                    </th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      B2B Agent Price
+                    </th>
+                    <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      RTO Partner Price
+                    </th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">
+                      Status
+                    </th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {viewing!.priceEntries!.map((e) => (
+                    <tr key={e.id} className="border-t">
+                      <td className="px-3 py-2">{e.providerName}</td>
+                      <td className="px-3 py-2 text-muted-foreground">
+                        {e.providerType === "RTO" ? "RTO" : "RTO Partner"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted-foreground">
+                        AUD {e.basePrice.toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted-foreground">
+                        AUD {e.standardPrice.toLocaleString()}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted-foreground">
+                        {e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}
+                      </td>
+                      <td className="px-3 py-2 text-right font-mono text-muted-foreground">
+                        {e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}
+                      </td>
+                      <td className="px-3 py-2">
+                        <Badge
+                          variant={e.status === "active" ? "success" : "secondary"}
+                        >
+                          {e.status}
+                        </Badge>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+
+          {/* Section 7: Connected Access — per-provider tabs */}
+          <h3 className="pb-2 text-sm font-medium mt-4">
+            Connected Access — Price List by Provider
+          </h3>
+          <p className="text-xs text-muted-foreground mb-3">
+            View this qualification's pricing from each provider's perspective.
+            Select a provider tab to see their price entry.
+          </p>
+          {!viewing || viewing.priceEntries?.length === 0 ? (
+            <p className="text-sm text-muted-foreground">
+              No price entries available for connected access.
+            </p>
+          ) : (
+            <div className="flex flex-wrap gap-2">
+              {viewing.priceEntries!.map((e) => (
+                <Button
+                  key={e.id}
+                  size="sm"
+                  variant="outline"
+                  onClick={() => {
+                    window.alert(
+                      `${e.providerName} (${e.providerType}):\n` +
+                        `Base Price: AUD ${e.basePrice.toLocaleString()}\n` +
+                        `Standard Price: AUD ${e.standardPrice.toLocaleString()}\n` +
+                        `B2B Agent Price: ${e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}\n` +
+                        `RTO Partner Price: ${e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}`,
+                    )
+                  }}
+                >
+                  {e.providerName}
+                </Button>
+              ))}
+            </div>
+          )}
+
           <h3 className="pb-2 text-sm font-medium">Mapped Providers & Pricing</h3>
           {viewScopes === null ? (
             <p className="text-sm text-muted-foreground">Loading scopes…</p>
@@ -891,18 +1432,20 @@ export function QualificationsPage() {
               <form onSubmit={(e) => { e.preventDefault(); if (editingScopeId) onUpdateScope(viewScopes.find((s) => s.id === editingScopeId)!); else onCreateScope() }} className="grid gap-2 sm:grid-cols-4 items-end">
                 <div>
                   <Label className="text-xs font-medium">Issuing RTO</Label>
-                  <select
-                    value={scopeForm.issuingRtoId}
-                    onChange={(e) => setScopeForm((p) => ({ ...p, issuingRtoId: e.target.value }))}
-                    className="w-full h-8 rounded-md border border-input bg-input px-2 text-xs outline-none"
-                  >
-                    <option value="">Select RTO</option>
-                    {allRtos.map((r) => (
-                      <option key={r.id} value={r.id}>
-                        {r.tradingName ?? r.legalName} ({r.rtoCode})
-                      </option>
-                    ))}
-                  </select>
+                  <SearchableSelect
+                    value={scopeForm.issuingRtoId ?? ""}
+                    options={allRtos.map((r) => ({
+                      id: r.id,
+                      label: `${r.tradingName ?? r.legalName} (${r.rtoCode})`,
+                    }))}
+                    onChange={(v) =>
+                      setScopeForm((p) => ({
+                        ...p,
+                        issuingRtoId: Array.isArray(v) ? (v[0] ?? "") : (v ?? ""),
+                      }))
+                    }
+                    placeholder="Select RTO…"
+                  />
                 </div>
                 <div>
                   <Label className="text-xs font-medium">Delivery Mode</Label>
@@ -914,6 +1457,7 @@ export function QualificationsPage() {
                     <option value="RPL">RPL</option>
                     <option value="ONLINE">Online</option>
                     <option value="CLASSROOM">Classroom</option>
+                    <option value="BLENDED">Blended</option>
                   </select>
                 </div>
                 <div>
