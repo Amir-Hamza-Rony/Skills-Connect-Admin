@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { ToastItem, useToast } from "@/components/toast"
 import {
   createRtoProcessing,
@@ -223,29 +224,19 @@ export function RtoProcessingPage() {
 
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="relative w-full md:w-64">
-          <select
-            value={orderFilter}
-            onChange={(e) => setOrderFilter(e.target.value)}
-            className={inputCls}
-          >
-            <option value="">All orders</option>
-            {orders.map((o) => (
-              <option key={o.id} value={o.id}>
-                {orderLabel(o)}
-              </option>
-            ))}
-          </select>
-        </div>
-        <select
+        <SearchableSelect
+          value={orderFilter}
+          options={orders.map((o) => ({ id: o.id, label: orderLabel(o) }))}
+          onChange={(v) => setOrderFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All orders…"
+        />
+        <SearchableSelect
           value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as RtoProcessingStatus | "")}
-          className={inputCls}
-        >
-          <option value="">All statuses</option>
-          {STATUSES.map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
+          options={STATUSES.map((s) => ({ id: s, label: s }))}
+          onChange={(v) => setStatusFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All statuses…"
+        />
+        </div>
       </div>
 
       <DataTable<RtoProcessing>
@@ -331,35 +322,21 @@ export function RtoProcessingPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="rp-order" className="text-sm font-medium">Enrolment</label>
-              <select
-                id="rp-order"
+              <SearchableSelect
                 value={orderId}
-                onChange={(e) => setOrderId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select order…</option>
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {orderLabel(o)}
-                  </option>
-                ))}
-              </select>
+                options={orders.map((o) => ({ id: o.id, label: orderLabel(o) }))}
+                onChange={(v) => setOrderId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select order…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="rp-rto" className="text-sm font-medium">RTO</label>
-              <select
-                id="rp-rto"
+              <SearchableSelect
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select RTO…</option>
-                {rtos.map((rt) => (
-                  <option key={rt.id} value={rt.id}>
-                    {rtoLabel(rt)}
-                  </option>
-                ))}
-              </select>
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select RTO…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">

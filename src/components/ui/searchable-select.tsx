@@ -17,6 +17,8 @@ const inputCls =
 interface SearchableSelectOption<T = string> {
   id: T
   label: string
+  /** Optional muted secondary line shown beneath the label (e.g. email). */
+  secondaryText?: string
 }
 
 interface SearchableSelectProps<T = string> {
@@ -28,6 +30,7 @@ interface SearchableSelectProps<T = string> {
   disabled?: boolean
   emptyMessage?: string
   maxVisibleChips?: number
+  className?: string
 }
 
 export function SearchableSelect<T = string>({
@@ -39,6 +42,7 @@ export function SearchableSelect<T = string>({
   disabled = false,
   emptyMessage = "No qualifications match your search",
   maxVisibleChips = 3,
+  className,
 }: SearchableSelectProps<T>) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState("")
@@ -64,7 +68,9 @@ export function SearchableSelect<T = string>({
     return [...options]
       .filter(
         (o) =>
-          o.label.toLowerCase().includes(f) || String(o.id).toLowerCase().includes(f),
+          o.label.toLowerCase().includes(f) ||
+          String(o.id).toLowerCase().includes(f) ||
+          o.secondaryText?.toLowerCase().includes(f),
       )
       .sort((a, b) => a.label.localeCompare(b.label))
   }, [options, filter])
@@ -165,6 +171,7 @@ export function SearchableSelect<T = string>({
           "border border-input rounded-md bg-background shadow-sm",
           "transition-colors focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring",
           disabled && "cursor-not-allowed opacity-50",
+          className,
         )}
       >
         {multiple ? (
@@ -299,7 +306,14 @@ export function SearchableSelect<T = string>({
                               )}
                             </div>
                           )}
-                          <span className="truncate">{opt.label}</span>
+                          <div className="truncate flex-1">
+                            <span className="block">{opt.label}</span>
+                            {opt.secondaryText && (
+                              <span className="block text-[10px] text-muted-foreground">
+                                {opt.secondaryText}
+                              </span>
+                            )}
+                          </div>
                         </button>
                       </li>
                     )

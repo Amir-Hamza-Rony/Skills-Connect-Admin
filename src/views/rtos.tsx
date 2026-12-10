@@ -1005,18 +1005,15 @@ const visible = useMemo(() => {
                 </div>
                 <div className="space-y-1">
                   <label className="text-xs font-medium">RTO Partner</label>
-                  <select
+                  <SearchableSelect
                     value={connectedRTOPartnerId ?? ""}
+                    options={allRtoPartners.map((p) => ({
+                      id: p.id,
+                      label: `${p.companyName} (${p.tradingName ?? "—"})`,
+                    }))}
                     onChange={(e) => setConnectedRTOPartnerId(e.target.value || null)}
-                    className={inputCls}
-                  >
-                    <option value="">Select RTO Partner…</option>
-                    {allRtoPartners.map((p) => (
-                      <option key={p.id} value={p.id}>
-                        {p.companyName} ({p.tradingName ?? "—"})
-                      </option>
-                    ))}
-                  </select>
+                    placeholder="Select RTO Partner…"
+                  />
                   <p className="text-[10px] text-muted-foreground">
                     Full RTO Partner list — selects the partner whose price
                     entry is shown for the selected qualification.

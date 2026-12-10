@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { createClient, listClients, primaryPhone } from "@/lib/ops-store"
 import { listAgents, agentLabel } from "@/lib/store"
@@ -338,12 +339,12 @@ export function ClientsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="c-agent" className="text-sm font-medium">Sales / closing agent</label>
-              <select id="c-agent" value={sourceAgentId} onChange={(e) => setSourceAgentId(e.target.value)} className={inputCls}>
-                <option value="">Select…</option>
-                {salesAgents.map((a) => (
-                  <option key={a.id} value={a.id}>{agentLabel(a)}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={sourceAgentId}
+                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="c-notes" className="text-sm font-medium">Notes</label>

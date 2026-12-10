@@ -7,6 +7,7 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
 import { hasPermission } from "@/lib/permissions"
@@ -428,14 +429,20 @@ export function FinancePage() {
         {tab === "Plans" && (
           <TabPanel>
             <div className="flex flex-wrap gap-2 pb-3">
-              <select aria-label="Select order for plan" value={planOrder} onChange={(e) => { setPlanOrder(e.target.value); if (e.target.value) void refreshPlans(e.target.value) }} className={`${inputCls} w-auto`}>
-                <option value="">Select enrolment…</option>
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={planOrder}
+                options={orders.map((o) => ({
+                  id: o.id,
+                  label: clientById.get(o.clientId)?.legalName ?? o.id,
+                  secondaryText: formatMoney(o.sellingPrice, o.currency),
+                }))}
+                onChange={(v) => {
+                  const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
+                  setPlanOrder(nv)
+                  if (nv) void refreshPlans(nv)
+                }}
+                placeholder="Select enrolment…"
+              />
               <Button size="sm" variant="outline" onClick={() => void onCreatePlan()} disabled={!planOrder}>
                 Open / create plan
               </Button>
@@ -591,45 +598,40 @@ export function FinancePage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="pay-order" className="text-sm font-medium">Enrolment</label>
-              <select
-                id="pay-order"
+              <SearchableSelect
                 value={payOrder}
-                onChange={(e) => {
-                  setPayOrder(e.target.value)
+                options={orders.map((o) => ({
+                  id: o.id,
+                  label: clientById.get(o.clientId)?.legalName ?? o.id,
+                  secondaryText: formatMoney(o.sellingPrice, o.currency),
+                }))}
+                onChange={(v) => {
+                  const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
+                  setPayOrder(nv)
                   setPayInvoice("")
                 }}
-                className={inputCls}
-              >
-                <option value="">Select enrolment…</option>
-                {orders.map((o) => (
-                  <option key={o.id} value={o.id}>
-                    {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}
-                  </option>
-                ))}
-              </select>
+                placeholder="Select enrolment…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="pay-inv" className="text-sm font-medium">Invoice (optional)</label>
-              <select id="pay-inv" value={payInvoice} onChange={(e) => setPayInvoice(e.target.value)} className={inputCls}>
-                <option value="">None</option>
-                {(invoices ?? []).filter((i) => !payOrder || i.orderId === payOrder).map((i) => (
-                  <option key={i.id} value={i.id}>
-                    {i.invoiceNumber} · {formatMoney(i.total, i.currency)}
-                  </option>
-                ))}
-              </select>
+              <SearchableSelect
+                value={payInvoice}
+                options={(invoices ?? [])
+                  .filter((i) => !payOrder || i.orderId === payOrder)
+                  .map((i) => ({
+                    id: i.id,
+                    label: `${i.invoiceNumber} · ${formatMoney(i.total, i.currency)}`,
+                  }))}
+                onChange={(e) => setPayInvoice(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}
+                placeholder="None"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="pay-amt" className="text-sm font-medium">Amount</label>
               <input id="pay-amt" type="number" min="0" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="500" className={inputCls} />
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="pay-currency" className="text-sm font-medium">Currency</label>
-              <select id="pay-currency" value={payCurrency} onChange={(e) => setPayCurrency(e.target.value as any)} className={inputCls}>
-                <option key="AUD" value="AUD">AUD</option>
-              </select>
             </div>
             <div className="space-y-1.5">
               <label htmlFor="pay-date" className="text-sm font-medium">Date</label>
@@ -712,14 +714,16 @@ export function FinancePage() {
         <form onSubmit={onCreateInvoice} className="space-y-3">
           <div className="space-y-1.5">
             <label htmlFor="inv-order" className="text-sm font-medium">Enrolment</label>
-            <select id="inv-order" value={invOrder} onChange={(e) => setInvOrder(e.target.value)} className={inputCls}>
-              <option value="">Select enrolment…</option>
-              {orders.map((o) => (
-                <option key={o.id} value={o.id}>
-                  {clientById.get(o.clientId)?.legalName ?? o.id} · {formatMoney(o.sellingPrice, o.currency)}
-                </option>
-              ))}
-            </select>
+            <SearchableSelect
+              value={invOrder}
+              options={orders.map((o) => ({
+                id: o.id,
+                label: clientById.get(o.clientId)?.legalName ?? o.id,
+                secondaryText: formatMoney(o.sellingPrice, o.currency),
+              }))}
+              onChange={(e) => setInvOrder(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}
+              placeholder="Select enrolment…"
+            />
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">

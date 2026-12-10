@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Label } from "@/components/ui/label"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import {
   createQualification,
@@ -44,10 +45,6 @@ export function BundlesPage() {
 
   const handleTagsChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setTrainingPackageTags(Array.from(e.target.selectedOptions).map((o) => o.value as TrainingPackageTag))
-  }
-
-  const handleBundledCodesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setBundledCodes(Array.from(e.target.selectedOptions).map((o) => o.value))
   }
 
   useEffect(() => {
@@ -276,21 +273,15 @@ export function BundlesPage() {
               <Label htmlFor="b-bundled" className="text-sm font-medium">
                 Component course codes
               </Label>
-              <select
-                id="b-bundled"
+              <SearchableSelect
                 multiple
                 value={bundledCodes}
-                onChange={handleBundledCodesChange}
-                className={inputCls}
-              >
-                {rows
+                options={rows
                   .filter((q) => !q.isBundle && q.code !== code.trim().toUpperCase())
-                  .map((q) => (
-                    <option key={q.code} value={q.code}>
-                      {q.code}
-                    </option>
-                  ))}
-              </select>
+                  .map((q) => ({ id: q.code, label: `${q.code} — ${q.title}` }))}
+                onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
+                placeholder="Select bundled course codes…"
+              />
               <p className="text-xs text-muted-foreground">
                 Pick two or more component qualification codes.
               </p>

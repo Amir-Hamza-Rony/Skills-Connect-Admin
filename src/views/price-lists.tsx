@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { ToastItem, useToast } from "@/components/toast"
 import {
   createPriceList,
@@ -224,30 +225,20 @@ export function PriceListsPage() {
             className={inputCls}
           />
         </div>
-        <select
+        <SearchableSelect
           value={qualFilter}
-          onChange={(e) => setQualFilter(e.target.value)}
+          options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+          onChange={(v) => setQualFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All qualifications…"
           className={inputCls}
-        >
-          <option value="">All qualifications</option>
-          {quals.map((q) => (
-            <option key={q.id} value={q.id}>
-              {qualificationLabel(q)}
-            </option>
-          ))}
-        </select>
-        <select
+        />
+        <SearchableSelect
           value={catFilter}
-          onChange={(e) => setCatFilter(e.target.value)}
+          options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+          onChange={(v) => setCatFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All categories…"
           className={inputCls}
-        >
-          <option value="">All categories</option>
-          {cats.map((c) => (
-            <option key={c.id} value={c.id}>
-              {`${c.code} — ${c.name}`}
-            </option>
-          ))}
-        </select>
+        />
         <select
           value={statusFilter}
           onChange={(e) =>
@@ -340,35 +331,21 @@ export function PriceListsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="pl-qual" className="text-sm font-medium">Qualification</label>
-              <select
-                id="pl-qual"
+              <SearchableSelect
                 value={qualificationId}
-                onChange={(e) => setQualificationId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select qualification…</option>
-                {quals.map((q) => (
-                  <option key={q.id} value={q.id}>
-                    {qualificationLabel(q)}
-                  </option>
-                ))}
-              </select>
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select qualification…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="pl-cat" className="text-sm font-medium">Price category</label>
-              <select
-                id="pl-cat"
+              <SearchableSelect
                 value={priceCategoryId}
-                onChange={(e) => setPriceCategoryId(e.target.value)}
-                className={inputCls}
-              >
-                <option value="">Select category…</option>
-                {cats.map((c) => (
-                  <option key={c.id} value={c.id}>
-                    {c.code} — {c.name}
-                  </option>
-                ))}
-              </select>
+                options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+                onChange={(v) => setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                placeholder="Select category…"
+              />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
