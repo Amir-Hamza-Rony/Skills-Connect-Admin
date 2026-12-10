@@ -1011,7 +1011,7 @@ const visible = useMemo(() => {
                       id: p.id,
                       label: `${p.companyName} (${p.tradingName ?? "—"})`,
                     }))}
-                    onChange={(e) => setConnectedRTOPartnerId(e.target.value || null)}
+                    onChange={(value) => setConnectedRTOPartnerId(Array.isArray(value) ? (value[0] ?? null) : (value ?? null))}
                     placeholder="Select RTO Partner…"
                   />
                   <p className="text-[10px] text-muted-foreground">
