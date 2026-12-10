@@ -121,6 +121,9 @@ export const GET = withAuth("orders.view",
           snapTotalBilled: o.snapTotalBilled ?? null,
           commissionAmount: o.commissionAmount ?? null,
           statusReasonNote: o.statusReasonNote ?? null,
+          // M2: applicant-supplied context fields (optional on legacy records).
+          countryOfOrigin: o.countryOfOrigin ?? null,
+          leadSource: o.leadSource ?? null,
         };
         // --- Financial field masking ---
         // partner_cost_price (supplierCostSnapshot) hidden from BDC / B2B_AGENT

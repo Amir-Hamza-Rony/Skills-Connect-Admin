@@ -1,8 +1,14 @@
 /**
- * GET /api/rpl-partners — list RPL partners with search/filter/pagination
- * POST /api/rpl-partners — create RPL partner with duplicate code prevention
+ * GET /api/rpl-partners — list RTO partners with search/filter/pagination
+ * POST /api/rpl-partners — create RTO partner with duplicate code prevention
  *
  * Requires `rplPartners.view` (list) or `rplPartners.manage` (create).
+ *
+ * Section 6 fields stored on the record: companyName, tradingName, abn,
+ * contactPerson, mobileNumber, whatsAppNumber, emailAddress, website, note
+ * plus qualificationIds (partner-attached qualifications, Section 4).
+ * Legacy fields (partnerCode, legalName, email, phone, address, notes, status)
+ * are still accepted and preserved on stored records — nothing is deleted.
  */
 
 import { NextResponse } from "next/server";
@@ -16,11 +22,43 @@ const WRITE_PERM = "rplPartners.manage";
 
 const VALID_STATUSES = new Set(["active", "inactive"]);
 
+// Canonical stored fields and every legacy alias the API still accepts.
+const TEXT_FIELDS = [
+  "companyName",
+  "tradingName",
+  "abn",
+  "contactPerson",
+  "mobileNumber",
+  "whatsAppNumber",
+  "emailAddress",
+  "website",
+  "note",
+  "partnerCode",
+  "legalName",
+  "email",
+  "phone",
+  "address",
+  "notes",
+];
+
 function invalidId() {
   return NextResponse.json(
     { error: { code: "INVALID_ID", message: "Invalid id format." } },
     { status: 400 },
   );
+}
+
+function trimStr(v: unknown): string | null {
+  if (v === undefined || v === null) return null;
+  const s = String(v).trim();
+  return s === "" ? null : s;
+}
+
+function mapDoc(d: any) {
+  return {
+    id: String(d._id),
+    ...d,
+  };
 }
 
 export const GET = withAuth(LIST_PERM,
@@ -36,13 +74,7 @@ export const GET = withAuth(LIST_PERM,
     if (status) filter.status = status;
     if (search) {
       const regex = new RegExp(String(search), "i");
-      filter.$or = [
-        { partnerCode: regex },
-        { legalName: regex },
-        { tradingName: regex },
-        { email: regex },
-        { contactPerson: regex },
-      ];
+      filter.$or = TEXT_FIELDS.map((field) => ({ [field]: regex }));
     }
 
     const [docs, total] = await Promise.all([
@@ -56,7 +88,7 @@ export const GET = withAuth(LIST_PERM,
     ]);
 
     return NextResponse.json({
-      items: docs.map((d: any) => ({ id: String(d._id), ...d })),
+      items: docs.map(mapDoc),
       total,
       page,
       pageSize,
@@ -78,13 +110,12 @@ export const POST = withAuth(WRITE_PERM,
       );
     }
 
-    const partnerCode = normalizeCode(body.partnerCode);
-    const legalName = String(body.legalName ?? "").trim();
-    if (!partnerCode || !legalName) {
-      return NextResponse.json(
-        { error: { code: "BAD_REQUEST", message: "partnerCode and legalName are required." } },
-        { status: 400 },
-      );
+    // Partner code stays optional: generate one when the caller does not supply
+    // one, so the Add RTO Partner form (9 visible fields) never needs it.
+    let partnerCode = trimStr(body.partnerCode);
+    if (partnerCode) partnerCode = normalizeCode(partnerCode);
+    if (!partnerCode) {
+      partnerCode = `RTO-${Date.now().toString(36).toUpperCase()}`;
     }
 
     const coll = await collection("rpl_partners");
@@ -96,24 +127,47 @@ export const POST = withAuth(WRITE_PERM,
       );
     }
 
+    // companyName is the primary Section 6 identifier, but legacy callers (and
+    // existing tests) send partnerCode + legalName without it. Fall back so
+    // stored data is never lost and the record always has a displayable name.
+    const companyName =
+      trimStr(body.companyName) ?? trimStr(body.legalName) ?? partnerCode;
+
+    const qualificationIds = Array.isArray(body.qualificationIds)
+      ? body.qualificationIds
+          .filter((id: unknown) => typeof id === "string" && id.trim() !== "")
+          .map((id: string) => id.trim())
+      : [];
+
     const status = VALID_STATUSES.has(String(body.status ?? "active"))
       ? String(body.status)
       : "active";
     const now = new Date();
 
-    const result = await coll.insertOne({
+    const stored: Record<string, unknown> = {
       partnerCode,
-      legalName,
-      tradingName: body.tradingName ? String(body.tradingName).trim() || null : null,
-      contactPerson: body.contactPerson ? String(body.contactPerson).trim() || null : null,
-      email: body.email ? String(body.email).trim() || null : null,
-      phone: body.phone ? String(body.phone).trim() || null : null,
-      address: body.address ? String(body.address).trim() || null : null,
+      companyName,
+      legalName: trimStr(body.legalName),
+      tradingName: trimStr(body.tradingName),
+      abn: trimStr(body.abn),
+      contactPerson: trimStr(body.contactPerson),
+      mobileNumber: trimStr(body.mobileNumber),
+      whatsAppNumber: trimStr(body.whatsAppNumber),
+      emailAddress: trimStr(body.emailAddress ?? body.email),
+      website: trimStr(body.website),
+      note: trimStr(body.note ?? body.notes),
+      qualificationIds,
       status,
-      notes: body.notes ? String(body.notes).trim() || null : null,
       createdAt: now,
       updatedAt: now,
-    });
+    };
+
+    // Mirror legacy aliases so pre-rename data is never lost and older
+    // callers keep working.
+    if (body.email !== undefined && body.emailAddress === undefined) stored.email = stored.emailAddress;
+    if (body.notes !== undefined && body.note === undefined) stored.notes = stored.note;
+
+    const result = await coll.insertOne(stored);
 
     await writeAudit({
       actorId: auth.userId,
@@ -122,11 +176,11 @@ export const POST = withAuth(WRITE_PERM,
       entityId: String(result.insertedId),
       action: "create",
       before: null,
-      after: { partnerCode, legalName, status },
+      after: { partnerCode, companyName, status },
     });
 
     return NextResponse.json(
-      { rplPartner: { id: String(result.insertedId), partnerCode, legalName, status } },
+      { rplPartner: { id: String(result.insertedId), ...stored } },
       { status: 201 },
     );
   },

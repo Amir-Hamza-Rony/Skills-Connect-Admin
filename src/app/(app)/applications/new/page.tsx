@@ -32,6 +32,8 @@ export default function Level1IntakePage() {
   const [deliveryMode, setDeliveryMode] = useState<"RPL" | "ONLINE" | "CLASSROOM" | "">("")
   const [issuingRtoId, setIssuingRtoId] = useState("")
   const [intermediaryPartnerId, setIntermediaryPartnerId] = useState<string | null>(null)
+  const [countryOfOrigin, setCountryOfOrigin] = useState("")
+  const [leadSource, setLeadSource] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ id: string; enrollmentCode: string; channelType: string } | null>(null)
@@ -147,6 +149,8 @@ export default function Level1IntakePage() {
           deliveryMode: deliveryMode || undefined,
           issuingRtoId: issuingRtoId || undefined,
           intermediaryPartnerId: intermediaryPartnerId || undefined,
+          countryOfOrigin: countryOfOrigin.trim() || undefined,
+          leadSource: leadSource.trim() || undefined,
         }),
       })
       const data = await res.json()
@@ -286,11 +290,33 @@ export default function Level1IntakePage() {
                     />
                   </div>
                 </div>
+                <div className="grid gap-4 sm:grid-cols-2">
+                  <div className="space-y-2">
+                    <Label htmlFor="l1-country">Country of Origin</Label>
+                    <Input
+                      id="l1-country"
+                      value={countryOfOrigin}
+                      onChange={(e) => setCountryOfOrigin(e.target.value)}
+                      placeholder="e.g. Australia"
+                      className={inputCls}
+                    />
+                  </div>
+                  <div className="space-y-2">
+                    <Label htmlFor="l1-lead">Lead Source</Label>
+                    <Input
+                      id="l1-lead"
+                      value={leadSource}
+                      onChange={(e) => setLeadSource(e.target.value)}
+                      placeholder="e.g. Website, Referral, Partner"
+                      className={inputCls}
+                    />
+                  </div>
+                </div>
                 <Card className="border-muted p-3 mb-4">
                   <CardHeader>
                     <CardTitle className="text-sm">Course & Provider</CardTitle>
                     <CardDescription>
-                      Select the interested qualification and issuing RTO/partner
+                      Select the interested qualification and RTO
                     </CardDescription>
                   </CardHeader>
                   <CardContent className="space-y-3">
@@ -335,14 +361,14 @@ export default function Level1IntakePage() {
                       </select>
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="l1-rto">Issuing RTO / Partner</Label>
+                      <Label htmlFor="l1-rto">RTO</Label>
                       <select
                         id="l1-rto"
                         value={issuingRtoId}
                         onChange={(e) => setIssuingRtoId(e.target.value)}
                         className={inputCls}
                       >
-                        <option value="">Select an RTO / partner…</option>
+                        <option value="">Select an RTO…</option>
                     {filteredRtos.map((r) => (
                       <option key={r.id} value={r.id}>
                         {r.tradingName ?? r.legalName} ({r.rtoCode})

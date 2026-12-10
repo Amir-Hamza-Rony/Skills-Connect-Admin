@@ -15,6 +15,7 @@ import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
 import { getClient } from "@/lib/ops-store"
 import { listOrders } from "@/lib/ops-store"
+import { applicantName } from "@/views/clients"
 import type { Client, Order } from "@/lib/types"
 
 const ID_POINTS: Array<{ label: string; points: number }> = [
@@ -39,7 +40,6 @@ export default function ClientDetailPage() {
   const clientId = typeof id === "string" ? id : id?.[0] ?? ""
   const [client, setClient] = useState<Client | null>(null)
   const [orders, setOrders] = useState<Order[] | null>(null)
-  const [usiVerified, setUsiVerified] = useState(false)
   const [idPoints, setIdPoints] = useState(0)
   const [idPointsTarget, setIdPointsTarget] = useState(100)
   const [creatingOrder, setCreatingOrder] = useState(false)
@@ -50,7 +50,6 @@ export default function ClientDetailPage() {
       const [c, o] = await Promise.all([getClient(clientId), listOrders(clientId)])
       setClient(c ?? null)
       setOrders(o ?? null)
-      setUsiVerified(!!c?.usiNumber)
       setIdPoints(c?.idPointsVerified ?? c?.id_points_verified ?? 0)
     })()
   }, [clientId])
@@ -71,10 +70,10 @@ export default function ClientDetailPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-            {client.legalName}
+            {applicantName(client)}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Master student profile · {client.preferredName || "—"} · {client.email}
+            Master student profile · {client.email}
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
@@ -89,9 +88,6 @@ export default function ClientDetailPage() {
           >
             {client.status}
           </Badge>
-          <Badge variant={usiVerified ? "success" : "outline"}>
-            USI {usiVerified ? "Verified" : "Pending"}
-          </Badge>
           <Badge variant={idPoints >= 100 ? "success" : "warning"}>
             ID {idPoints}/100 pts
           </Badge>
@@ -102,21 +98,6 @@ export default function ClientDetailPage() {
       </div>
 
       <div className="grid gap-4 sm:grid-cols-4 mb-6">
-        <Card className="p-4">
-          <CardHeader>
-            <CardTitle>USI Number</CardTitle>
-            <CardDescription>
-              {client.usiNumber ?? "Not on file"}
-            </CardDescription>
-          </CardHeader>
-          <CardContent>
-            {usiVerified ? (
-              <Badge variant="success">Verified</Badge>
-            ) : (
-              <Badge variant="outline">Unverified</Badge>
-            )}
-          </CardContent>
-        </Card>
         <Card className="p-4">
           <CardHeader>
             <CardTitle>Date of Birth</CardTitle>
@@ -157,43 +138,6 @@ export default function ClientDetailPage() {
       </div>
 
       <div className="grid gap-6 lg:grid-cols-3">
-        <Card className="lg:col-span-1">
-          <CardHeader>
-            <CardTitle>USI Verification</CardTitle>
-            <CardDescription>
-              Unique Student Identifier for AVETMISS reporting
-            </CardDescription>
-          </CardHeader>
-          <CardContent className="space-y-4">
-            <div className="space-y-2">
-              <Label htmlFor="usi-input" className="text-sm font-medium">
-                USI Number (10 characters)
-              </Label>
-              <Input
-                id="usi-input"
-                value={client.usiNumber ?? ""}
-                disabled
-                placeholder="1234567890"
-                className="h-9 w-full rounded-md border bg-muted px-3 text-sm"
-              />
-              <p className="text-xs text-muted-foreground">
-                {usiVerified
-                  ? "USI is verified and on file."
-                  : "USI not yet verified. Candidate must complete USI verification in the applicant portal."}
-              </p>
-            </div>
-            <div className="border-t pt-3 space-y-2">
-              <p className="text-xs font-medium text-muted-foreground uppercase tracking-wider">
-                Consent Authority
-              </p>
-              <p className="text-sm text-muted-foreground">
-                Town/City of Birth and ID document metadata required for USI
-                application.
-              </p>
-            </div>
-          </CardContent>
-        </Card>
-
         <Card className="lg:col-span-1">
           <CardHeader>
             <CardTitle>100-Point ID Vault</CardTitle>
@@ -288,6 +232,53 @@ export default function ClientDetailPage() {
 
       <Card>
         <CardHeader>
+          <CardTitle>Applicant Details</CardTitle>
+          <CardDescription>
+            Course, enrolment, and personal information
+          </CardDescription>
+        </CardHeader>
+        <CardContent className="space-y-2">
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Course Name / Directory</span>
+            <span className="font-medium">{client.courseName ?? "—"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Enrolment Date</span>
+            <span className="font-medium">{client.enrolmentDate ?? "—"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Gender</span>
+            <span className="font-medium">{client.gender ?? "—"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Nationality</span>
+            <span className="font-medium">{client.nationality ?? "—"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Citizen or Permanent Resident?</span>
+            <span className="font-medium">{client.citizenResident ?? "—"}</span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Services</span>
+            <span className="font-medium">
+              {client.services?.length ? client.services.join(", ") : "—"}
+            </span>
+          </div>
+          <div className="flex justify-between text-sm">
+            <span className="text-muted-foreground">Emergency Contact</span>
+            <span className="font-medium">
+              {client.emergencyContact
+                ? `${client.emergencyContact.name ?? "—"} (${
+                    client.emergencyContact.relationship ?? "—"
+                  }) · ${client.emergencyContact.mobile ?? "—"}`
+                : "—"}
+            </span>
+          </div>
+        </CardContent>
+      </Card>
+
+      <Card>
+        <CardHeader>
           <CardTitle>Linked Applications</CardTitle>
           <CardDescription>
             All enrolment orders for this candidate. 1 candidate → many
@@ -359,7 +350,7 @@ export default function ClientDetailPage() {
             />
           </div>
           <div className="space-y-1.5">
-            <Label htmlFor="new-rto">Issuing RTO / Partner</Label>
+            <Label htmlFor="new-rto">RTO</Label>
             <Input
               id="new-rto"
               placeholder="Select mapped RTO"

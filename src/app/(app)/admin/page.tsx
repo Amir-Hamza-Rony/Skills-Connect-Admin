@@ -55,7 +55,7 @@ export default function AdminPortal() {
           { label: "RTO / RTO Partners", value: String(r?.items?.length ?? r?.length ?? 0) },
           { label: "In-House Sales Team", value: String(a?.items?.length ?? a?.length ?? 0) },
           { label: "Staff / Users", value: String(u?.users?.length ?? u?.length ?? 0) },
-          { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Applications", value: String(o?.orders?.length ?? o?.length ?? 0) },
         ])
       } catch {
         /* stats optional */
@@ -110,7 +110,7 @@ export default function AdminPortal() {
             </CardHeader>
             <CardContent className="space-y-2">
               <NavLinkItem icon={Users} label="Applicants" href="/candidates" />
-              <NavLinkItem icon={ClipboardList} label="Enrolments" href="/enrolments" />
+              <NavLinkItem icon={ClipboardList} label="Applications" href="/enrolments" />
               <NavLinkItem icon={GraduationCap} label="Qualifications" href="/provider/qualifications" />
               <NavLinkItem icon={Building2} label="RTO / RTO Partners" href="/provider/rtos" />
               <NavLinkItem icon={Briefcase} label="In-House Sales Team" href="/sales/agents" />

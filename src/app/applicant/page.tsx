@@ -20,10 +20,11 @@ type ClientRecord = {
   id: string
   legalName: string
   preferredName: string
+  givenNames?: string | null
+  surname?: string | null
   email: string
   phone?: string
   status?: string
-  usiNumber?: string | null
   idPointsVerified?: number | null
 }
 
@@ -227,7 +228,12 @@ export default function ApplicantDashboard() {
             <div>
               <h2 className="text-base font-semibold leading-tight">Candidate Drawer</h2>
               <p className="mt-0.5 text-sm text-muted-foreground">
-                {client?.legalName ?? "—"} · {client?.email ?? "—"}
+                {client
+                  ? ((client.givenNames || client.surname
+                      ? `${client.givenNames ?? ""} ${client.surname ?? ""}`.trim()
+                      : client.legalName) || "—")
+                  : "—"}
+                · {client?.email ?? "—"}
               </p>
             </div>
             <button
@@ -249,11 +255,13 @@ export default function ApplicantDashboard() {
                 <div className="space-y-1 text-sm">
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Name</span>
-                    <span className="font-medium">{client?.legalName ?? "Not on file"}</span>
-                  </div>
-                  <div className="flex justify-between">
-                    <span className="text-muted-foreground">Preferred name</span>
-                    <span>{client?.preferredName ?? "—"}</span>
+                    <span className="font-medium">
+                      {client
+                        ? ((client.givenNames || client.surname
+                            ? `${client.givenNames ?? ""} ${client.surname ?? ""}`.trim()
+                            : client.legalName) || "Not on file")
+                        : "Not on file"}
+                    </span>
                   </div>
                   <div className="flex justify-between">
                     <span className="text-muted-foreground">Email</span>
@@ -268,23 +276,8 @@ export default function ApplicantDashboard() {
                     <Badge variant="secondary">{client?.status ?? "—"}</Badge>
                   </div>
                 </div>
-              </CardContent>
-            </Card>
-
-            {/* USI */}
-            <Card className="p-3">
-              <CardHeader>
-                <CardTitle className="text-sm">USI Number</CardTitle>
-              </CardHeader>
-              <CardContent>
-                <div className="flex items-center justify-between">
-                  <span className="text-sm text-muted-foreground">
-                    Not available via portal API (PII-protected)
-                  </span>
-                  <Badge variant="outline">Restricted</Badge>
-                </div>
-              </CardContent>
-            </Card>
+            </CardContent>
+          </Card>
 
             {/* 100-Point ID */}
             <Card className="p-3">

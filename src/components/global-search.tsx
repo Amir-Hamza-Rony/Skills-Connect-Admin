@@ -60,8 +60,12 @@ export function GlobalSearch() {
     const out: Hit[] = []
     for (const c of clients) {
       const phone = primaryPhone(c)
-      if ([c.legalName, c.preferredName, phone, c.email].some((f) => f.toLowerCase().includes(q))) {
-        out.push({ kind: "Applicant", label: c.legalName, sub: `${phone || c.email}`, to: `/clients/${c.id}` })
+      const given = (c.givenNames ?? "").trim()
+      const surname = (c.surname ?? "").trim()
+      const displayName = given ? (surname ? `${given} ${surname}` : given) : surname || c.legalName || c.preferredName
+      const searchable = [displayName, c.legalName, c.preferredName, phone, c.email]
+      if (searchable.some((f) => f.toLowerCase().includes(q))) {
+        out.push({ kind: "Applicant", label: displayName || c.legalName, sub: `${phone || c.email}`, to: `/clients/${c.id}` })
       }
     }
     for (const o of orders) {

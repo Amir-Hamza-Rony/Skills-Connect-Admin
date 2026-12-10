@@ -48,11 +48,17 @@ export default function SuperAdminDashboard() {
           oRes.json(),
         ])
         setStats([
-          { label: "Qualifications", value: String(q?.items?.length ?? q?.length ?? 0) },
-          { label: "RTO / RTO Partners", value: String(r?.items?.length ?? r?.length ?? 0) },
-          { label: "In-House Sales Team", value: String(a?.items?.length ?? a?.length ?? 0) },
+          { label: "Qualifications", value: String(q?.total ?? q?.items?.length ?? q?.length ?? 0) },
+          { label: "RTO / RTO Partners", value: String(r?.total ?? r?.items?.length ?? r?.length ?? 0) },
+          { label: "In-House Sales Team", value: String(a?.total ?? a?.items?.length ?? a?.length ?? 0) },
           { label: "Staff / Users", value: String(u?.users?.length ?? u?.length ?? 0) },
           { label: "Enrolments", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          {
+            label: "External Agents (B2B)",
+            value: String(
+              u?.users?.filter((x: any) => x.roleNames?.includes("EXTERNAL_BROKER")).length ?? 0,
+            ),
+          },
         ])
       } catch {
         /* stats optional */
@@ -110,6 +116,7 @@ export default function SuperAdminDashboard() {
             <NavLinkItem icon={GraduationCap} label="Qualifications" href="/qualifications" />
             <NavLinkItem icon={Building2} label="RTO / RTO Partners" href="/rtos" />
             <NavLinkItem icon={Briefcase} label="In-House Sales Team" href="/agents" />
+            <NavLinkItem icon={UserRound} label="External Agents (B2B)" href="/partner/external-agents" />
             <NavLinkItem icon={Tags} label="Pricing" href="/pricing" />
           </CardContent>
         </Card>
