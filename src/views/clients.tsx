@@ -235,11 +235,11 @@ export function ClientsPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="c-given" className="text-sm font-medium">Given Name/s</label>
-              <input id="c-given" value={givenNames} onChange={(e) => setGivenNames(e.target.value)} placeholder="e.g. Sarah Jane" className={inputCls} required />
+              <input id="c-given" value={givenNames} onChange={(e) => setGivenNames(e.target.value)} placeholder="Enter given name (e.g. Sarah Jane)" className={inputCls} required />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="c-surname" className="text-sm font-medium">Surname</label>
-              <input id="c-surname" value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="e.g. Citizen" className={inputCls} />
+              <input id="c-surname" value={surname} onChange={(e) => setSurname(e.target.value)} placeholder="Enter surname (e.g. Citizen)" className={inputCls} />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -265,7 +265,7 @@ export function ClientsPage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="c-course" className="text-sm font-medium">Course Name / Directory</label>
-              <input id="c-course" value={courseName} onChange={(e) => setCourseName(e.target.value)} placeholder="e.g. Certificate III" className={inputCls} />
+              <input id="c-course" value={courseName} onChange={(e) => setCourseName(e.target.value)} placeholder="Enter course name (e.g. Certificate III)" className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="c-enrolment" className="text-sm font-medium">Enrolment Date</label>
@@ -300,11 +300,11 @@ export function ClientsPage() {
             <div className="grid gap-3 sm:grid-cols-3">
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">Name</label>
-                <input id="c-ec-name" value={ecName} onChange={(e) => setEcName(e.target.value)} placeholder="Name" className={inputCls} />
+                <input id="c-ec-name" value={ecName} onChange={(e) => setEcName(e.target.value)} placeholder="Enter contact person name" className={inputCls} />
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">Relationship</label>
-                <input id="c-ec-rel" value={ecRelationship} onChange={(e) => setEcRelationship(e.target.value)} placeholder="e.g. Parent" className={inputCls} />
+                <input id="c-ec-rel" value={ecRelationship} onChange={(e) => setEcRelationship(e.target.value)} placeholder="Enter relationship (e.g. Parent)" className={inputCls} />
               </div>
               <div className="space-y-1">
                 <label className="text-xs text-muted-foreground">Mobile</label>
@@ -334,7 +334,7 @@ export function ClientsPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="c-addr" className="text-sm font-medium">Address</label>
-            <input id="c-addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Street, City STATE" className={inputCls} />
+            <input id="c-addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Enter address (street, city, state)" className={inputCls} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
@@ -348,7 +348,7 @@ export function ClientsPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="c-notes" className="text-sm font-medium">Notes</label>
-              <input id="c-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Preferences…" className={inputCls} />
+              <input id="c-notes" value={notes} onChange={(e) => setNotes(e.target.value)} placeholder="Enter preferences (optional)" className={inputCls} />
             </div>
           </div>
           {error && (

@@ -413,7 +413,7 @@ export function DocumentsPage() {
           {verdict === "Rejected" && (
             <div className="space-y-1.5">
               <label htmlFor="doc-reason" className="text-sm font-medium">Rejection reason</label>
-              <input id="doc-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="What the applicant must fix…" className={inputCls} />
+              <input id="doc-reason" value={reason} onChange={(e) => setReason(e.target.value)} placeholder="Enter what the applicant must fix" className={inputCls} />
             </div>
           )}
           {formError && (

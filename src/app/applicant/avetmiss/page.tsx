@@ -325,7 +325,7 @@ export default function AvetmissPage() {
                   />
                 </div>
                 <div className="space-y-1.5">
-                  <Label htmlFor="usiNumber">USI Number</Label>
+                  <Label htmlFor="emergencyContactName">Emergency Contact Name</Label>
                   <Input
                     id="usiNumber"
                     maxLength={10}
@@ -507,7 +507,6 @@ export default function AvetmissPage() {
                   desc: "Plus work photos and videos for trade courses.",
                 }, {
                   id: "usiVetTranscript",
-                  label: "USI VET Transcript",
                   desc: "Your national VET training record.",
                 }, {
                   id: "visaCopy",

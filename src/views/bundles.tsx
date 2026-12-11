@@ -6,45 +6,35 @@ import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Label } from "@/components/ui/label"
-import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
+import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import {
   createQualification,
   listQualifications,
   qualificationLabel,
 } from "@/lib/store"
-import type { DeliveryMode, Qualification, TrainingPackageTag } from "@/lib/types"
+import type { DeliveryMode, Qualification } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
-
-const TRAINING_PACKAGE_TAGS: TrainingPackageTag[] = [
-  "CHC", "AUR", "BSB", "CPC", "CPP", "HLT", "ICT", "FNS", "TLI", "SIS",
-]
 
 export function BundlesPage() {
   const { user } = useAuth()
   const [rows, setRows] = useState<Qualification[] | null>(null)
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState("")
-  const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
   const [code, setCode] = useState("")
   const [title, setTitle] = useState("")
   const [pkg, setPkg] = useState("")
   const [industry, setIndustry] = useState("")
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([])
-  const [trainingPackageTags, setTrainingPackageTags] = useState<TrainingPackageTag[]>([])
-  const [bundledCodes, setBundledCodes] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [bundledCodes, setBundledCodes] = useState<string[]>([])
 
   const handleDeliveryModesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setDeliveryModes(Array.from(e.target.selectedOptions).map((o) => o.value as DeliveryMode))
-  }
-
-  const handleTagsChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
-    setTrainingPackageTags(Array.from(e.target.selectedOptions).map((o) => o.value as TrainingPackageTag))
   }
 
   useEffect(() => {
@@ -55,10 +45,9 @@ export function BundlesPage() {
     const list = (rows ?? []).filter((q) => q.isBundle)
     return list.filter((q) => {
       if (search && !qualificationLabel(q).toLowerCase().includes(search.toLowerCase())) return false
-      if (tagFilter && !q.trainingPackageTags?.includes(tagFilter)) return false
       return true
     })
-  }, [rows, search, tagFilter])
+  }, [rows, search])
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
@@ -78,7 +67,6 @@ export function BundlesPage() {
         isBundle: true,
         bundledCourseCodes: bundledCodes,
         deliveryModes,
-        trainingPackageTags,
         licensingRefs: [],
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
@@ -88,8 +76,6 @@ export function BundlesPage() {
       setPkg("")
       setIndustry("")
       setDeliveryModes([])
-      setTrainingPackageTags([])
-      setBundledCodes([])
     } catch (err: any) {
       setError(err?.message ?? "Failed to create bundle. The code may already exist.")
     } finally {
@@ -97,7 +83,7 @@ export function BundlesPage() {
     }
   }
 
-  const canManage = () => {
+  function canManage() {
     const rn = user?.roleNames ?? []
     const role = user?.role
     const perms = user?.permissions ?? []
@@ -138,22 +124,12 @@ export function BundlesPage() {
         <div className="relative w-full md:w-64">
           <input
             type="search"
-            placeholder="Search code or title…"
+            placeholder="Search code or title"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
           />
         </div>
-        <select
-          value={tagFilter}
-          onChange={(e) => setTagFilter(e.target.value as TrainingPackageTag | "")}
-          className={inputCls}
-        >
-          <option value="">All tags</option>
-          {TRAINING_PACKAGE_TAGS.map((t) => (
-            <option key={t} value={t}>{t}</option>
-          ))}
-        </select>
       </div>
 
       <DataTable<Qualification>
@@ -206,8 +182,6 @@ export function BundlesPage() {
             setPkg("")
             setIndustry("")
             setDeliveryModes([])
-            setTrainingPackageTags([])
-            setBundledCodes([])
           }}
           title="Add dual-course bundle"
           description="A bundle groups two or more component qualifications under one code."
@@ -280,7 +254,7 @@ export function BundlesPage() {
                   .filter((q) => !q.isBundle && q.code !== code.trim().toUpperCase())
                   .map((q) => ({ id: q.code, label: `${q.code} — ${q.title}` }))}
                 onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
-                placeholder="Select bundled course codes…"
+                placeholder="Select bundled course codes"
               />
               <p className="text-xs text-muted-foreground">
                 Pick two or more component qualification codes.
@@ -288,35 +262,21 @@ export function BundlesPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="b-deliveryModes" className="text-sm font-medium">
-                Delivery Modes
+                Mode of Delivery
               </label>
-              <select
-                id="b-deliveryModes"
+              <SearchableSelect
                 multiple
                 value={deliveryModes}
-                onChange={handleDeliveryModesChange}
+                options={[
+                  { id: "RPL", label: "RPL" },
+                  { id: "ONLINE", label: "Online" },
+                  { id: "CLASSROOM", label: "Classroom" },
+                  { id: "BLENDED", label: "Blended" },
+                ]}
+                onChange={(v) => setDeliveryModes(Array.isArray(v) ? v as DeliveryMode[] : [v as DeliveryMode])}
+                placeholder="Select delivery mode"
                 className={inputCls}
-              >
-                {["RPL", "ONLINE", "CLASSROOM"].map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
-            </div>
-            <div className="space-y-1.5">
-              <label htmlFor="b-tags" className="text-sm font-medium">
-                Training Package Tags
-              </label>
-              <select
-                id="b-tags"
-                multiple
-                value={trainingPackageTags}
-                onChange={handleTagsChange}
-                className={inputCls}
-              >
-                {TRAINING_PACKAGE_TAGS.map((t) => (
-                  <option key={t} value={t}>{t}</option>
-                ))}
-              </select>
+              />
             </div>
             {error && (
               <p role="alert" className="text-sm text-destructive">{error}</p>

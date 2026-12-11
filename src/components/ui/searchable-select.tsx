@@ -62,18 +62,46 @@ export function SearchableSelect<T = string>({
   const selected: T[] = Array.isArray(value) ? value : value ? [value] : []
   const selectedSet = new Set(selected.map(String))
 
-  const filtered = useMemo(() => {
+const filtered = useMemo(() => {
     const f = filter.trim().toLowerCase()
     if (!f) return [...options].sort((a, b) => a.label.localeCompare(b.label))
+    // Deduplicate by id (keep first occurrence) so React keys are never duplicated
+    const seen = new Set()
     return [...options]
       .filter(
-        (o) =>
-          o.label.toLowerCase().includes(f) ||
-          String(o.id).toLowerCase().includes(f) ||
-          o.secondaryText?.toLowerCase().includes(f),
+        (o) => {
+          const idStr = String(o.id)
+          if (seen.has(idStr)) return false
+          seen.add(idStr)
+          return o.label.toLowerCase().includes(f) ||
+            idStr.toLowerCase().includes(f) ||
+            o.secondaryText?.toLowerCase().includes(f)
+        }
       )
       .sort((a, b) => a.label.localeCompare(b.label))
-  }, [options, filter])
+}, [options, filter])
+
+// Deduplicate filtered options by id (keep first occurrence) so React keys are never duplicated
+const dedupedFilter = useMemo(() => {
+  const seen = new Set<string>()
+  return filtered.filter((o) => {
+    const idStr = String(o.id)
+    if (seen.has(idStr)) return false
+    seen.add(idStr)
+    return true
+  })
+}, [filtered])
+
+// Deduplicate options by id (keep first occurrence) so React keys are never duplicated
+const dedupedOptions = useMemo(() => {
+  const seen = new Set<string>()
+  return options.filter((o) => {
+    const idStr = String(o.id)
+    if (seen.has(idStr)) return false
+    seen.add(idStr)
+    return true
+  })
+}, [options])
 
   const isSelected = (id: string) => selectedSet.has(id)
 
@@ -262,7 +290,7 @@ export function SearchableSelect<T = string>({
                 </div>
               ) : (
                 <ul>
-                  {filtered.map((opt) => {
+                  {dedupedFilter.map((opt) => {
                     const sel = isSelected(String(opt.id))
                     return (
                       <li key={String(opt.id)}>

@@ -414,7 +414,7 @@ const visible = useMemo(() => {
         <div className="relative w-full md:w-80">
           <input
             type="search"
-            placeholder="Search name, code, CRICOS, risk, contact or enrolment link…"
+            placeholder="Search name, code, CRICOS, risk, contact or enrolment link"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
@@ -848,7 +848,7 @@ const visible = useMemo(() => {
                           qualificationId: Array.isArray(v) ? (v[0] ?? "") : (v ?? ""),
                         }))
                       }
-                      placeholder="Select qualification…"
+placeholder="Select a qualification"
                     />
                   </div>
                   <div>
@@ -900,7 +900,7 @@ const visible = useMemo(() => {
                 <thead className="sticky top-0 bg-muted/50">
                   <tr>
                     <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Qualification</th>
-                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Intermediary Partner</th>
+                    <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">RTO Partner</th>
                     <th className="px-3 py-2 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground">Delivery Mode</th>
                     {canViewTrueRtoCost() && (
                       <th className="px-3 py-2 text-right text-xs font-semibold uppercase tracking-wider text-muted-foreground">True RTO Cost</th>
@@ -1000,7 +1000,7 @@ const visible = useMemo(() => {
                         Array.isArray(v) ? (v[0] ?? null) : (v ?? null),
                       )
                     }
-                    placeholder="Select qualification…"
+                    placeholder="Select a qualification"
                   />
                 </div>
                 <div className="space-y-1">
@@ -1012,7 +1012,7 @@ const visible = useMemo(() => {
                       label: `${p.companyName} (${p.tradingName ?? "—"})`,
                     }))}
                     onChange={(value) => setConnectedRTOPartnerId(Array.isArray(value) ? (value[0] ?? null) : (value ?? null))}
-                    placeholder="Select RTO Partner…"
+                    placeholder="Select RTO Partner"
                   />
                   <p className="text-[10px] text-muted-foreground">
                     Full RTO Partner list — selects the partner whose price
