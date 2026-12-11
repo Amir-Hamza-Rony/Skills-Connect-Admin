@@ -561,7 +561,7 @@ export function RtoPartnersPage() {
                 label: `${q.code} — ${q.title}`,
               }))}
               onChange={(v) => setSelectedQualIds(Array.isArray(v) ? v : [v])}
-              placeholder="Select qualifications…"
+              placeholder="Select qualifications"
             />
             <p className="text-xs text-muted-foreground">
               Select one or more qualifications for this partner.
@@ -721,7 +721,7 @@ export function RtoPartnersPage() {
                 label: `${q.code} — ${q.title}`,
               }))}
               onChange={(v) => setSelectedQualIds(Array.isArray(v) ? v : [v])}
-              placeholder="Select qualifications…"
+              placeholder="Select qualifications"
             />
             <p className="text-xs text-muted-foreground">
               Select one or more qualifications for this partner.
@@ -825,7 +825,7 @@ export function RtoPartnersPage() {
               </p>
               <div className="grid gap-3 sm:grid-cols-2 items-end mb-4">
                 <div className="space-y-1">
-                  <label className="text-xs font-medium">RTO Partner <span className="text-[10px] text-muted-foreground">(boss-confirm wording)</span></label>
+                  <label className="text-xs font-medium">RTO Partner</label>
                   <select
                     value={connectedPartnerId ?? ""}
                     onChange={(e) => {

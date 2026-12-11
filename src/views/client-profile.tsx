@@ -542,7 +542,7 @@ function CommunicationsPanel({
             id="comm-message"
             value={message}
             onChange={(e) => setMessage(e.target.value)}
-            placeholder="What was said…"
+            placeholder="Enter message"
             rows={2}
             className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
           />

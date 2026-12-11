@@ -62,18 +62,46 @@ export function SearchableSelect<T = string>({
   const selected: T[] = Array.isArray(value) ? value : value ? [value] : []
   const selectedSet = new Set(selected.map(String))
 
-  const filtered = useMemo(() => {
+const filtered = useMemo(() => {
     const f = filter.trim().toLowerCase()
     if (!f) return [...options].sort((a, b) => a.label.localeCompare(b.label))
+    // Deduplicate by id (keep first occurrence) so React keys are never duplicated
+    const seen = new Set()
     return [...options]
       .filter(
-        (o) =>
-          o.label.toLowerCase().includes(f) ||
-          String(o.id).toLowerCase().includes(f) ||
-          o.secondaryText?.toLowerCase().includes(f),
+        (o) => {
+          const idStr = String(o.id)
+          if (seen.has(idStr)) return false
+          seen.add(idStr)
+          return o.label.toLowerCase().includes(f) ||
+            idStr.toLowerCase().includes(f) ||
+            o.secondaryText?.toLowerCase().includes(f)
+        }
       )
       .sort((a, b) => a.label.localeCompare(b.label))
-  }, [options, filter])
+}, [options, filter])
+
+// Deduplicate filtered options by id (keep first occurrence) so React keys are never duplicated
+const dedupedFilter = useMemo(() => {
+  const seen = new Set<string>()
+  return filtered.filter((o) => {
+    const idStr = String(o.id)
+    if (seen.has(idStr)) return false
+    seen.add(idStr)
+    return true
+  })
+}, [filtered])
+
+// Deduplicate options by id (keep first occurrence) so React keys are never duplicated
+const dedupedOptions = useMemo(() => {
+  const seen = new Set<string>()
+  return options.filter((o) => {
+    const idStr = String(o.id)
+    if (seen.has(idStr)) return false
+    seen.add(idStr)
+    return true
+  })
+}, [options])
 
   const isSelected = (id: string) => selectedSet.has(id)
 
@@ -179,30 +207,30 @@ export function SearchableSelect<T = string>({
             {visibleChips.map((id) => {
               const label = labelById.get(String(id)) ?? String(id)
               return (
-                <Button
+                <span
                   key={String(id)}
-                  size="sm"
-                  variant="outline"
-                  className="px-2 py-1.5 text-xs border border-input"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelect(String(id))
-                  }}
+                  className="flex items-center gap-1 px-2 py-1.5 border border-input rounded-md bg-background text-sm select-none"
                 >
                   {label}
-                  <X size={10} strokeWidth={2} />
-                </Button>
+                  <span
+                    role="button"
+                    className="ml-1 text-xs hover:cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onSelect(String(id))
+                    }}
+                  >
+                    X
+                  </span>
+                </span>
               )
             })}
             {more > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="px-2 py-1.5 text-xs border border-input text-muted-foreground"
-                disabled
+              <span
+                className="ml-2 text-xs text-muted-foreground select-none"
               >
                 +{more} more
-              </Button>
+              </span>
             )}
             {!selected.length && (
               <span className="text-muted-foreground text-sm italic">
@@ -262,7 +290,7 @@ export function SearchableSelect<T = string>({
                 </div>
               ) : (
                 <ul>
-                  {filtered.map((opt) => {
+                  {dedupedFilter.map((opt) => {
                     const sel = isSelected(String(opt.id))
                     return (
                       <li key={String(opt.id)}>

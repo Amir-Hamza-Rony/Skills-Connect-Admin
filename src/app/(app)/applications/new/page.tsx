@@ -371,7 +371,7 @@ export default function Level1IntakePage() {
                       />
                     </div>
                     <div className="space-y-2">
-                      <Label htmlFor="l1-partner">Intermediary Partner</Label>
+                      <Label htmlFor="l1-partner">RTO Partner</Label>
                       <SearchableSelect
                         value={intermediaryPartnerId ?? ""}
                         options={filteredPartners.map((p) => ({
