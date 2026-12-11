@@ -289,7 +289,7 @@ export function ScopesPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="scope-partner">Intermediary Partner ID</Label>
+              <Label htmlFor="scope-partner">RTO Partner ID</Label>
               <Input
                 id="scope-partner"
                 value={partnerId}
@@ -395,7 +395,7 @@ export function ScopesPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="eq-partner">Intermediary Partner ID</Label>
+              <Label htmlFor="eq-partner">RTO Partner ID</Label>
               <Input
                 id="eq-partner"
                 value={partnerId}
