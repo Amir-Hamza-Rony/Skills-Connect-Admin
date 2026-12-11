@@ -207,30 +207,30 @@ const dedupedOptions = useMemo(() => {
             {visibleChips.map((id) => {
               const label = labelById.get(String(id)) ?? String(id)
               return (
-                <Button
+                <span
                   key={String(id)}
-                  size="sm"
-                  variant="outline"
-                  className="px-2 py-1.5 text-xs border border-input"
-                  onClick={(e) => {
-                    e.stopPropagation()
-                    onSelect(String(id))
-                  }}
+                  className="flex items-center gap-1 px-2 py-1.5 border border-input rounded-md bg-background text-sm select-none"
                 >
                   {label}
-                  <X size={10} strokeWidth={2} />
-                </Button>
+                  <span
+                    role="button"
+                    className="ml-1 text-xs hover:cursor-pointer"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      onSelect(String(id))
+                    }}
+                  >
+                    X
+                  </span>
+                </span>
               )
             })}
             {more > 0 && (
-              <Button
-                size="sm"
-                variant="outline"
-                className="px-2 py-1.5 text-xs border border-input text-muted-foreground"
-                disabled
+              <span
+                className="ml-2 text-xs text-muted-foreground select-none"
               >
                 +{more} more
-              </Button>
+              </span>
             )}
             {!selected.length && (
               <span className="text-muted-foreground text-sm italic">

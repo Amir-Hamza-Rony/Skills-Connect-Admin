@@ -144,8 +144,8 @@ export function QualificationsPage() {
       } else {
         const providerType = entry.providerType === "RTO" ? "RTO" : "RTO Partner"
         const providerName = entry.providerType === "RTO"
-          ? `${entry.providerName?.split("(")[0] ?? "RTO"} (${entry.providerId?.substring(0, 6) ?? "â€”"})`
-          : `${entry.providerName?.split("(")[0] ?? "RTO Partner"} (${entry.providerId?.substring(0, 6) ?? "â€”"})`
+          ? `${entry.providerName?.split("(")[0] ?? "RTO"} (${entry.providerId?.substring(0, 6) ?? "—"})`
+          : `${entry.providerName?.split("(")[0] ?? "RTO Partner"} (${entry.providerId?.substring(0, 6) ?? "—"})`
         groups.set(key, { providerType, providerId: entry.providerId, providerName, entries: [entry] })
       }
     })
@@ -529,7 +529,7 @@ export function QualificationsPage() {
             sortable: true,
             render: (q) => (
               <span className="text-muted-foreground text-sm">
-                {(q.deliveryModes ?? []).map((m) => m.charAt(0) + m.slice(1).toLowerCase()).join(", ") || "â€”"}
+                {(q.deliveryModes ?? []).map((m) => m.charAt(0) + m.slice(1).toLowerCase()).join(", ") || "—"}
               </span>
             ),
           },
@@ -538,13 +538,13 @@ export function QualificationsPage() {
             key: "notes",
             label: "Notes",
             sortable: true,
-            render: (q) => <span className="text-muted-foreground text-sm">{q.notes ?? "â€”"}</span>,
+            render: (q) => <span className="text-muted-foreground text-sm">{q.notes ?? "—"}</span>,
           },
           {
             key: "entryRequirement",
             label: "Entry Requirement",
             sortable: true,
-            render: (q) => <span className="text-muted-foreground text-sm">{q.entryRequirement ?? "â€”"}</span>,
+            render: (q) => <span className="text-muted-foreground text-sm">{q.entryRequirement ?? "—"}</span>,
           },
           { key: "isBundle", label: "Bundle", sortable: true },
           {
@@ -615,7 +615,7 @@ export function QualificationsPage() {
           setBundledCodes([])
         }}
         title="Add Qualification"
-        description="Catalogue entry â€” supplier pricing attaches in the Pricing module."
+        description="Add a qualification to the catalogue, including its pricing."
       >
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -686,7 +686,7 @@ export function QualificationsPage() {
                 onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
                 className={inputCls}
               >
-                <option value="">Selectâ€¦</option>
+                <option value="">Select...</option>
                 {COMPLAINT_OPTIONS.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -757,12 +757,12 @@ export function QualificationsPage() {
                             if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
                           } else {
                             const p = allRtoPartners.find((x) => x.id === pid)
-                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "â€”"})`)
+                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
                           }
                         }}
                         className={inputCls}
                       >
-                        <option value="">Select providerâ€¦</option>
+                        <option value="">Select provider...</option>
                         {entry.providerType === "RTO"
                           ? allRtos.map((r) => (
                               <option key={r.id} value={r.id}>
@@ -771,7 +771,7 @@ export function QualificationsPage() {
                             ))
                           : allRtoPartners.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.companyName} ({p.tradingName ?? "â€”"})
+                                {p.companyName} ({p.tradingName ?? "—"})
                               </option>
                             ))}
                       </select>
@@ -866,7 +866,7 @@ export function QualificationsPage() {
                 onClick={addPriceEntry}
                 className="w-auto"
               >
-                + Add price entry
+                + Add Price Entry
               </Button>
             </div>
           </div>
@@ -914,7 +914,7 @@ export function QualificationsPage() {
                   .filter((q) => q.code !== code.trim().toUpperCase())
                   .map((q) => ({
                     id: q.code,
-                    label: `${q.code} â€” ${q.title}`,
+                    label: `${q.code} — ${q.title}`,
                   }))}
                 onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
                 placeholder="Select bundled course codes"
@@ -952,7 +952,7 @@ export function QualificationsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Addingâ€¦" : "Add Qualification"}
+              {saving ? "Adding..." : "Add Qualification"}
             </Button>
           </div>
         </form>
@@ -1030,13 +1030,13 @@ export function QualificationsPage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="eq-complaint" className="text-sm font-medium">Complaint</label>
-              <select
-                id="eq-complaint"
+<select
+                id="q-complaint"
                 value={complaint}
                 onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
                 className={inputCls}
               >
-                <option value="">Selectâ€¦</option>
+                <option value="">Select...</option>
                 {COMPLAINT_OPTIONS.map((c) => (
                   <option key={c} value={c}>
                     {c}
@@ -1107,12 +1107,12 @@ export function QualificationsPage() {
                             if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
                           } else {
                             const p = allRtoPartners.find((x) => x.id === pid)
-                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "â€”"})`)
+                            if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
                           }
                         }}
                         className={inputCls}
                       >
-                        <option value="">Select providerâ€¦</option>
+                        <option value="">Select provider...</option>
                         {entry.providerType === "RTO"
                           ? allRtos.map((r) => (
                               <option key={r.id} value={r.id}>
@@ -1121,7 +1121,7 @@ export function QualificationsPage() {
                             ))
                           : allRtoPartners.map((p) => (
                               <option key={p.id} value={p.id}>
-                                {p.companyName} ({p.tradingName ?? "â€”"})
+                                {p.companyName} ({p.tradingName ?? "—"})
                               </option>
                             ))}
                       </select>
@@ -1216,7 +1216,7 @@ export function QualificationsPage() {
                 onClick={addPriceEntry}
                 className="w-auto"
               >
-                + Add price entry
+                + Add Price Entry
               </Button>
             </div>
           </div>
@@ -1264,7 +1264,7 @@ export function QualificationsPage() {
                   .filter((q) => q.code !== editing.code)
                   .map((q) => ({
                     id: q.code,
-                    label: `${q.code} â€” ${q.title}`,
+                    label: `${q.code} — ${q.title}`,
                   }))}
                 onChange={(v) => setBundledCodes(Array.isArray(v) ? v : [v])}
                 placeholder="Select bundled course codes"
@@ -1283,7 +1283,7 @@ export function QualificationsPage() {
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Savingâ€¦" : "Save qualification"}
+              {saving ? "Saving..." : "Save Qualification"}
             </Button>
           </div>
         </form>
@@ -1310,11 +1310,11 @@ export function QualificationsPage() {
 
           <div className="rounded-lg border p-3">
             <p className="text-xs text-muted-foreground">Notes</p>
-            <p className="text-sm">{viewing?.notes ?? "â€”"}</p>
+            <p className="text-sm">{viewing?.notes ?? "—"}</p>
           </div>
           <div className="rounded-lg border p-3">
             <p className="text-xs text-muted-foreground">Entry Requirement</p>
-            <p className="text-sm">{viewing?.entryRequirement ?? "â€”"}</p>
+            <p className="text-sm">{viewing?.entryRequirement ?? "—"}</p>
           </div>
 
           <h3 className="pb-2 text-sm font-medium">Licensing & skills assessment</h3>
@@ -1384,10 +1384,10 @@ export function QualificationsPage() {
                         AUD {e.standardPrice.toLocaleString()}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        {e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "â€”"}
+                        {e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        {e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "â€”"}
+                        {e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}
                       </td>
                       <td className="px-3 py-2">
                         <Badge
@@ -1403,9 +1403,9 @@ export function QualificationsPage() {
             </div>
           )}
 
-          {/* Section 7: Connected Access â€” per-provider tabs */}
+          {/* Section 7: Connected Access — per-provider tabs */}
           <h3 className="pb-2 text-sm font-medium mt-4">
-            Connected Access â€” Price List by Provider
+            Connected Access — Price List by Provider
           </h3>
           <p className="text-xs text-muted-foreground mb-3">
             View this qualification's pricing from each provider's perspective.
@@ -1427,8 +1427,8 @@ export function QualificationsPage() {
                       `${e.providerName} (${e.providerType}):\n` +
                         `Base Price: AUD ${e.basePrice.toLocaleString()}\n` +
                         `Standard Price: AUD ${e.standardPrice.toLocaleString()}\n` +
-                        `B2B Agent Price: ${e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "â€”"}\n` +
-                        `RTO Partner Prices: ${e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "â€”"}`,
+                        `B2B Agent Price: ${e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}\n` +
+                        `RTO Partner Prices: ${e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}`,
                     )
                   }}
                 >
@@ -1440,7 +1440,7 @@ export function QualificationsPage() {
 
           <h3 className="pb-2 text-sm font-medium">Mapped Providers & Pricing</h3>
           {viewScopes === null ? (
-            <p className="text-sm text-muted-foreground">Loading scopesâ€¦</p>
+            <p className="text-sm text-muted-foreground">Loading scopes...</p>
           ) : viewScopes.length === 0 ? (
             <p className="text-sm text-muted-foreground">
               No mapped RTO / RTO Partners for this qualification yet. Create scopes below.
@@ -1551,7 +1551,7 @@ export function QualificationsPage() {
                       )}
                       {canViewApprovedInternal() && (
                         <td className="px-3 py-2 text-right font-mono">
-                          {s.approvedInternalCost != null ? `AUD ${s.approvedInternalCost.toLocaleString()}` : "â€”"}
+                          {s.approvedInternalCost != null ? `AUD ${s.approvedInternalCost.toLocaleString()}` : "—"}
                         </td>
                       )}
                       <td className="px-3 py-2">
@@ -1561,7 +1561,7 @@ export function QualificationsPage() {
                         {kitsForScope.length > 0 ? (
                           <span className="text-xs font-medium">{kitsForScope.length} kit{kitsForScope.length > 1 ? "s" : ""}</span>
                         ) : (
-                          <span className="text-xs text-muted-foreground">â€”</span>
+                          <span className="text-xs text-muted-foreground">—</span>
                         )}
                       </td>
                       {canManageScopes() && (
@@ -1596,7 +1596,7 @@ export function QualificationsPage() {
           </div>
 
           {viewing && canManageScopes() && viewScopes === null && (
-            <p className="text-sm text-muted-foreground mt-2">Loading scopesâ€¦</p>
+            <p className="text-sm text-muted-foreground mt-2">Loading scopes...</p>
           )}
         </div>
       </Dialog>
