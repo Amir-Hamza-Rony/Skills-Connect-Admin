@@ -34,7 +34,20 @@ export const GET = withAuth("finance.view",
       roleNames.includes("SALES_BDC") || roleNames.includes("EXTERNAL_BROKER") || roleNames.includes("CANDIDATE");
 
     const payments = await collection("payments");
-    const docs = await payments.find().sort({ createdAt: -1 }).toArray();
+    const params = req.nextUrl.searchParams;
+    const orderIdFilter = params.get("orderId");
+    const search = (params.get("search") ?? "").trim();
+    const pageParam = params.get("page");
+    const pageSizeParam = params.get("pageSize");
+    const wantsPaging = pageParam !== null || pageSizeParam !== null;
+
+    const query: Record<string, unknown> = {};
+    if (orderIdFilter) {
+      const oid = safeObjectId(orderIdFilter);
+      if (!oid) return invalidId();
+      query.orderId = oid;
+    }
+    const docs = await payments.find(query).sort({ createdAt: -1 }).toArray();
 
     // Record-level scoping: scoped roles only see payments on orders they own.
     let orderIds: Set<string> | null = null;
@@ -57,9 +70,11 @@ export const GET = withAuth("finance.view",
       currency: d.currency,
       allocatedAmount: d.allocatedAmount,
       method: d.method,
+      reference: d.reference ?? "",
       status: d.status,
       verificationStatus: d.verificationStatus,
       date: d.date,
+      createdAt: d.createdAt,
     }));
 
     // Apply record-level scoping.
@@ -67,8 +82,28 @@ export const GET = withAuth("finance.view",
     if (orderIds) {
       filteredPayments = paymentList.filter((p: any) => orderIds.has(String(p.orderId)));
     }
+    if (search) {
+      const q = search.toLowerCase();
+      filteredPayments = filteredPayments.filter((p: any) =>
+        [p.id, p.orderId, p.method, p.status, p.verificationStatus, p.reference, p.date instanceof Date ? p.date.toISOString() : p.date]
+          .filter((v) => v != null)
+          .some((v) => String(v).toLowerCase().includes(q)),
+      );
+    }
 
-    return NextResponse.json({ payments: applyFinancialVisibility(auth as any, filteredPayments) });
+    const page = Math.max(1, Math.floor(Number(pageParam ?? 1)) || 1);
+    const pageSize = Math.min(Math.max(Math.floor(Number(pageSizeParam ?? 50)) || 50, 1), 200);
+    const paged = wantsPaging
+      ? filteredPayments.slice((page - 1) * pageSize, page * pageSize)
+      : filteredPayments;
+
+    return NextResponse.json({
+      payments: applyFinancialVisibility(auth as any, paged),
+      total: filteredPayments.length,
+      page: wantsPaging ? page : 1,
+      pageSize: wantsPaging ? pageSize : filteredPayments.length,
+      pages: wantsPaging ? Math.max(1, Math.ceil(filteredPayments.length / pageSize)) : 1,
+    });
   },
 );
 

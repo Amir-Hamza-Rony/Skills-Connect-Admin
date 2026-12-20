@@ -29,6 +29,13 @@ export function Tabs({
   "aria-label": ariaLabel = "Sections",
 }: TabsProps) {
   const pathname = usePathname()
+  // When one tab href is a prefix of another (e.g. /pricing/lists and
+  // /pricing/lists/b2b), only the most specific match is active.
+  const activeHref = tabs
+    .filter(
+      (t) => pathname === t.href || pathname.startsWith(`${t.href}/`),
+    )
+    .sort((a, b) => b.href.length - a.href.length)[0]?.href
   return (
     <div
       role="tablist"
@@ -36,8 +43,7 @@ export function Tabs({
       className={cn("flex flex-wrap gap-1 overflow-x-auto border-b pt-4", className)}
     >
       {tabs.map((t) => {
-        const isActive =
-          pathname === t.href || pathname.startsWith(`${t.href}/`)
+        const isActive = activeHref === t.href
         return (
           <Link
             key={t.href}

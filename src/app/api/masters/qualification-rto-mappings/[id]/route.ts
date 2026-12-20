@@ -6,6 +6,7 @@
 import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
+import { writeAudit } from "@/lib/audit";
 
 const COLLECTION = "qualification-rto-mappings";
 const PERMISSION = "qualifications.manage";
@@ -84,6 +85,16 @@ export const PATCH = withAuth(
 
     await coll.updateOne({ _id: mappingId }, { $set: update });
     const updated = await coll.findOne({ _id: mappingId });
+    const auth = (req as AuthedRequest).auth;
+    await writeAudit({
+      actorId: auth?.userId ?? null,
+      actorEmail: auth?.email ?? null,
+      entityType: "qualification-rto-mapping",
+      entityId: String(mappingId),
+      action: "update",
+      before: mapDoc(existing),
+      after: mapDoc(updated),
+    });
     return NextResponse.json({ mapping: mapDoc(updated) });
   },
 );
@@ -105,6 +116,15 @@ export const DELETE = withAuth(
     }
 
     await coll.deleteOne({ _id: mappingId });
+    const auth = (req as AuthedRequest).auth;
+    await writeAudit({
+      actorId: auth?.userId ?? null,
+      actorEmail: auth?.email ?? null,
+      entityType: "qualification-rto-mapping",
+      entityId: String(mappingId),
+      action: "delete",
+      before: mapDoc(existing),
+    });
     return NextResponse.json({ ok: true, id: String(mappingId) });
   },
 );

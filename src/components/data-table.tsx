@@ -62,7 +62,7 @@ export function DataTable<T extends { id: string }>({
                 <th
                   key={c.key}
                   scope="col"
-                  className="px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground"
+                  className="whitespace-nowrap px-4 py-2.5 text-left text-xs font-semibold uppercase tracking-wider text-muted-foreground"
                 >
                   {sortable ? (
                     <button
@@ -102,13 +102,21 @@ export function DataTable<T extends { id: string }>({
               tabIndex={onRowClick ? 0 : undefined}
               role={onRowClick ? "button" : undefined}
             >
-              {columns.map((c) => (
-                <td key={c.key} className="px-4 py-3 align-middle">
-                  {c.render
-                    ? c.render(row)
-                    : (row as unknown as Record<string, ReactNode>)[c.key]}
-                </td>
-              ))}
+              {columns.map((c) => {
+                const actions =
+                  c.key.toLowerCase() === "actions" ||
+                  c.label.toLowerCase() === "actions"
+                return (
+                  <td
+                    key={c.key}
+                    className={`px-4 py-3 align-middle${actions ? " whitespace-nowrap" : ""}`}
+                  >
+                    {c.render
+                      ? c.render(row)
+                      : (row as unknown as Record<string, ReactNode>)[c.key]}
+                  </td>
+                )
+              })}
             </tr>
           ))}
         </tbody>

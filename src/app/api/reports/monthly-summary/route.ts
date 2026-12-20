@@ -9,7 +9,7 @@ import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection } from "@/lib/db";
 import { filterOrdersByRole } from "@/middleware/auth";
-import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import { applyFinancialVisibility, canViewAllFinancials } from "@/lib/financial-visibility";
 import {
   collectedAmount,
   isExcludedPayment,
@@ -126,9 +126,24 @@ export const GET = withAuth("reports.view",
 
     // Commission earned per month. Only approved/paid records are real
     // earnings; calculated proposals and rejected records are excluded.
-    const commissionRecords = await (await collection("commission_records"))
+    // Non-admin roles only see records that touch their accessible orders.
+    const accessibleAgentIds = new Set<string>();
+    for (const o of orders as any[]) {
+      for (const field of ["salesAgentId", "sourceAgentId", "rtoContactId"]) {
+        if (o[field] != null) accessibleAgentIds.add(String(o[field]));
+      }
+    }
+    const allCommissionRecords = await (await collection("commission_records"))
       .find({ status: { $in: ["approved", "paid"] } })
       .toArray();
+    const restrictCommission = !canViewAllFinancials(auth);
+    const commissionRecords = restrictCommission
+      ? allCommissionRecords.filter((rec: any) => {
+          const dealIds = Array.isArray(rec.eligibleDealIds) ? rec.eligibleDealIds : [];
+          if (dealIds.some((id: unknown) => accessibleOrderIds.has(String(id)))) return true;
+          return rec.agentId != null && accessibleAgentIds.has(String(rec.agentId));
+        })
+      : allCommissionRecords;
     for (const rec of commissionRecords) {
       const month = `${rec.periodYear}-${String(rec.periodMonth).padStart(2, "0")}`;
       const cur = rec.commissionCurrency || "AUD";

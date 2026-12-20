@@ -1,10 +1,10 @@
 "use client"
-import { useEffect, useMemo, useState } from "react"
+import { useEffect, useMemo, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { useParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
-import { buttonVariants } from "@/components/ui/button"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   CertificateBadge,
@@ -15,6 +15,9 @@ import {
 } from "@/components/status-badge"
 import { useAuth } from "@/lib/auth"
 import { hasPermission } from "@/lib/permissions"
+import { api } from "@/lib/api"
+import { formatDate, formatDateTime, readableValue } from "@/lib/format"
+import { formatMoney } from "@/lib/money-format"
 import {
   formatAddress,
   getClient,
@@ -23,6 +26,7 @@ import {
   listOrders,
   primaryEmail,
   primaryPhone,
+  uploadDocument,
 } from "@/lib/ops-store"
 import { financeSummary, listInvoices, listPayments } from "@/lib/fin-store"
 import { createCommunication, listCommunications } from "@/lib/queues"
@@ -47,7 +51,17 @@ import type {
 } from "@/lib/types"
 import { cn } from "@/lib/utils"
 
-const aud = (n: number) => `AUD ${n.toLocaleString("en-AU")}`
+const aud = (n: number, currency = "AUD") => formatMoney(n, currency)
+
+interface ClientAuditEvent {
+  id: string
+  timestamp: string
+  actorId: string | null
+  actorEmail: string | null
+  entityType: string
+  entityId: string | null
+  action: string
+}
 
 const TABS = [
   "Enrolments",
@@ -82,6 +96,17 @@ export function ClientProfilePage() {
   const [finInvoices, setFinInvoices] = useState<Invoice[]>([])
   const [finPayments, setFinPayments] = useState<Payment[]>([])
   const [comms, setComms] = useState<Communication[]>([])
+  const [auditEvents, setAuditEvents] = useState<ClientAuditEvent[] | null>(null)
+  const [auditLoading, setAuditLoading] = useState(false)
+  const [auditError, setAuditError] = useState<string | null>(null)
+  const [auditKey, setAuditKey] = useState(0)
+  const [uploadingDoc, setUploadingDoc] = useState(false)
+  const [uploadDocError, setUploadDocError] = useState<string | null>(null)
+  const [uploadDocSuccess, setUploadDocSuccess] = useState<string | null>(null)
+  const [uploadDocType, setUploadDocType] = useState("Identity (passport / licence)")
+  const [uploadDocFile, setUploadDocFile] = useState<File | null>(null)
+  const [uploadDocOrderId, setUploadDocOrderId] = useState("")
+  const canAudit = hasPermission(permissions, "audit.view")
 
   useEffect(() => {
     void (async () => {
@@ -117,10 +142,44 @@ export function ClientProfilePage() {
     })()
   }, [id])
 
+  const orderById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders])
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
   const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
   const userById = useMemo(() => new Map(users.map((u) => [u.id, u])), [users])
+
+  useEffect(() => {
+    if (tab !== "Audit" || !id || !canAudit) return
+    let cancelled = false
+    setAuditLoading(true)
+    setAuditError(null)
+    const targetIds = [id, ...orders.map((o) => o.id)]
+    void (async () => {
+      try {
+        const results = await Promise.all(
+          targetIds.map((targetId) =>
+            api.get<{ events: ClientAuditEvent[] }>(
+              `/audit?entityId=${encodeURIComponent(targetId)}&pageSize=50`,
+            ),
+          ),
+        )
+        if (cancelled) return
+        const merged = results
+          .flatMap((r) => r.events ?? [])
+          .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1))
+        setAuditEvents(merged)
+      } catch (err) {
+        if (cancelled) return
+        setAuditEvents([])
+        setAuditError(err instanceof Error ? err.message : "Audit history could not be loaded.")
+      } finally {
+        if (!cancelled) setAuditLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, id, canAudit, orders, auditKey])
 
   const quoted = useMemo(() => orders.reduce((s, o) => s + o.sellingPrice, 0), [orders])
   const margin = useMemo(() => orders.reduce((s, o) => s + grossMargin(o), 0), [orders])
@@ -131,6 +190,37 @@ export function ClientProfilePage() {
         .sort((a, b) => (a.timestamp < b.timestamp ? 1 : -1)),
     [orders],
   )
+
+  async function onUploadDoc(e: FormEvent) {
+    e.preventDefault()
+    setUploadDocError(null)
+    setUploadDocSuccess(null)
+    if (!uploadDocFile) {
+      setUploadDocError("Choose a file to upload.")
+      return
+    }
+    const orderId = uploadDocOrderId || (orders[0]?.id ?? "")
+    if (!orderId) {
+      setUploadDocError("No enrolment found for this applicant. Create an enrolment first.")
+      return
+    }
+    setUploadingDoc(true)
+    try {
+      await uploadDocument(orderId, client!.id, uploadDocFile, uploadDocType)
+      setUploadDocFile(null)
+      setUploadDocSuccess("Document uploaded.")
+      setDocs((prev) => [...prev])
+      // Reload documents to show the new one.
+      const allDocs = (
+        await Promise.all(orders.map((ord) => listDocuments(ord.id)))
+      ).flat()
+      setDocs(allDocs)
+    } catch (err: any) {
+      setUploadDocError(err?.message ?? "Document upload failed.")
+    } finally {
+      setUploadingDoc(false)
+    }
+  }
 
   if (client === undefined) {
     return (
@@ -251,7 +341,7 @@ export function ClientProfilePage() {
                   Sales: {agentById.get(o.salesAgentId)?.name ?? "—"}
                   {" · "}Source: {agentById.get(o.sourceAgentId)?.name ?? "—"}
                   {" · "}RTO: {rtoById.get(o.rtoId)?.tradingName ?? "—"}
-                  {" · "}{aud(o.sellingPrice)}
+                  {" · "}{aud(o.sellingPrice, o.currency)}
                 </p>
               </Link>
             ))}
@@ -311,6 +401,56 @@ export function ClientProfilePage() {
 
         {tab === "Documents" && (
           <div className="space-y-2">
+            <form onSubmit={onUploadDoc} className="rounded-lg border p-3">
+              <h3 className="pb-3 text-sm font-semibold">Upload a document</h3>
+              <div className="grid gap-3 sm:grid-cols-3">
+                <div className="space-y-1.5">
+                  <label htmlFor="cp-doc-type" className="text-xs font-medium text-muted-foreground">
+                    Document type
+                  </label>
+                  <select
+                    id="cp-doc-type"
+                    value={uploadDocType}
+                    onChange={(e) => setUploadDocType(e.target.value)}
+                    className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none"
+                  >
+                    <option value="Identity (passport / licence)">Identity (passport / licence)</option>
+                    <option value="USI transcript">USI transcript</option>
+                    <option value="Employment evidence">Employment evidence</option>
+                    <option value="Reference letter">Reference letter</option>
+                    <option value="Photos / skills evidence">Photos / skills evidence</option>
+                  </select>
+                </div>
+                <div className="space-y-1.5 sm:col-span-2">
+                  <label htmlFor="cp-doc-file" className="text-xs font-medium text-muted-foreground">
+                    File (PDF, image, CSV or TXT)
+                  </label>
+                  <input
+                    id="cp-doc-file"
+                    type="file"
+                    accept=".pdf,.jpg,.jpeg,.png,.webp,.csv,.txt"
+                    onChange={(e) => {
+                      setUploadDocFile(e.target.files?.[0] ?? null)
+                      setUploadDocError(null)
+                      setUploadDocSuccess(null)
+                    }}
+                    className="block w-full text-sm text-muted-foreground file:mr-3 file:rounded-md file:border file:border-input file:bg-background file:px-3 file:py-1.5 file:text-sm file:font-medium file:text-foreground"
+                  />
+                </div>
+              </div>
+              {uploadDocError && (
+                <p role="alert" className="pt-2 text-sm text-destructive">{uploadDocError}</p>
+              )}
+              {uploadDocSuccess && (
+                <p role="status" className="pt-2 text-sm text-emerald-700 dark:text-emerald-400">{uploadDocSuccess}</p>
+              )}
+              <div className="flex justify-end pt-3">
+                <Button type="submit" size="sm" disabled={uploadingDoc || !uploadDocFile}>
+                  {uploadingDoc ? "Uploading…" : "Upload document"}
+                </Button>
+              </div>
+            </form>
+
             {docs.length === 0 && (
               <p className="rounded-xl border bg-card p-8 text-center text-sm text-muted-foreground">
                 No documents yet.
@@ -321,7 +461,7 @@ export function ClientProfilePage() {
                 <div>
                   <p className="text-sm font-medium">{d.type} <span className="text-muted-foreground">· v{d.version}</span></p>
                   <p className="text-xs text-muted-foreground">
-                    Enrolment {d.orderId}
+                    Enrolment {orderById.get(d.orderId)?.enrollmentCode ?? "—"}
                     {d.rejectionReason ? ` · ${d.rejectionReason}` : ""}
                   </p>
                 </div>
@@ -343,7 +483,8 @@ export function ClientProfilePage() {
                 <div>
                   <p className="font-medium tabular-nums">{aud(p.amount)} · {p.method}</p>
                   <p className="text-xs text-muted-foreground">
-                    {p.date} · {p.reference} · enrolment {p.orderId}
+                    {formatDate(p.date)} · {p.reference || "No reference"} · enrolment{" "}
+                    {orderById.get(p.orderId)?.enrollmentCode ?? "—"}
                   </p>
                 </div>
                 <Badge variant={p.status === "Allocated" ? "success" : "warning"}>
@@ -364,9 +505,9 @@ export function ClientProfilePage() {
             {finInvoices.map((i) => (
               <div key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-xl border bg-card p-3.5 text-sm">
                 <div>
-                  <p className="font-medium tabular-nums">{i.invoiceNumber} · {aud(i.total)}</p>
+                  <p className="font-medium tabular-nums">{i.invoiceNumber} · {aud(i.total, i.currency)}</p>
                   <p className="text-xs text-muted-foreground">
-                    Due {i.dueDate} · enrolment {i.orderId}
+                    Due {formatDate(i.dueDate)} · enrolment {orderById.get(i.orderId)?.enrollmentCode ?? "—"}
                   </p>
                 </div>
                 <Badge variant={i.status === "Paid" ? "success" : i.status === "Void" ? "outline" : "info"}>
@@ -384,12 +525,13 @@ export function ClientProfilePage() {
                 <div className="-ml-[21px] mt-1 size-2.5 shrink-0 rounded-full bg-primary" aria-hidden />
                 <div className="text-sm">
                   <p>
-                    <span className="font-medium">{h.field}</span>: {h.before} →{" "}
-                    <span className="font-medium">{h.after}</span>
+                    <span className="font-medium">{h.field}</span>: {readableValue(h.before)} →{" "}
+                    <span className="font-medium">{readableValue(h.after)}</span>
                   </p>
                   <p className="text-xs text-muted-foreground">
-                    Enrolment {h.orderId} · {userById.get(h.actorId)?.name ?? h.actorId} ·{" "}
-                    {new Date(h.timestamp).toLocaleString()}
+                    Enrolment {orderById.get(h.orderId)?.enrollmentCode ?? "—"} ·{" "}
+                    {userById.get(h.actorId)?.name ?? "System"} ·{" "}
+                    {formatDateTime(h.timestamp)}
                   </p>
                 </div>
               </li>
@@ -411,18 +553,52 @@ export function ClientProfilePage() {
 
         {tab === "Audit" && (
           <div>
-            {!hasPermission(permissions, "audit.view") ? (
+            {!canAudit ? (
               <p className="rounded-xl border border-destructive/40 bg-destructive/5 p-6 text-center text-sm">
                 Restricted — your role cannot view the audit trail.
               </p>
+            ) : auditLoading ? (
+              <div className="space-y-2">
+                <Skeleton className="h-10 w-full" />
+                <Skeleton className="h-10 w-full" />
+              </div>
+            ) : auditError ? (
+              <div
+                role="alert"
+                className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 p-4 text-sm"
+              >
+                <span className="text-destructive">{auditError}</span>
+                <button
+                  type="button"
+                  className="rounded-md border border-input px-3 py-1 text-xs font-medium hover:bg-accent"
+                  onClick={() => setAuditKey((k) => k + 1)}
+                >
+                  Retry
+                </button>
+              </div>
+            ) : !auditEvents || auditEvents.length === 0 ? (
+              <p className="rounded-xl border bg-card p-6 text-center text-sm text-muted-foreground">
+                No audit events recorded for this applicant yet.
+              </p>
             ) : (
-              <ol className="space-y-0">
-                {timeline.map((h, i) => (
-                  <li key={i} className="border-b py-2 text-sm last:border-b-0">
-                    <code className="text-xs">{h.timestamp}</code> · {h.actorId} ·{" "}
-                    {h.field}: {h.before} → {h.after} <span className="text-muted-foreground">(enrolment {h.orderId})</span>
-                  </li>
-                ))}
+              <ol className="rounded-xl border bg-card px-4">
+                {auditEvents.map((ev) => {
+                  const target = ev.entityId
+                    ? orderById.get(ev.entityId)?.enrollmentCode ??
+                      (ev.entityId === client.id ? "This applicant" : ev.entityType)
+                    : ev.entityType
+                  return (
+                    <li key={ev.id} className="border-b py-2.5 text-sm last:border-b-0">
+                      <p>
+                        <span className="font-medium">{ev.action}</span>{" "}
+                        <span className="text-muted-foreground">· {target}</span>
+                      </p>
+                      <p className="text-xs text-muted-foreground">
+                        {ev.actorEmail ?? ev.actorId ?? "System"} · {formatDateTime(ev.timestamp)}
+                      </p>
+                    </li>
+                  )
+                })}
               </ol>
             )}
           </div>
@@ -576,7 +752,7 @@ function CommunicationsPanel({
                   {c.status}
                 </Badge>
                 <span className="text-xs text-muted-foreground">
-                  {c.sentAt ? new Date(c.sentAt).toLocaleString() : new Date(c.createdAt).toLocaleString()}
+                  {formatDateTime(c.sentAt ?? c.createdAt)}
                 </span>
               </div>
             </div>

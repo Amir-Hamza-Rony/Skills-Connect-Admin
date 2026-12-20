@@ -164,7 +164,7 @@ export async function exchangeCodeForTokens(
     // Fail closed: never store plaintext OAuth tokens. Require a configured
     // QB_ENCRYPTION_KEY before persisting any token.
     if (!encryptedAccess || !encryptedRefresh) {
-      return { ok: false, error: "QuickBooks encryption is not configured. Set QB_ENCRYPTION_KEY before connecting." };
+      return { ok: false, error: "QuickBooks encryption is not configured on the server." };
     }
 
     const { collection } = await import("@/lib/db");
@@ -255,7 +255,7 @@ export async function refreshAccessToken(): Promise<{ ok: boolean; error?: strin
     // Fail closed: never store plaintext OAuth tokens. Require a configured
     // QB_ENCRYPTION_KEY before persisting any token.
     if (!encryptedAccess || !encryptedRefresh) {
-      return { ok: false, error: "QuickBooks encryption is not configured. Set QB_ENCRYPTION_KEY before connecting." };
+      return { ok: false, error: "QuickBooks encryption is not configured on the server." };
     }
 
     await qbConns.updateOne(

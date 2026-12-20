@@ -9,6 +9,7 @@
 import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
+import { writeAudit } from "@/lib/audit";
 
 const COLLECTION = "qualification-rto-mappings";
 const PERMISSION = "qualifications.manage";
@@ -151,6 +152,15 @@ export const POST = withAuth(
       updatedAt: now,
     });
     const created = await mColl.findOne({ _id: result.insertedId });
-    return NextResponse.json({ mapping: mapDoc(created) }, { status: 201 });
+    const mapped = mapDoc(created);
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType: "qualification-rto-mapping",
+      entityId: mapped.id,
+      action: "create",
+      after: mapped,
+    });
+    return NextResponse.json({ mapping: mapped }, { status: 201 });
   },
 );

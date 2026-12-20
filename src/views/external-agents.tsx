@@ -1,12 +1,15 @@
 "use client"
 import { useEffect, useMemo, useState } from "react"
+import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
+import { Button, buttonVariants } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { listAgents } from "@/lib/store"
 import type { Agent } from "@/lib/types"
+import { safeString } from "@/lib/format"
 
 const TIER_BADGE: Record<string, "success" | "info" | "secondary"> = {
   SILVER: "secondary",
@@ -18,20 +21,41 @@ export function ExternalAgentsPage() {
   const { user } = useAuth()
   const [rows, setRows] = useState<Agent[] | null>(null)
   const [search, setSearch] = useState("")
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
 
   useEffect(() => {
-    void (async () => setRows(await listAgents()))()
-  }, [])
+    let cancelled = false
+    setLoadError(null)
+    void (async () => {
+      try {
+        const data = await listAgents()
+        if (!cancelled) setRows(data)
+      } catch (err) {
+        if (cancelled) return
+        setRows([])
+        setLoadError(err instanceof Error ? err.message : "External agents could not be loaded.")
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
 
   const visible = useMemo(() => {
     const list = rows ?? []
+    const q = search.trim().toLowerCase()
     return list.filter((a) => {
-      if (search && !a.name.toLowerCase().includes(search.toLowerCase())) return false
+      if (q && !`${a.name ?? ""} ${a.contact ?? ""}`.toLowerCase().includes(q)) return false
       return true
     })
   }, [rows, search])
 
-  const isExternalBroker = user?.role === "EXTERNAL_BROKER" || user?.roleNames?.includes("EXTERNAL_BROKER")
+  const isExternalBroker =
+    user?.role === "EXTERNAL_BROKER" ||
+    user?.role === "B2B_AGENT" ||
+    user?.roleNames?.includes("EXTERNAL_BROKER") ||
+    user?.roleNames?.includes("B2B_AGENT")
 
   if (!rows) {
     return (
@@ -53,17 +77,34 @@ export function ExternalAgentsPage() {
             External broker partners with fixed wholesale tiers · {visible.length} agents
           </p>
         </div>
-        <div className="flex items-center gap-2">
-          <Badge variant={isExternalBroker ? "success" : "secondary"}>
-            {isExternalBroker ? "Your broker tier" : "External broker"}
-          </Badge>
+        <div className="flex flex-wrap items-center gap-2">
+          {isExternalBroker && <Badge variant="success">Your broker tier</Badge>}
+          <Link
+            href={isExternalBroker ? "/partner" : "/partner/external-agents/tiers"}
+            className={buttonVariants({ size: "sm", variant: "outline" })}
+          >
+            {isExternalBroker ? "Open broker portal" : "Assign wholesale tiers"}
+          </Link>
         </div>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <span className="text-destructive">{loadError}</span>
+          <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       <div className="relative w-full md:w-64 mb-4">
         <input
           type="search"
-          placeholder="Search agent name…"
+          aria-label="Search external agents"
+          placeholder="Search agent name or contact…"
           value={search}
           onChange={(e) => setSearch(e.target.value)}
           className="h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -73,9 +114,14 @@ export function ExternalAgentsPage() {
       <DataTable<Agent>
         rows={visible}
         emptyMessage="No external agents match the current filters."
+        rowLabel={(a) => safeString(a.name, "—")}
         columns={[
-          { key: "name", label: "Agent Name" },
-          { key: "contact", label: "Contact" },
+          { key: "name", label: "Agent Name", render: (a) => <span>{safeString(a.name, "—")}</span> },
+          {
+            key: "contact",
+            label: "Contact",
+            render: (a) => a.contact || "—",
+          },
           {
             key: "commissionRule",
             label: "Commission Rule",

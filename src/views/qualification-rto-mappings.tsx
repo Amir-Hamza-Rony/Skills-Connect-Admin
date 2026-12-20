@@ -21,6 +21,7 @@ import {
   type MappingItem,
 } from "@/lib/store"
 import type { Qualification, Rto } from "@/lib/types"
+import { formatDate } from "@/lib/format"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -239,7 +240,11 @@ export function QualificationRtoMappingsPage() {
           {
             key: "effective",
             label: "Effective",
-            render: (m) => `${m.effectiveFrom} → ${m.effectiveTo ?? "present"}`,
+            render: (m) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {formatDate(m.effectiveFrom)} → {m.effectiveTo ? formatDate(m.effectiveTo) : "present"}
+              </span>
+            ),
           },
           {
             key: "actions",

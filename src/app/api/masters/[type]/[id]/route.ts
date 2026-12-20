@@ -15,6 +15,7 @@ import {
   isValidDate,
 } from "@/lib/master-validation";
 import { generateDemoContact } from "@/lib/demo-contact";
+import { writeAudit } from "@/lib/audit";
 
 const PERMISSION_MAP: Record<string, string> = {
   qualifications: "qualifications.manage",
@@ -337,6 +338,23 @@ export const PATCH = withAuth(
 
     await coll.updateOne({ _id: masterId }, { $set: update });
     const updated = await coll.findOne({ _id: masterId });
+    const entityType =
+      type === "qualifications" ? "qualification"
+      : type === "rtos" ? "rto"
+      : type === "agents" ? "agent"
+      : type === "supplier-routes" ? "supplier-route"
+      : String(type).replace(/s$/, "");
+    const { _id: _beforeId, ...before } = existing as Record<string, unknown>;
+    const { _id: _afterId, ...after } = (updated ?? {}) as Record<string, unknown>;
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType,
+      entityId: String(masterId),
+      action: "update",
+      before,
+      after,
+    });
     return NextResponse.json({ item: { id: String(updated?._id), ...updated } });
   },
 );

@@ -6,6 +6,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, requirePermission } from "@/middleware/auth";
 import { collection, toObjectId } from "@/lib/db";
+import { writeAudit } from "@/lib/audit";
 
 export const POST = withAuth("pricing.manage",
   async (req: NextRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
@@ -40,6 +41,16 @@ export const POST = withAuth("pricing.manage",
     );
 
     const updated = await coll.findOne({ _id: routeId });
+    const auth = (req as any).auth;
+    await writeAudit({
+      actorId: auth?.userId ?? null,
+      actorEmail: auth?.email ?? null,
+      entityType: "supplier-route",
+      entityId: String(routeId),
+      action: "expire",
+      before: { status: existing.status, effectiveTo: existing.effectiveTo ?? null },
+      after: { status: "expired", effectiveTo: when.toISOString() },
+    });
     return NextResponse.json({
       route: { id: String(updated?._id), ...updated, status: "expired", effectiveTo: when },
     });

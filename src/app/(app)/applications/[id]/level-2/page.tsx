@@ -12,6 +12,7 @@ import { Label } from "@/components/ui/label"
 import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
+import { api, ApiError } from "@/lib/api"
 import { getOrder } from "@/lib/ops-store"
 import type { Order } from "@/lib/types"
 
@@ -170,16 +171,7 @@ export default function Level2Page() {
         body.parentGuardianSignature = parentGuardianSignature
       }
 
-      const res = await fetch("/api/applications/level-2", {
-        method: "PATCH",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(body),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error?.message ?? "Failed to save step.")
-        return
-      }
+      await api.patch("/applications/level-2", body)
       setSuccess(`Step ${stepNum} saved.`)
 
       if (stepNum < STEPS.length) {
@@ -187,8 +179,8 @@ export default function Level2Page() {
       } else {
         setLevel2Completed(true)
       }
-    } catch {
-      setError("Could not reach the server.")
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : err?.message ?? "Failed to save step.")
     } finally {
       setSubmitting(false)
     }

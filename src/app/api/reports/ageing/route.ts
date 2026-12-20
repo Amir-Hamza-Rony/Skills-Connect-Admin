@@ -3,26 +3,47 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, requirePermission } from "@/middleware/auth";
+import { withAuth } from "@/middleware/auth";
 import type { AuthedRequest } from "@/middleware/auth";
 import { collection } from "@/lib/db";
 import { filterOrdersByRole } from "@/middleware/auth";
 import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import {
+  collectedAmount,
+  isExcludedPayment,
+  isInvoiceCollectedPayment,
+  voidInvoiceIdSet,
+} from "@/lib/finance-classification";
 
 export const GET = withAuth("reports.view",
   async (req: AuthedRequest) => {
     const auth = req.auth!;
-    const orders = await collection("orders");
-    const invoices = await (await collection("invoices")).find({ status: "Overdue" }).toArray();
+    const [allOrderDocs, allInvoices, allPayments] = await Promise.all([
+      (await collection("orders")).find({}).toArray(),
+      (await collection("invoices")).find({}).toArray(),
+      (await collection("payments")).find({}).toArray(),
+    ]);
 
-    // Scope invoices to orders the user can access.
-    const allOrderDocs = await orders.find({}).toArray();
+    // Scope invoices/payments to orders the user can access.
     const accessibleOrderIds = new Set(
       filterOrdersByRole(auth, allOrderDocs).map((o: any) => String(o._id)),
     );
-    const accessibleInvoices = invoices.filter((inv: any) =>
+    const accessibleInvoices = allInvoices.filter((inv: any) =>
       accessibleOrderIds.has(String(inv.orderId)),
     );
+    const accessibleInvoiceIds = new Set(accessibleInvoices.map((i: any) => String(i._id)));
+    const voidInvoiceIds = voidInvoiceIdSet(accessibleInvoices);
+
+    // Net each overdue invoice against payments allocated to it, matching the
+    // shared finance collection definitions so ageing agrees with finance totals.
+    const paidByInvoice = new Map<string, number>();
+    for (const p of allPayments) {
+      if (isExcludedPayment(p)) continue;
+      if (!isInvoiceCollectedPayment(p, voidInvoiceIds)) continue;
+      const invKey = String(p.invoiceId);
+      if (!accessibleInvoiceIds.has(invKey)) continue;
+      paidByInvoice.set(invKey, (paidByInvoice.get(invKey) ?? 0) + collectedAmount(p));
+    }
 
     const now = new Date();
     const buckets: Array<{
@@ -37,15 +58,28 @@ export const GET = withAuth("reports.view",
     const currenciesSeen = new Set<string>();
 
     for (const inv of accessibleInvoices) {
-      const days = Math.floor((now.getTime() - new Date(inv.dueDate).getTime()) / 86400000);
+      if (inv.status === "Void") continue;
+      const total = Number(inv.total ?? 0);
+      const paid = paidByInvoice.get(String(inv._id)) ?? 0;
+      const outstanding = Math.max(0, total - paid);
+      if (outstanding <= 0) continue;
+      if (!inv.dueDate) continue;
+      const due = new Date(inv.dueDate);
+      if (Number.isNaN(due.getTime())) continue;
+      const rawDays = Math.floor((now.getTime() - due.getTime()) / 86400000);
+      // An invoice explicitly marked Overdue is overdue even if its due date
+      // has not passed yet; otherwise overdue is driven by the due date. This
+      // matches /reports/outstanding and /reports/dashboard.
+      if (inv.status !== "Overdue" && rawDays <= 0) continue;
+      const days = Math.max(1, rawDays);
       const cur = String(inv.currency || "AUD");
-      currenciesSeen.add(cur);
       for (const b of buckets) {
         if (days >= b.min && days <= b.max) {
+          currenciesSeen.add(cur);
           b.count += 1;
-          b.amount += Number(inv.total ?? 0);
+          b.amount += outstanding;
           b.byCurrency[cur] = {
-            overdue: (b.byCurrency[cur]?.overdue ?? 0) + Number(inv.total ?? 0),
+            overdue: (b.byCurrency[cur]?.overdue ?? 0) + outstanding,
           };
           break;
         }

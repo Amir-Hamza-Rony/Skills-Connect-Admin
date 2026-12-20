@@ -69,6 +69,22 @@ export const PATCH = withAuth("users.manage",
     }
 
     await users.updateOne({ _id: toObjectId(id) }, { $set: update });
-    return NextResponse.json({ ok: true });
+    const updated = await users.findOne({ _id: toObjectId(id) });
+    return NextResponse.json({
+      user: {
+        id: String(updated._id),
+        name: updated.name,
+        full_name: updated.full_name ?? updated.name,
+        email: updated.email,
+        phone: updated.phone,
+        role: resolvePrimaryRole(updated),
+        roleNames: updated.roleNames ?? [],
+        agency_name: updated.agency_name ?? null,
+        b2b_tier: updated.b2b_tier ?? "SILVER",
+        default_commission_pct: updated.default_commission_pct ?? 0,
+        active: updated.active,
+        is_active: updated.active,
+      },
+    });
   },
 );

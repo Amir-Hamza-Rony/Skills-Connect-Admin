@@ -4,7 +4,7 @@ import { useEffect, type ReactNode } from "react"
 import { usePathname, useRouter } from "next/navigation"
 
 import { useAuth } from "@/lib/auth"
-import { hasPermission } from "@/lib/permissions"
+import { hasPermission, resolvePrimaryRole } from "@/lib/permissions"
 import { portalRedirectFor } from "@/lib/route-guard"
 import type { Permission } from "@/lib/types"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -16,22 +16,32 @@ export function RequireAuth({ children }: { children: ReactNode }) {
   const router = useRouter()
 
   useEffect(() => {
-    if (authLoading || user) return
-    const from =
-      pathname && pathname !== "/login"
-        ? `?from=${encodeURIComponent(pathname)}`
-        : ""
-    router.replace(`/login${from}`)
+    if (authLoading) return
+    if (!user) {
+      const from =
+        pathname && pathname !== "/login"
+          ? `?from=${encodeURIComponent(pathname)}`
+          : ""
+      router.replace(`/login${from}`)
+      return
+    }
+    // Candidates have their own dedicated portal outside the staff shell.
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    if (role === "CANDIDATE" && !pathname.startsWith("/applicant")) {
+      router.replace("/applicant")
+    }
   }, [authLoading, user, pathname, router])
 
-  if (authLoading) {
-    return (
-      <div className="flex h-dvh items-center justify-center">
-        <Skeleton className="h-10 w-56" aria-label="Loading session" />
-      </div>
-    )
-  }
+  // During auth loading we deliberately do NOT render a full-page skeleton
+  // here: that would replace the AppShell (sidebar + header) with a dark blank
+  // frame. The AppLayout renders the shell directly during auth loading so the
+  // navigation chrome stays visible while individual pages show content-area
+  // skeletons. See AppLayout for the auth-loading branch.
   if (!user) {
+    return null
+  }
+  const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+  if (role === "CANDIDATE" && !pathname.startsWith("/applicant")) {
     return null
   }
   return <>{children}</>

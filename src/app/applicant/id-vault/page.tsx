@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Upload, ShieldCheck, AlertCircle, CheckCircle2, FileText, User } from "lucide-react"
 import { useAuth } from "@/lib/auth"
-import { api } from "@/lib/api"
+import { api, uploadFile } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -90,12 +90,19 @@ export default function IdVaultPage() {
     let cancelled = false
     void (async () => {
       try {
-        const data = await api.get<{ items: any[] }>(`/documents?clientId=${user?.id}`)
-        const byId: Record<string, { status: string; url?: string }> = {}
-        for (const d of data.items ?? []) {
-          byId[d.type] = { status: d.status, url: d.storageKey }
+        const data = await api.get<{ documents: any[] }>(`/documents?clientId=${user?.id}`)
+        const byId: Record<string, { status: "pending" | "uploaded" | "verified" | "rejected"; url?: string }> = {}
+        for (const d of data?.documents ?? []) {
+          if (d.status === "Superseded") continue
+          const status =
+            d.status === "Approved" || d.status === "Verified"
+              ? "verified"
+              : d.status === "Rejected"
+                ? "rejected"
+                : "uploaded"
+          byId[d.type] = { status, url: d.id }
         }
-        if (!cancelled) setDocuments(byId as any)
+        if (!cancelled) setDocuments(byId)
       } catch {
         // Ignore — documents may not exist yet.
       }
@@ -114,24 +121,17 @@ export default function IdVaultPage() {
       formData.append("clientId", user?.id ?? "")
       formData.append("orderId", "")
       formData.append("type", docId)
-      const res = await fetch("/api/documents/upload", {
-        method: "POST",
-        headers: { Authorization: `Bearer ${localStorage.getItem("sc-access-token") ?? ""}` },
-        body: formData,
-      })
-      if (!res.ok) {
-        const data = await res.json().catch(() => ({}))
-        setError(data.error?.message ?? "Upload failed.")
-        return
-      }
-      const data = await res.json()
+      const data = await uploadFile<{ id?: string; version?: number }>(
+        "/documents/upload",
+        formData,
+      )
       setDocuments((prev) => ({
         ...prev,
-        [docId]: { status: "uploaded", url: data.storageKey },
+        [docId]: { status: "uploaded", url: data?.id },
       }))
       setSuccess(`${ID_DOCUMENTS.find((d) => d.id === docId)?.label} uploaded. Awaiting verification.`)
-    } catch {
-      setError("Upload failed. Try again.")
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Upload failed. Try again.")
     } finally {
       setUploading(null)
     }

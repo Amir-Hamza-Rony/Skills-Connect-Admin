@@ -1,8 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
+import { api } from "@/lib/api"
+import { ROLE_PORTAL, resolvePrimaryRole } from "@/lib/permissions"
+import { roleDisplayName } from "@/lib/store"
 import { RequirePortal } from "@/components/require-auth"
 import { ClipboardList, FileText, Wallet, Users, GraduationCap, Briefcase } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -13,52 +17,37 @@ export default function SalesPortal() {
   const { user, authLoading } = useAuth()
   const router = useRouter()
   const [stats, setStats] = useState<Array<{ label: string; value: string }>>([])
+  const [portalRole, setPortalRole] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!authLoading && user) {
-      const roleNames = user.roleNames ?? []
-      // Sales / BDC only
-      if (!roleNames.includes("SALES_BDC") && !roleNames.includes("BDC")) {
-        const target = roleNames.includes("SUPER_ADMIN")
-          ? "/admin"
-          : roleNames.includes("ADMIN") || roleNames.includes("OPS_ADMIN") || roleNames.includes("ACCOUNTS")
-            ? "/ops"
-            : roleNames.includes("B2B_AGENT") || roleNames.includes("EXTERNAL_BROKER")
-              ? "/partner"
-              : roleNames.includes("CANDIDATE")
-                ? "/applicant"
-                : "/dashboard/employee"
-        router.replace(target)
-      }
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    setPortalRole(role ?? null)
+    if (role !== "SALES_BDC") {
+      router.replace((role && ROLE_PORTAL[role]) || "/dashboard")
     }
   }, [authLoading, user, router])
 
   useEffect(() => {
+    if (authLoading || !user) return
+    let cancelled = false
     void (async () => {
-      try {
-        const [cRes, oRes, dRes, tRes] = await Promise.all([
-          fetch("/api/clients"),
-          fetch("/api/orders"),
-          fetch("/api/documents"),
-          fetch("/api/workflow/tasks"),
-        ])
-        const [c, o, d, t] = await Promise.all([
-          cRes.json(),
-          oRes.json(),
-          dRes.json(),
-          tRes.json(),
-        ])
-        setStats([
-          { label: "My Applicants", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Applications", value: String(o?.orders?.length ?? o?.length ?? 0) },
-          { label: "Documents", value: String(d?.documents?.length ?? d?.length ?? 0) },
-          { label: "Open Tasks", value: String(t?.tasks?.length ?? t?.length ?? 0) },
-        ])
-      } catch {
-        /* stats optional */
-      }
+      const [c, o, d, t] = await Promise.all([
+        api.get<{ total?: number; clients?: unknown[] }>("/clients").catch(() => null),
+        api.get<{ total?: number; orders?: unknown[] }>("/orders").catch(() => null),
+        api.get<{ documents?: unknown[] }>("/documents").catch(() => null),
+        api.get<{ tasks?: unknown[] }>("/workflow/tasks").catch(() => null),
+      ])
+      if (cancelled) return
+      setStats([
+        { label: "My Applicants", value: String(c?.total ?? c?.clients?.length ?? 0) },
+        { label: "Applications", value: String(o?.total ?? o?.orders?.length ?? 0) },
+        { label: "Documents", value: String(d?.documents?.length ?? 0) },
+        { label: "Open Tasks", value: String(t?.tasks?.length ?? 0) },
+      ])
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [authLoading, user])
 
   if (authLoading) {
     return (
@@ -80,7 +69,7 @@ export default function SalesPortal() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="default">{user.roleNames?.includes("BDC") ? "BDC" : "SALES_BDC"}</Badge>
+            <Badge variant="default">{portalRole ? roleDisplayName(portalRole) : "—"}</Badge>
             <span className="text-sm text-muted-foreground">{user.name} · {user.email}</span>
           </div>
         </div>
@@ -142,12 +131,12 @@ export default function SalesPortal() {
 
 function NavLinkItem({ icon: Icon, label, href }: { icon: any; label: string; href: string }) {
   return (
-    <a
+    <Link
       href={href}
       className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {label}
-    </a>
+    </Link>
   )
 }

@@ -22,6 +22,7 @@ interface SearchableSelectOption<T = string> {
 }
 
 interface SearchableSelectProps<T = string> {
+  id?: string
   multiple?: boolean
   value: T | T[]
   options: SearchableSelectOption<T>[]
@@ -31,9 +32,11 @@ interface SearchableSelectProps<T = string> {
   emptyMessage?: string
   maxVisibleChips?: number
   className?: string
+  "aria-label"?: string
 }
 
 export function SearchableSelect<T = string>({
+  id,
   multiple = false,
   value,
   options,
@@ -43,6 +46,7 @@ export function SearchableSelect<T = string>({
   emptyMessage = "No qualifications match your search",
   maxVisibleChips = 3,
   className,
+  "aria-label": ariaLabel,
 }: SearchableSelectProps<T>) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState("")
@@ -144,15 +148,18 @@ const dedupedOptions = useMemo(() => {
       const rect = btn.getBoundingClientRect()
       const vpH = window.innerHeight
       const vpW = window.innerWidth
-      const panelH = 320 // header + 300px list + footer
-      const belowBottom = rect.bottom + panelH
-      const aboveTop = rect.top - panelH
-      const placeBelow = belowBottom <= vpH || aboveTop < 0
-      setPanelRect({
-        top: placeBelow ? rect.bottom : rect.top - panelH,
-        left: rect.left,
-        width: rect.width,
-      })
+      const panelH = 340 // header + list + footer, with breathing room
+      const panelW = Math.min(Math.max(rect.width, 240), Math.max(220, vpW - 16))
+      const left = Math.min(
+        Math.max(8, rect.left),
+        Math.max(8, vpW - panelW - 8),
+      )
+      const belowTop = rect.bottom + 4
+      const aboveTop = rect.top - panelH - 4
+      const placeBelow = rect.bottom + panelH + 4 <= vpH || aboveTop < 8
+      const rawTop = placeBelow ? belowTop : aboveTop
+      const top = Math.min(Math.max(8, rawTop), Math.max(8, vpH - panelH - 8))
+      setPanelRect({ top, left, width: panelW })
     }
     update()
     window.addEventListener("resize", update)
@@ -191,6 +198,8 @@ const dedupedOptions = useMemo(() => {
       {/* Closed trigger — rendered like a form input. */}
       <button
         ref={buttonRef}
+        id={id}
+        aria-label={ariaLabel}
         type="button"
         disabled={disabled}
         onClick={disabled ? undefined : toggle}
@@ -269,7 +278,7 @@ const dedupedOptions = useMemo(() => {
               top: panelRect.top,
               left: panelRect.left,
               width: panelRect.width,
-              zIndex: 60,
+              zIndex: 100,
             }}
             className="rounded-xl border border-input bg-background shadow-lg flex flex-col"
           >

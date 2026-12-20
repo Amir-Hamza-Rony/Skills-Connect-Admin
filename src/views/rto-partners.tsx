@@ -20,6 +20,7 @@ import {
   qualificationLabel,
 } from "@/lib/store"
 import type { Rto, RtoPartner, Qualification } from "@/lib/types"
+import { formatDateTime } from "@/lib/format"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -901,7 +902,7 @@ export function RtoPartnersPage() {
             </div>
 
             <p className="text-xs text-muted-foreground">
-              Created: {viewing.createdAt} · Updated: {viewing.updatedAt}
+              Created: {formatDateTime(viewing.createdAt)} · Updated: {formatDateTime(viewing.updatedAt)}
             </p>
             <div className="flex items-center gap-2">
               <Button

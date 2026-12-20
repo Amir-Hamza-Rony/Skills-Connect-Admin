@@ -1,5 +1,6 @@
 "use client"
 import { Badge } from "@/components/ui/badge"
+import { humanizeEnum } from "@/lib/format"
 import type {
   CertificateStatus,
   DocumentStatus,
@@ -10,13 +11,13 @@ import type {
 
 /** Status → badge color. Dimensions stay visually distinct (Spec §5–§6). */
 export function OrderStatusBadge({ status }: { status: OrderStatus }) {
+  const label = humanizeEnum(status)
   if (["Completed", "Approved", "Certificate Issued", "Won"].includes(status))
-    return <Badge variant="success">{status}</Badge>
+    return <Badge variant="success">{label}</Badge>
   if (["On Hold", "Lost", "Cancelled", "Refunded"].includes(status))
-    return <Badge variant="destructive">{status}</Badge>
-  if (status === "New" || status === "Lead")
-    return <Badge variant="secondary">{status}</Badge>
-  return <Badge variant="info">{status}</Badge>
+    return <Badge variant="destructive">{label}</Badge>
+  if (status === "New" || status === "Lead") return <Badge variant="secondary">{label}</Badge>
+  return <Badge variant="info">{label}</Badge>
 }
 
 export function DocumentStatusBadge({ status }: { status: DocumentStatus }) {

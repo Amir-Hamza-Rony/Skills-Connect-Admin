@@ -4,7 +4,7 @@ import { Tabs } from "@/components/ui/tabs"
 
 export default function Page() {
   return (
-    <RequirePermission perm="qualifications.manage">
+    <RequirePermission perm="qualifications.view">
       <Tabs
         tabs={[
           { label: "Master Courses", href: "/provider/qualifications" },

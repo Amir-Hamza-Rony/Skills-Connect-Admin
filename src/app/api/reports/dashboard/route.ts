@@ -152,10 +152,10 @@ export const GET = withAuth("reports.view",
       checkClientAccess(auth, c, accessibleClientIds),
     );
 
-    const qualName = new Map(allQualifications.map((q: any) => [String(q._id), q.name ?? q.code ?? String(q._id)]));
-    const rtoName = new Map(allRtos.map((r: any) => [String(r._id), r.name ?? r.rtoCode ?? String(r._id)]));
-    const agentName = new Map(allAgents.map((a: any) => [String(a._id), a.name ?? String(a._id)]));
-    const clientName = new Map(allClients.map((c: any) => [String(c._id), c.name ?? c.companyName ?? String(c._id)]));
+    const qualName = new Map(allQualifications.map((q: any) => [String(q._id), q.code ?? q.title ?? q.name ?? "Unqualified"]));
+    const rtoName = new Map(allRtos.map((r: any) => [String(r._id), r.legalName ?? r.tradingName ?? r.name ?? r.rtoCode ?? "Unassigned RTO"]));
+    const agentName = new Map(allAgents.map((a: any) => [String(a._id), a.name ?? a.email ?? "Unknown agent"]));
+    const clientName = new Map(allClients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unnamed client"]));
 
     /* ---------------- KPI groups ---------------- */
 
@@ -320,7 +320,7 @@ export const GET = withAuth("reports.view",
         const id = String(rawId);
         const stat = agentStats.get(id) ?? {
           id,
-          name: String(agentName.get(id) ?? id),
+          name: String(agentName.get(id) ?? "Unknown agent"),
           responsibility,
           orders: 0,
           completed: 0,
@@ -373,7 +373,7 @@ export const GET = withAuth("reports.view",
 
     const tableClients = clients.slice(0, 100).map((c: any) => ({
       id: String(c._id),
-      name: c.name ?? c.companyName ?? String(c._id),
+      name: c.legalName ?? c.companyName ?? c.name ?? "Unnamed client",
       email: c.email ?? null,
       phone: c.phone ?? null,
       status: c.status ?? "Unknown",
@@ -404,7 +404,7 @@ export const GET = withAuth("reports.view",
     const tableInvoices = canViewFinance
       ? scopedInvoices.slice(0, 100).map((i: any) => ({
           id: String(i._id),
-          invoiceNumber: i.invoiceNumber ?? String(i._id),
+          invoiceNumber: i.invoiceNumber ?? "Unnumbered invoice",
           client: String(clientName.get(String((orders.find((o: any) => String(o._id) === String(i.orderId)) as any)?.clientId)) ?? "Unknown"),
           status: i.status,
           dueDate: i.dueDate ?? null,

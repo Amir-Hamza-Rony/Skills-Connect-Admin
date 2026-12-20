@@ -1,9 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
+import { ROLE_PORTAL, resolvePrimaryRole } from "@/lib/permissions"
+import { roleDisplayName } from "@/lib/store"
 import { RequirePortal } from "@/components/require-auth"
 import { ClipboardList, FileText, Wallet, Users, GraduationCap, Briefcase } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -37,60 +40,50 @@ export default function PartnerPortal() {
   const [invoiceError, setInvoiceError] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!authLoading && user) {
-      const roleNames = user.roleNames ?? []
-      // External B2B Broker / Partner only
-      if (!roleNames.includes("EXTERNAL_BROKER") && !roleNames.includes("B2B_AGENT")) {
-        const target = roleNames.includes("SUPER_ADMIN")
-          ? "/admin"
-          : roleNames.includes("ADMIN") || roleNames.includes("OPS_ADMIN") || roleNames.includes("ACCOUNTS")
-            ? "/ops"
-            : roleNames.includes("SALES_BDC") || roleNames.includes("BDC")
-              ? "/sales"
-              : roleNames.includes("CANDIDATE")
-                ? "/applicant"
-                : "/dashboard/employee"
-        router.replace(target)
-      }
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    if (role !== "EXTERNAL_BROKER") {
+      router.replace((role && ROLE_PORTAL[role]) || "/dashboard")
     }
   }, [authLoading, user, router])
 
   useEffect(() => {
+    if (authLoading || !user) return
+    let cancelled = false
     void (async () => {
-      try {
-        const [cRes, oRes] = await Promise.all([
-          fetch("/api/clients"),
-          fetch("/api/orders"),
-        ])
-        const [c, o] = await Promise.all([cRes.json(), oRes.json()])
-        setStats([
-          { label: "My Candidates", value: String(c?.clients?.length ?? c?.length ?? 0) },
-          { label: "Applications", value: String(o?.orders?.length ?? o?.length ?? 0) },
-        ])
-      } catch {
-        /* stats optional */
-      }
+      const [c, o] = await Promise.all([
+        api.get<{ total?: number; clients?: unknown[] }>("/clients").catch(() => null),
+        api.get<{ total?: number; orders?: unknown[] }>("/orders").catch(() => null),
+      ])
+      if (cancelled) return
+      setStats([
+        { label: "My Candidates", value: String(c?.total ?? c?.clients?.length ?? 0) },
+        { label: "Applications", value: String(o?.total ?? o?.orders?.length ?? 0) },
+      ])
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [authLoading, user])
 
   useEffect(() => {
-    const roleNames = user?.roleNames ?? []
-    if (!user || (!roleNames.includes("EXTERNAL_BROKER") && !roleNames.includes("B2B_AGENT"))) {
-      return
-    }
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    if (role !== "EXTERNAL_BROKER") return
+    let cancelled = false
     void (async () => {
       setInvoiceError(null)
       try {
         // GET /api/invoices is order-scoped for brokers (b2b_agent_id), so this
         // returns only this broker's own B2B invoices.
         const data = await api.get<{ invoices: WholesaleInvoice[] }>("/invoices")
-        setInvoices(data.invoices ?? [])
+        if (!cancelled) setInvoices(data.invoices ?? [])
       } catch (err: any) {
+        if (cancelled) return
         setInvoices([])
         setInvoiceError(err?.message ?? "Could not load wholesale invoices.")
       }
     })()
-  }, [user])
+    return () => { cancelled = true }
+  }, [authLoading, user])
 
   if (authLoading) {
     return (
@@ -112,7 +105,9 @@ export default function PartnerPortal() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="default">{user.roleNames?.includes("EXTERNAL_BROKER") ? "EXTERNAL_BROKER" : "B2B_AGENT"}</Badge>
+            <Badge variant="default">
+              {user?.roleNames?.includes("B2B_AGENT") ? "B2B Agent" : roleDisplayName(user?.role)}
+            </Badge>
             <span className="text-sm text-muted-foreground">{user.name} · {user.email}</span>
           </div>
         </div>
@@ -198,7 +193,7 @@ export default function PartnerPortal() {
                     {
                       key: "dueDate",
                       label: "Due Date",
-                      render: (inv) => (inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "-"),
+                      render: (inv) => (inv.dueDate ? new Date(inv.dueDate).toLocaleDateString("en-AU") : "—"),
                     },
                   ]}
                 />
@@ -253,12 +248,12 @@ export default function PartnerPortal() {
 
 function NavLinkItem({ icon: Icon, label, href }: { icon: any; label: string; href: string }) {
   return (
-    <a
+    <Link
       href={href}
       className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {label}
-    </a>
+    </Link>
   )
 }

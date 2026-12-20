@@ -15,6 +15,7 @@ import {
 import { listUserDirectory } from "@/lib/store"
 import type { Client, Order, TaskStatus, UserRef, WorkflowTask } from "@/lib/types"
 import { applicantName } from "@/views/clients"
+import { formatDate } from "@/lib/format"
 
 const STATUS_VARIANT: Record<TaskStatus, "secondary" | "info" | "success" | "destructive"> = {
   Todo: "secondary",
@@ -89,7 +90,7 @@ export function TasksPage() {
                 <span className="font-medium">{t.title}</span>
                 <span className="block text-xs text-muted-foreground">
                   {t.stage}
-                  {t.dueDate ? ` · due ${t.dueDate}` : ""}
+                  {t.dueDate ? ` · due ${formatDate(t.dueDate)}` : ""}
                   {t.assigneeId ? ` · ${userById.get(t.assigneeId)?.name ?? t.assigneeId}` : " · unassigned"}
                 </span>
               </span>

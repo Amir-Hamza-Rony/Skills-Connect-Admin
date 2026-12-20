@@ -10,6 +10,7 @@ import { Label } from "@/components/ui/label"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
+import { safeString } from "@/lib/format"
 import { createRto, listRtos, listQualifications, listScopes, listRtoPartners, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
 import type { Agent, Qualification, Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode, RtoPartner } from "@/lib/types"
 
@@ -449,13 +450,13 @@ const visible = useMemo(() => {
             key: "rtoName",
             label: "RTO Name",
             sortable: true,
-            render: (r) => <span className="font-medium">{r.tradingName ?? "—"}</span>,
+            render: (r) => <span className="font-medium">{safeString(r.tradingName, "—")}</span>,
           },
           {
             key: "rtoCode",
             label: "RTO Code",
             sortable: true,
-            render: (r) => <span className="font-mono text-muted-foreground">{r?.rtoCode ?? "—"}</span>,
+            render: (r) => <span className="font-mono text-muted-foreground">{safeString(r.rtoCode, "—")}</span>,
           },
           {
             key: "cricosCode",

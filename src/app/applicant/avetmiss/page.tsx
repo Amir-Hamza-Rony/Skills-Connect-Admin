@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { ChevronRight, CheckCircle2, AlertCircle, Clock, FileText, RefreshCw } from "lucide-react"
 import { useAuth } from "@/lib/auth"
-import { api } from "@/lib/api"
+import { api, ApiError } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -105,7 +105,7 @@ export default function AvetmissPage() {
     void (async () => {
       try {
         const data = await api.get<{ items: any[] }>(`/applications?clientId=${user?.id}`)
-        const app = (data.items ?? [])[0]
+        const app = (data?.items ?? [])[0]
         if (app) {
           setForm((prev) => ({
             ...prev,
@@ -165,30 +165,20 @@ export default function AvetmissPage() {
     setError(null)
     setSubmitting(true)
     try {
-      const res = await fetch("/api/applications/level-2", {
-        method: "PATCH",
-        headers: {
-          "Content-Type": "application/json",
-          Authorization: `Bearer ${localStorage.getItem("sc-access-token") ?? ""}`,
-        },
-        body: JSON.stringify({
-          clientId: user?.id,
-          step,
-          ...form,
-          level2Completed: step === 5,
-        }),
+      await api.patch("/applications/level-2", {
+        clientId: user?.id,
+        step,
+        ...form,
+        level2Completed: step === 5,
       })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error?.message ?? "Save failed.")
-        return
-      }
       setCompletedSteps((prev) => new Set([...prev, step]))
       setSaved(true)
       setTimeout(() => setSaved(false), 2000)
       if (step < STEPS.length) setStep((s) => s + 1)
-    } catch {
-      setError("Save failed. Try again.")
+    } catch (err) {
+      setError(
+        err instanceof ApiError ? err.message : err instanceof Error ? err.message : "Save failed. Try again.",
+      )
     } finally {
       setSubmitting(false)
     }

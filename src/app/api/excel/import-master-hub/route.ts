@@ -29,7 +29,15 @@ const MAX_FILE_SIZE = 10 * 1024 * 1024;
 
 function cellStr(cell: unknown): string {
   if (cell === null || cell === undefined) return "";
-  if (typeof cell === "object") return String(cell);
+  if (typeof cell === "object") {
+    const obj = cell as Record<string, unknown>;
+    for (const key of ["en", "value", "name", "title", "code", "label", "text"]) {
+      const v = obj[key];
+      if (typeof v === "string" && v.trim()) return v.trim();
+      if (typeof v === "number" && Number.isFinite(v)) return String(v);
+    }
+    return String(cell);
+  }
   return String(cell);
 }
 

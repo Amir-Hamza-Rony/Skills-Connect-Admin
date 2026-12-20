@@ -351,6 +351,13 @@ export function QualificationsPage() {
     return rn.includes("SUPER_ADMIN") || role === "SUPER_ADMIN" || perms.includes("qualifications.manage") || rn.includes("ADMIN") || role === "ADMIN"
   }
 
+  const canManageQualifications = () => {
+    const rn = user?.roleNames ?? []
+    const role = user?.role
+    const perms = user?.permissions ?? []
+    return rn.includes("SUPER_ADMIN") || role === "SUPER_ADMIN" || perms.includes("qualifications.manage") || rn.includes("ADMIN") || role === "ADMIN"
+  }
+
   async function onCreateScope() {
     setError(null)
     if (!scopeForm.issuingRtoId || !scopeForm.deliveryMode || scopeForm.trueRtoCost.trim() === "") {
@@ -471,14 +478,16 @@ export function QualificationsPage() {
             Qualifications
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Catalogue and licensing references Â· {visible.length} qualifications
+            Catalogue and licensing references · {visible.length} qualifications
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button onClick={() => setCreating(true)}>
-            Add qualification
-          </Button>
+          {canManageQualifications() && (
+            <Button onClick={() => setCreating(true)}>
+              Add qualification
+            </Button>
+          )}
         </div>
       </div>
 
@@ -569,34 +578,37 @@ export function QualificationsPage() {
             label: "Actions",
             render: (q) => (
               <div className="flex items-center gap-2">
+                {canManageQualifications() && (
+                  <>
+                    <Button
+                      variant="outline"
+                      onClick={() => {
+                        setCode(q.code)
+                        setTitle(q.title)
+                        setPkg(q.trainingPackage)
+                        setStatus(q.status)
+                        setIsBundle(q.isBundle ?? false)
+                        setBundledCodes(q.bundledCourseCodes ?? [])
+                        setDeliveryModes(q.deliveryModes ?? [])
+                        setNotes(q.notes ?? "")
+                        setComplaint(q.complaint ?? "")
+                        setEntryRequirement(q.entryRequirement ?? "")
+                        setPriceEntries(q.priceEntries ?? [])
+                        setEditing(q)
+                      }}
+                    >
+                      Edit
+                    </Button>
+                    <Button
+                      
+                      variant={q.status === "current" ? "destructive" : "default"}
+                      onClick={() => toggleStatus(q)}
+                    >
+                      {q.status === "current" ? "Supersede" : "Activate"}
+                    </Button>
+                  </>
+                )}
                 <Button
-                  variant="outline"
-                  onClick={() => {
-                    setCode(q.code)
-                    setTitle(q.title)
-                    setPkg(q.trainingPackage)
-                    setStatus(q.status)
-                    setIsBundle(q.isBundle ?? false)
-                    setBundledCodes(q.bundledCourseCodes ?? [])
-                    setDeliveryModes(q.deliveryModes ?? [])
-                    setNotes(q.notes ?? "")
-                    setComplaint(q.complaint ?? "")
-                    setEntryRequirement(q.entryRequirement ?? "")
-                    setPriceEntries(q.priceEntries ?? [])
-                    setEditing(q)
-                  }}
-                >
-                  Edit
-                </Button>
-                <Button
-                 
-                  variant={q.status === "current" ? "destructive" : "default"}
-                  onClick={() => toggleStatus(q)}
-                >
-                  {q.status === "current" ? "Supersede" : "Activate"}
-                </Button>
-                <Button
-                 
                   variant="outline"
                   onClick={() => setViewing(q)}
                 >
@@ -678,7 +690,7 @@ export function QualificationsPage() {
                 className={inputCls}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 pb-4">
               <label htmlFor="q-complaint" className="text-sm font-medium">Complaint</label>
               <select
                 id="q-complaint"
@@ -884,7 +896,7 @@ export function QualificationsPage() {
               <option value="true">Yes (e.g. dual qualification)</option>
             </select>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pt-4">
             <label htmlFor="q-deliveryModes" className="text-sm font-medium">
               Mode of Delivery
             </label>
@@ -1028,7 +1040,7 @@ export function QualificationsPage() {
                 className={inputCls}
               />
             </div>
-            <div className="space-y-1.5">
+            <div className="space-y-1.5 pb-4">
               <label htmlFor="eq-complaint" className="text-sm font-medium">Complaint</label>
 <select
                 id="q-complaint"
@@ -1234,7 +1246,7 @@ export function QualificationsPage() {
               <option value="true">Yes (e.g. dual qualification)</option>
             </select>
           </div>
-          <div className="space-y-1.5">
+          <div className="space-y-1.5 pt-4">
             <label htmlFor="eq-deliveryModes" className="text-sm font-medium">
               Mode of Delivery
             </label>
@@ -1443,7 +1455,7 @@ export function QualificationsPage() {
             <p className="text-sm text-muted-foreground">Loading scopes...</p>
           ) : viewScopes.length === 0 ? (
             <p className="text-sm text-muted-foreground">
-              No mapped RTO / RTO Partners for this qualification yet. Create scopes below.
+              No mapped RTOs or RTO Partners for this qualification yet. Create scopes below.
             </p>
           ) : null}
 

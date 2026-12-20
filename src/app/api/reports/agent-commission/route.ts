@@ -109,7 +109,7 @@ export const GET = withAuth("reports.view",
       (await collection("commission_payouts")).find({}).toArray(),
     ]);
 
-    const agentMap = new Map(agents.map((a: any) => [String(a._id), a.name]));
+    const agentMap = new Map(agents.map((a: any) => [String(a._id), a.name ?? a.email ?? "Unknown agent"]));
     const recordCurrencyById = new Map(
       records.map((rec: any) => [String(rec._id), String(rec.commissionCurrency || "AUD")]),
     );
@@ -138,7 +138,7 @@ export const GET = withAuth("reports.view",
 
       const row = byAgent.get(key) ?? {
         agentId,
-        agentName: String(agentMap.get(agentId) ?? agentId),
+        agentName: String(agentMap.get(agentId) ?? "Unknown agent"),
         eligibleDeals: 0,
         commissionEarned: 0,
         commissionCurrency: currency,
