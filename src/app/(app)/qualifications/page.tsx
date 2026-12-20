@@ -3,7 +3,7 @@ import { QualificationsPage } from "@/views/qualifications"
 
 export default function Page() {
   return (
-    <RequirePermission perm="qualifications.manage">
+    <RequirePermission perm="qualifications.view">
       <QualificationsPage />
     </RequirePermission>
   )

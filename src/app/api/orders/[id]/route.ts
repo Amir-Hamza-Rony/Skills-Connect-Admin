@@ -78,6 +78,8 @@ export const GET = withAuth("orders.view",
       // M1.4 (D2): canonical API-facing enrollment/channel fields.
       enrollmentCode: order.enrollmentCode ?? null,
       channelType: order.channel_type ?? null,
+      notes: order.notes ?? null,
+      statusReasonNote: order.statusReasonNote ?? null,
     };
     // --- Financial field masking ---
     if (auth.role === "SUPER_ADMIN" || auth.role === "ADMIN" ||

@@ -13,7 +13,7 @@ import { collection } from "@/lib/db";
 import { resolvePrimaryRole } from "@/lib/permissions";
 import type { RoleName } from "@/lib/types";
 
-const ALLOWED_ROLES: RoleName[] = ["SUPER_ADMIN", "ADMIN", "B2B_AGENT"];
+const ALLOWED_ROLES: RoleName[] = ["SUPER_ADMIN", "EXTERNAL_BROKER", "B2B_AGENT"];
 
 export const GET = withAuth(
   async (req: AuthedRequest) => {

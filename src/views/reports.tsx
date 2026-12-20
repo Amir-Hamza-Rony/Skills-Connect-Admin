@@ -15,17 +15,20 @@ import {
   type RevenueBySupplierGroup,
 } from "@/lib/queues"
 
-const aud = (n: number) => `AUD ${n.toLocaleString("en-AU")}`
+import { formatMoney } from "@/lib/money-format"
+import { safeString, humanizeEnum } from "@/lib/format"
+
+const aud = (n: number | null | undefined) => formatMoney(n, "AUD")
 
 interface FinanceReport {
   orders: number
   clients: number
-  invoiced: number
-  collected: number
-  outstanding: number
-  overdueAmount: number
+  invoiced: number | null
+  collected: number | null
+  outstanding: number | null
+  overdueAmount: number | null
   overdueCount: number
-  pipelineValue: number
+  pipelineValue: number | null
 }
 
 interface NameValue {
@@ -52,7 +55,7 @@ interface FunnelRow {
 interface AgeingBucket {
   label: string
   count: number
-  amount: number
+  amount: number | null
 }
 
 interface CollectionsMonth {
@@ -76,7 +79,7 @@ export function ReportsPage() {
   const [revenue, setRevenue] = useState<{ byQualification: NameValue[]; byAgent: NameValue[] } | null>(null)
   const [margin, setMargin] = useState<{ totals: MarginRow; byQualification: MarginRow[] } | null>(null)
   const [funnel, setFunnel] = useState<{ total: number; byStage: FunnelRow[]; conversionPercent: number } | null>(null)
-  const [ageing, setAgeing] = useState<{ totalOverdue: number; buckets: AgeingBucket[] } | null>(null)
+  const [ageing, setAgeing] = useState<{ totalOverdue: number | null; buckets: AgeingBucket[] } | null>(null)
   const [collections, setCollections] = useState<CollectionsMonth[] | null>(null)
   const [revMonth, setRevMonth] = useState<RevenueByMonthRow[] | null>(null)
   const [revSupplier, setRevSupplier] = useState<{
@@ -85,23 +88,41 @@ export function ReportsPage() {
   } | null>(null)
   const [docCompletion, setDocCompletion] = useState<DocumentCompletionRow[] | null>(null)
   const [certTime, setCertTime] = useState<CertificateCompletionTime | null>(null)
+  const [failedSections, setFailedSections] = useState<string[]>([])
 
   useEffect(() => {
     void (async () => {
       // allSettled (not all) so one failing report can never leave the page
       // stuck on the loading skeleton — every section degrades independently.
-      const [fin, rev, marg, fun, age, col, rm, rs, dc, ct] = await Promise.allSettled([
+      const labels = [
+        "Finance summary",
+        "Revenue by qualification/agent",
+        "Margin by qualification",
+        "Workflow funnel",
+        "Overdue ageing",
+        "Collections by month",
+        "Revenue by month",
+        "Revenue by supplier",
+        "Document completion",
+        "Certificate completion time",
+      ]
+      const results = await Promise.allSettled([
         api.get<FinanceReport>("/reports/finance"),
         api.get<{ byQualification: NameValue[]; byAgent: NameValue[] }>("/reports/revenue"),
         api.get<{ totals: MarginRow; byQualification: MarginRow[] }>("/reports/margin"),
         api.get<{ total: number; byStage: FunnelRow[]; conversionPercent: number }>("/reports/funnel"),
-        api.get<{ totalOverdue: number; buckets: AgeingBucket[] }>("/reports/ageing"),
+        api.get<{ totalOverdue: number | null; buckets: AgeingBucket[] }>("/reports/ageing"),
         api.get<{ months: CollectionsMonth[] }>("/reports/collections"),
         revenueByMonth(),
         revenueBySupplier(),
         documentCompletion(),
         certificateCompletionTime(),
       ])
+      const failed = results
+        .map((r, i) => (r.status === "rejected" ? labels[i] : null))
+        .filter((v): v is string => v !== null)
+      setFailedSections(failed)
+      const [fin, rev, marg, fun, age, col, rm, rs, dc, ct] = results
       const val = <T,>(r: PromiseSettledResult<T>, fallback: T): T =>
         r.status === "fulfilled" ? r.value : fallback
       setFinance(val(fin, { orders: 0, clients: 0, invoiced: 0, collected: 0, outstanding: 0, overdueAmount: 0, overdueCount: 0, pipelineValue: 0 }))
@@ -141,6 +162,13 @@ export function ReportsPage() {
         <Badge variant="success">Live data</Badge>
       </div>
 
+      {failedSections.length > 0 && (
+        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+          Some report sections could not be loaded and are shown with empty figures:{" "}
+          {failedSections.join(", ")}.
+        </div>
+      )}
+
       <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-4">
         <StatCard label="Pipeline value" value={aud(finance.pipelineValue)} />
         <StatCard label="Invoiced" value={aud(finance.invoiced)} />
@@ -156,7 +184,7 @@ export function ReportsPage() {
         <ReportCard title="Revenue by qualification">
           <Rows
             rows={revenue.byQualification.map((r) => ({
-              label: r.name,
+              label: safeString(r.name, "Unknown qualification"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}
@@ -166,7 +194,7 @@ export function ReportsPage() {
         <ReportCard title="Agent performance (sales)">
           <Rows
             rows={revenue.byAgent.map((r) => ({
-              label: r.name,
+              label: safeString(r.name, "Unknown agent"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}
@@ -176,7 +204,7 @@ export function ReportsPage() {
         <ReportCard title="Margin by qualification">
           <Rows
             rows={margin.byQualification.map((r) => ({
-              label: r.name,
+              label: safeString(r.name, "Unknown qualification"),
               detail: `${r.percent}% margin · ${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.margin),
             }))}
@@ -196,7 +224,7 @@ export function ReportsPage() {
         <ReportCard title="Enrolments by workflow stage">
           <Rows
             rows={funnel.byStage.map((s) => ({
-              label: s.stage,
+              label: humanizeEnum(s.stage),
               detail: `${s.percent}%`,
               value: String(s.count),
             }))}
@@ -229,7 +257,7 @@ export function ReportsPage() {
         <ReportCard title="Revenue by source agent">
           <Rows
             rows={revSupplier.bySourceAgent.map((r) => ({
-              label: r.name,
+              label: safeString(r.name, "Unknown source agent"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}
@@ -239,7 +267,7 @@ export function ReportsPage() {
         <ReportCard title="Revenue by RTO">
           <Rows
             rows={revSupplier.byRto.map((r) => ({
-              label: r.name,
+              label: safeString(r.name, "Unknown RTO"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}

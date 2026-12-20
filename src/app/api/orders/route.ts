@@ -25,21 +25,74 @@ function invalidId() {
   );
 }
 
+function escapeRegex(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+}
+
 export const GET = withAuth("orders.view",
   async (req) => {
     const authedReq = req as AuthedRequest;
     const auth = authedReq.auth!;
     const orders = await collection("orders");
     const { searchParams } = req.nextUrl;
-    const filter: Record<string, unknown> = {};
     const status = searchParams.get("status");
     const clientId = searchParams.get("clientId");
+    const qualificationId = searchParams.get("qualificationId");
+    const agentId = searchParams.get("agentId");
+    const rtoId = searchParams.get("rtoId");
+    const channelType = searchParams.get("channelType");
+    const paymentStatusFilter = searchParams.get("paymentStatus");
+    const search = (searchParams.get("search") ?? "").trim();
+    const pageParam = searchParams.get("page");
+    const pageSizeParam = searchParams.get("pageSize");
+    const wantsPaging = pageParam !== null || pageSizeParam !== null;
+
+    const filter: Record<string, unknown> = {};
+    const andClauses: Record<string, unknown>[] = [];
     if (status) filter.status = status;
     if (clientId) {
       const oid = safeObjectId(clientId);
       if (!oid) return invalidId();
       filter.clientId = oid;
     }
+    if (qualificationId) {
+      const oid = safeObjectId(qualificationId);
+      if (!oid) return invalidId();
+      filter.qualificationId = oid;
+    }
+    if (rtoId) {
+      const oid = safeObjectId(rtoId);
+      if (!oid) return invalidId();
+      filter.rtoId = oid;
+    }
+    if (agentId) {
+      const oid = safeObjectId(agentId);
+      if (!oid) return invalidId();
+      andClauses.push({ $or: [{ salesAgentId: oid }, { sourceAgentId: oid }] });
+    }
+    if (channelType) filter.channel_type = channelType;
+    if (search) {
+      const rx = { $regex: escapeRegex(search), $options: "i" };
+      const [matchingClients, matchingQuals] = await Promise.all([
+        (await collection("clients"))
+          .find({ $or: [{ legalName: rx }, { preferredName: rx }, { givenNames: rx }, { surname: rx }, { email: rx }] })
+          .project({ _id: 1 })
+          .toArray(),
+        (await collection("qualifications"))
+          .find({ $or: [{ code: rx }, { title: rx }] })
+          .project({ _id: 1 })
+          .toArray(),
+      ]);
+      const searchOr: Record<string, unknown>[] = [
+        { enrollmentCode: rx },
+        { clientId: { $in: matchingClients.map((c: any) => c._id) } },
+        { qualificationId: { $in: matchingQuals.map((q: any) => q._id) } },
+      ];
+      const oid = safeObjectId(search);
+      if (oid) searchOr.push({ _id: oid });
+      andClauses.push({ $or: searchOr });
+    }
+    if (andClauses.length) filter.$and = andClauses;
 
     // --- Data scoping: scoped roles only see orders they own ---
     // Fields bdc_id / b2b_agent_id / clientId are used for ownership.
@@ -82,8 +135,45 @@ export const GET = withAuth("orders.view",
     // SUPER_ADMIN, OPS_ADMIN, ACCOUNTS, ADMIN, EMPLOYEE see all (no filter added).
 
     const docs = await orders.find(filter).sort({ createdAt: -1 }).toArray();
-    return NextResponse.json({
-      orders: docs.map((o: any) => {
+
+    // Derive payment status server-side from invoices + payments so the
+    // Applications table never renders an empty status cell.
+    const orderOidList = docs.map((o: any) => o._id);
+    const [invoiceDocs, paymentDocs] = await Promise.all([
+      orderOidList.length
+        ? (await collection("invoices")).find({ orderId: { $in: orderOidList } }).toArray()
+        : [],
+      (await collection("payments")).find({}).toArray(),
+    ]);
+    const invoiceTotals = new Map<string, number>();
+    const invoiceOverdue = new Set<string>();
+    const now = Date.now();
+    for (const inv of invoiceDocs as any[]) {
+      if (inv.status === "Void") continue;
+      const key = String(inv.orderId);
+      invoiceTotals.set(key, (invoiceTotals.get(key) ?? 0) + Number(inv.total ?? 0));
+      const due = inv.dueDate ? new Date(inv.dueDate).getTime() : NaN;
+      if (Number.isFinite(due) && due < now && inv.status !== "Paid") invoiceOverdue.add(key);
+    }
+    const paidByOrder = new Map<string, number>();
+    for (const p of paymentDocs as any[]) {
+      if (p.status === "Void" || p.status === "Refunded") continue;
+      const key = String(p.orderId);
+      paidByOrder.set(key, (paidByOrder.get(key) ?? 0) + Number(p.allocatedAmount ?? 0));
+    }
+    const paymentStatusOf = (o: any): string => {
+      if (o.status === "Refunded") return "Refunded";
+      const key = String(o._id);
+      const billed = invoiceTotals.get(key) ?? 0;
+      const paid = paidByOrder.get(key) ?? 0;
+      if (billed > 0 && paid >= billed) return "Paid";
+      if (paid > 0) return "Part Paid";
+      if (invoiceOverdue.has(key)) return "Overdue";
+      return "Unpaid";
+    };
+
+    const mappedAll: Record<string, unknown>[] = docs.map((o: any) => {
+      {
         const item: Record<string, unknown> = {
           id: String(o._id),
           clientId: String(o.clientId),
@@ -92,6 +182,8 @@ export const GET = withAuth("orders.view",
           sourceAgentId: String(o.sourceAgentId),
           rtoId: String(o.rtoId),
           status: o.status,
+          evidenceStatus: o.evidenceStatus ?? "Not Started",
+          rtoSubmissionStatus: o.rtoSubmissionStatus ?? "Not Ready",
           sellingPrice: o.sellingPrice,
           otherCost: o.otherCost,
           currency: o.currency,
@@ -99,8 +191,12 @@ export const GET = withAuth("orders.view",
           priceListId: o.priceListId ? String(o.priceListId) : null,
           supplierRouteId: o.supplierRouteId ? String(o.supplierRouteId) : null,
           feeTotal: o.feeTotal,
-          certificateStatus: o.certificateStatus,
+          certificateStatus: o.certificateStatus ?? "Not Issued",
+          paymentStatus: paymentStatusOf(o),
           createdAt: o.createdAt,
+          updatedAt: o.updatedAt ?? o.createdAt ?? null,
+          history: Array.isArray(o.history) ? o.history : [],
+          notes: o.notes ?? null,
           bdc_id: o.bdc_id ?? null,
           b2b_agent_id: o.b2b_agent_id ?? null,
           // M1.4 (D2): canonical API-facing names for the stored fields.
@@ -133,8 +229,30 @@ export const GET = withAuth("orders.view",
         }
         // Security hotfix: sellingPrice is hidden from B2B_AGENT; BDC and
         // admins retain it. supplierCostSnapshot stays admin-only above.
-        return applyFinancialVisibility(auth, item);
-      }),
+        return applyFinancialVisibility(auth, item) as Record<string, unknown>;
+      }
+    });
+
+    const filteredAll = paymentStatusFilter
+      ? mappedAll.filter((o) => o.paymentStatus === paymentStatusFilter)
+      : mappedAll;
+
+    if (!wantsPaging) {
+      return NextResponse.json({
+        orders: filteredAll,
+        total: filteredAll.length,
+      });
+    }
+    const page = Math.max(1, Math.floor(Number(pageParam ?? 1)) || 1);
+    const pageSizeRaw = Math.floor(Number(pageSizeParam ?? 50)) || 50;
+    const pageSize = Math.min(Math.max(pageSizeRaw, 1), 200);
+    const start = (page - 1) * pageSize;
+    return NextResponse.json({
+      orders: filteredAll.slice(start, start + pageSize),
+      total: filteredAll.length,
+      page,
+      pageSize,
+      pages: Math.max(1, Math.ceil(filteredAll.length / pageSize)),
     });
   },
 );

@@ -105,6 +105,44 @@ export async function listPayments(orderId?: string): Promise<Payment[]> {
   return data.payments
 }
 
+export interface PaymentQuery {
+  orderId?: string
+  search?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface PaymentPage {
+  items: Payment[]
+  total: number
+  page: number
+  pageSize: number
+  pages: number
+}
+
+/** Server-side search, filtering and pagination for the Finance payments list. */
+export async function listPaymentsPage(q: PaymentQuery = {}): Promise<PaymentPage> {
+  const params = new URLSearchParams()
+  if (q.orderId) params.set("orderId", q.orderId)
+  if (q.search?.trim()) params.set("search", q.search.trim())
+  if (q.page) params.set("page", String(q.page))
+  if (q.pageSize) params.set("pageSize", String(q.pageSize))
+  const data = await api.get<{
+    payments: Payment[]
+    total: number
+    page: number
+    pageSize: number
+    pages: number
+  }>(`/payments${params.toString() ? `?${params.toString()}` : ""}`)
+  return {
+    items: data.payments,
+    total: data.total ?? data.payments.length,
+    page: data.page ?? 1,
+    pageSize: data.pageSize ?? data.payments.length,
+    pages: data.pages ?? 1,
+  }
+}
+
 export async function recordPayment(
   o: {
     orderId: string

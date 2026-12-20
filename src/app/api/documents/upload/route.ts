@@ -5,6 +5,7 @@
 import { NextResponse } from "next/server";
 import { withAuth, checkOrderAccess, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
+import { resolvePrimaryRole } from "@/lib/permissions";
 import { writeDocumentAccessLog } from "@/lib/audit";
 
 const ALLOWED: Record<string, { maxBytes: number }> = {
@@ -14,18 +15,55 @@ const ALLOWED: Record<string, { maxBytes: number }> = {
   "image/webp": { maxBytes: 10 * 1024 * 1024 },
   "text/csv": { maxBytes: 20 * 1024 * 1024 },
   "text/plain": { maxBytes: 5 * 1024 * 1024 },
+  // Applicant evidence checklists accept CV and work-sample files too.
+  "application/msword": { maxBytes: 10 * 1024 * 1024 },
+  "application/vnd.openxmlformats-officedocument.wordprocessingml.document": { maxBytes: 10 * 1024 * 1024 },
+  "video/mp4": { maxBytes: 100 * 1024 * 1024 },
+  "video/quicktime": { maxBytes: 100 * 1024 * 1024 },
 };
 
 export const POST = withAuth(
   async (req: AuthedRequest) => {
     const actor = (req as AuthedRequest).auth!;
     const formData = await req.formData();
-    const orderId = formData.get("orderId") as string;
-    const clientId = formData.get("clientId") as string;
+    let orderId = (formData.get("orderId") as string | null) ?? "";
+    let clientId = (formData.get("clientId") as string | null) ?? "";
     const type = formData.get("type") as string;
     const file = formData.get("file") as File;
 
-    if (!orderId || !clientId || !type || !file) {
+    if (!type || !file) {
+      return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Missing fields." } }, { status: 400 });
+    }
+
+    // Candidates may upload evidence before any order id is known to the client.
+    // Resolve their linked client record and most recent application server-side
+    // — never trust a client-supplied owner id.
+    if (resolvePrimaryRole(actor) === "CANDIDATE") {
+      if (!actor.clientId) {
+        return NextResponse.json(
+          { error: { code: "FORBIDDEN", message: "No applicant profile is linked to this account." } },
+          { status: 403 },
+        );
+      }
+      clientId = actor.clientId;
+      if (!orderId) {
+        const clientOidForLookup = safeObjectId(actor.clientId);
+        const latest = clientOidForLookup
+          ? await (await collection("orders"))
+              .find({ clientId: clientOidForLookup })
+              .sort({ createdAt: -1 })
+              .limit(1)
+              .toArray()
+          : [];
+        if (latest.length === 0) {
+          return NextResponse.json(
+            { error: { code: "BAD_REQUEST", message: "No application found yet — complete your application before uploading documents." } },
+            { status: 400 },
+          );
+        }
+        orderId = String(latest[0]._id);
+      }
+    } else if (!orderId || !clientId) {
       return NextResponse.json({ error: { code: "BAD_REQUEST", message: "Missing fields." } }, { status: 400 });
     }
 
@@ -62,10 +100,10 @@ export const POST = withAuth(
     }
 
     const docs = await collection("documents");
-    const existing = await docs.find({ orderId, type }).sort({ version: -1 }).limit(1).toArray();
+    const existing = await docs.find({ orderId: orderOid, type }).sort({ version: -1 }).limit(1).toArray();
     const nextVersion = existing.length > 0 ? (existing[0].version ?? 0) + 1 : 1;
 
-    await docs.updateMany({ orderId, type, status: { $ne: "Superseded" } }, { $set: { status: "Superseded" } });
+    await docs.updateMany({ orderId: orderOid, type, status: { $ne: "Superseded" } }, { $set: { status: "Superseded" } });
 
     const result = await docs.insertOne({
       orderId: orderOid,

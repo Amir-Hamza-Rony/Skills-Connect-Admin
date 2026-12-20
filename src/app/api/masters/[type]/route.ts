@@ -18,6 +18,7 @@ import {
   isValidDate,
 } from "@/lib/master-validation";
 import { generateDemoContact } from "@/lib/demo-contact";
+import { writeAudit } from "@/lib/audit";
 
 const PERMISSION_MAP: Record<string, string> = {
   qualifications: "qualifications.manage",
@@ -64,7 +65,8 @@ export const GET = withAuth(
   async (req: AuthedRequest, { params }: { params?: Promise<{ type?: string }> | { type?: string } | undefined }) => {
     const resolvedParams = await (params ?? {});
     const { type } = resolvedParams;
-    const perm = PERMISSION_MAP[String(type)];
+    // Read uses view permission; write uses manage permission (see POST below).
+    const perm = type === "qualifications" ? "qualifications.view" : PERMISSION_MAP[String(type)];
     if (!perm) {
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown master type." } }, { status: 404 });
     }
@@ -88,8 +90,12 @@ export const GET = withAuth(
         filter.$or = [{ code: regex }, { title: regex }];
       } else if (type === "rtos") {
         filter.$or = [{ legalName: regex }, { tradingName: regex }, { rtoCode: regex }];
+        // Never surface literal "[object Object]" garbage (e.g. the [OBJECT OBJECT] rtoCode) as a search hit.
+        filter.$nor = [{ rtoCode: { $regex: /\[object object\]/i } }];
       } else if (type === "agents") {
         filter.$or = [{ name: regex }, { contact: regex }];
+        // Never surface literal "[object Object]" garbage as a search hit.
+        filter.$nor = [{ name: { $regex: /\[object object\]/i } }, { contact: { $regex: /\[object object\]/i } }];
       } else if (type === "supplier-routes") {
         filter.$or = [
           { qualificationId: { $regex: regex, $options: "i" } },
@@ -128,7 +134,8 @@ export const POST = withAuth(
   async (req: AuthedRequest, { params }: { params?: Promise<{ type?: string }> | { type?: string } | undefined }) => {
     const resolvedParams = await (params ?? {});
     const { type } = resolvedParams;
-    const perm = PERMISSION_MAP[String(type)];
+    // Write uses manage permission; read uses view permission (see GET above).
+    const perm = type === "qualifications" ? "qualifications.manage" : PERMISSION_MAP[String(type)];
     if (!perm) {
       return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown master type." } }, { status: 404 });
     }
@@ -170,7 +177,7 @@ export const POST = withAuth(
           { status: 400 },
         );
       }
-      const result = await coll.insertOne({
+      const created = {
         code,
         title: String(body.title).trim(),
         trainingPackage: String(body.trainingPackage).trim(),
@@ -208,11 +215,18 @@ export const POST = withAuth(
           : [],
         createdAt: now,
         updatedAt: now,
-      } as any);
-      return NextResponse.json(
-        { id: String(result.insertedId), ...body, code },
-        { status: 201 },
-      );
+      };
+      const result = await coll.insertOne(created as any);
+      const id = String(result.insertedId);
+      await writeAudit({
+        actorId: (req as AuthedRequest).auth?.userId ?? null,
+        actorEmail: (req as AuthedRequest).auth?.email ?? null,
+        entityType: "qualification",
+        entityId: id,
+        action: "create",
+        after: { id, ...created },
+      });
+      return NextResponse.json({ id, ...created }, { status: 201 });
     }
 
     if (type === "rtos") {
@@ -229,7 +243,7 @@ export const POST = withAuth(
           { status: 400 },
         );
       }
-      const result = await coll.insertOne({
+      const created = {
         legalName: String(body.legalName).trim(),
         tradingName: String(body.tradingName).trim(),
         rtoCode,
@@ -249,11 +263,18 @@ export const POST = withAuth(
         accreditationNotes: body.accreditationNotes ? String(body.accreditationNotes).trim() || null : null,
         createdAt: now,
         updatedAt: now,
-      } as any);
-      return NextResponse.json(
-        { id: String(result.insertedId), ...body, rtoCode },
-        { status: 201 },
-      );
+      };
+      const result = await coll.insertOne(created as any);
+      const id = String(result.insertedId);
+      await writeAudit({
+        actorId: (req as AuthedRequest).auth?.userId ?? null,
+        actorEmail: (req as AuthedRequest).auth?.email ?? null,
+        entityType: "rto",
+        entityId: id,
+        action: "create",
+        after: { id, ...created },
+      });
+      return NextResponse.json({ id, ...created }, { status: 201 });
     }
 
     if (type === "agents") {
@@ -272,7 +293,7 @@ export const POST = withAuth(
           { status: 409 },
         );
       }
-      const result = await coll.insertOne({
+      const created = {
         name,
         type: agentType,
         contact,
@@ -286,11 +307,18 @@ export const POST = withAuth(
               : null,
         createdAt: now,
         updatedAt: now,
-      } as any);
-      return NextResponse.json(
-        { id: String(result.insertedId), name, type: agentType, contact },
-        { status: 201 },
-      );
+      };
+      const result = await coll.insertOne(created as any);
+      const id = String(result.insertedId);
+      await writeAudit({
+        actorId: (req as AuthedRequest).auth?.userId ?? null,
+        actorEmail: (req as AuthedRequest).auth?.email ?? null,
+        entityType: "agent",
+        entityId: id,
+        action: "create",
+        after: { id, ...created },
+      });
+      return NextResponse.json({ id, ...created }, { status: 201 });
     }
 
     if (type === "supplier-routes") {
@@ -383,7 +411,7 @@ export const POST = withAuth(
         );
       }
 
-      const result = await coll.insertOne({
+      const created = {
         qualificationId,
         sourceAgentId,
         rtoId,
@@ -394,11 +422,66 @@ export const POST = withAuth(
         status: "active",
         createdAt: now,
         updatedAt: now,
-      } as any);
-      return NextResponse.json(
-        { id: String(result.insertedId), wholesaleCost, status: "active" },
-        { status: 201 },
-      );
+      };
+      const result = await coll.insertOne(created as any);
+      const id = String(result.insertedId);
+      const responseRoute = {
+        id,
+        qualificationId: String(qualificationId),
+        sourceAgentId: String(sourceAgentId),
+        rtoId: String(rtoId),
+        wholesaleCost,
+        currency: "AUD",
+        effectiveFrom: created.effectiveFrom,
+        effectiveTo: created.effectiveTo,
+        status: "active" as const,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      };
+      await writeAudit({
+        actorId: (req as AuthedRequest).auth?.userId ?? null,
+        actorEmail: (req as AuthedRequest).auth?.email ?? null,
+        entityType: "supplier-route",
+        entityId: id,
+        action: "create",
+        after: responseRoute,
+      });
+
+      // A supplier route inherently links a Qualification to an RTO. Auto-create
+      // (or activate) the Qualification–RTO mapping so the user never has to
+      // discover three hidden prerequisites (mapping + supplier route + price
+      // entry) by trial and error before they can create an order.
+      const mappingColl = await collection("qualification-rto-mappings");
+      const existingMapping = await mappingColl.findOne({
+        qualificationId,
+        rtoId,
+      });
+      if (existingMapping) {
+        await mappingColl.updateOne(
+          { _id: existingMapping._id },
+          { $set: { status: "active", updatedAt: now } },
+        );
+      } else {
+        await mappingColl.insertOne({
+          qualificationId,
+          rtoId,
+          status: "active",
+          effectiveFrom: created.effectiveFrom,
+          effectiveTo: created.effectiveTo,
+          createdAt: now,
+          updatedAt: now,
+        });
+        await writeAudit({
+          actorId: (req as AuthedRequest).auth?.userId ?? null,
+          actorEmail: (req as AuthedRequest).auth?.email ?? null,
+          entityType: "qualification-rto-mapping",
+          entityId: String((await mappingColl.findOne({ qualificationId, rtoId }))?._id),
+          action: "create",
+          after: { qualificationId, rtoId, status: "active" },
+        });
+      }
+
+      return NextResponse.json(responseRoute, { status: 201 });
     }
 
     return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown master type." } }, { status: 404 });

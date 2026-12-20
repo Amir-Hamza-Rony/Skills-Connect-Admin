@@ -18,7 +18,7 @@ import {
   financeSummary,
   getPlan,
   listInvoices,
-  listPayments,
+  listPaymentsPage,
   listQBSync,
   qbStatusFor,
   recordPayment,
@@ -28,6 +28,7 @@ import {
   type FinanceSummary,
 } from "@/lib/fin-store"
 import { listClients, listOrders } from "@/lib/ops-store"
+import { formatDate } from "@/lib/format"
 import type {
   Client,
   Invoice,
@@ -79,7 +80,18 @@ export function FinancePage() {
   const [tab, setTab] = useState<"Invoices" | "Plans" | "Payments" | "QuickBooks">("Invoices")
 
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
-  const [payments, setPayments] = useState<Payment[]>([])
+  const [payments, setPayments] = useState<Payment[] | null>(null)
+  const [payTotal, setPayTotal] = useState(0)
+  const [payPage, setPayPage] = useState(1)
+  const [payPages, setPayPages] = useState(1)
+  const [paySearch, setPaySearch] = useState("")
+  const [debouncedPaySearch, setDebouncedPaySearch] = useState("")
+  const [payLoading, setPayLoading] = useState(false)
+  const [payError, setPayError] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [actionError, setActionError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const PAY_PAGE_SIZE = 50
   const [qbRows, setQbRows] = useState<QBSyncRecord[]>([])
   const [orders, setOrders] = useState<Order[]>([])
   const [clients, setClients] = useState<Client[]>([])
@@ -125,31 +137,93 @@ export function FinancePage() {
   }, [])
 
   useEffect(() => {
+    let cancelled = false
     void (async () => {
-      const [inv, o, c, s, pay, q] = await Promise.all([
-        listInvoices(),
-        listOrders(),
-        listClients(),
-        financeSummary(),
-        listPayments(),
-        listQBSync(),
-      ])
-      setInvoices(inv)
-      setOrders(o)
-      setClients(c)
-      setSummary(s)
-      setPayments(pay)
-      setQbRows(q)
-      const qbStatuses = await Promise.all(
-        inv.map((i) =>
-          qbStatusFor("invoice", i.id).then((status) => ({ id: i.id, status })),
-        ),
-      )
-      const m: Record<string, string> = {}
-      for (const { id, status } of qbStatuses) m[id] = status
-      setQbMap(m)
+      setLoadError(null)
+      try {
+        const [inv, o, c, s, q] = await Promise.all([
+          listInvoices(),
+          listOrders(),
+          listClients(),
+          financeSummary(),
+          listQBSync(),
+        ])
+        if (cancelled) return
+        setInvoices(inv)
+        setOrders(o)
+        setClients(c)
+        setSummary(s)
+        setQbRows(q)
+        const qbStatuses = await Promise.all(
+          inv.map((i) =>
+            qbStatusFor("invoice", i.id).then((status) => ({ id: i.id, status })),
+          ),
+        )
+        if (cancelled) return
+        const m: Record<string, string> = {}
+        for (const { id, status } of qbStatuses) m[id] = status
+        setQbMap(m)
+      } catch (err: any) {
+        if (cancelled) return
+        setLoadError(err?.message ?? "Finance data could not be loaded.")
+      }
     })()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
+
+  // Payments tab: server-side search + pagination.
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedPaySearch(paySearch.trim()), 300)
+    return () => clearTimeout(t)
+  }, [paySearch])
+
+  useEffect(() => {
+    if (tab !== "Payments") return
+    let cancelled = false
+    setPayLoading(true)
+    setPayError(null)
+    void (async () => {
+      try {
+        const res = await listPaymentsPage({
+          search: debouncedPaySearch || undefined,
+          page: payPage,
+          pageSize: PAY_PAGE_SIZE,
+        })
+        if (cancelled) return
+        setPayments(res.items)
+        setPayTotal(res.total)
+        setPayPages(res.pages)
+      } catch (err: any) {
+        if (cancelled) return
+        setPayments([])
+        setPayTotal(0)
+        setPayPages(1)
+        setPayError(err?.message ?? "Payments could not be loaded.")
+      } finally {
+        if (!cancelled) setPayLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, debouncedPaySearch, payPage, reloadKey])
+
+  async function reloadPayments() {
+    try {
+      const res = await listPaymentsPage({
+        search: debouncedPaySearch || undefined,
+        page: payPage,
+        pageSize: PAY_PAGE_SIZE,
+      })
+      setPayments(res.items)
+      setPayTotal(res.total)
+      setPayPages(res.pages)
+    } catch (err: any) {
+      setPayError(err?.message ?? "Payments could not be loaded.")
+    }
+  }
 
   const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
   const orderById = useMemo(() => new Map(orders.map((o) => [o.id, o])), [orders])
@@ -157,7 +231,13 @@ export function FinancePage() {
   const summaryCurrency = summary?.currencyBreakdown[0]?.currency
 
   async function refreshPlans(orderId: string) {
-    setActivePlan((await getPlan(orderId)) ?? null)
+    try {
+      setActionError(null)
+      const p = await getPlan(orderId)
+      setActivePlan(p ?? null)
+    } catch (err: any) {
+      setActionError(err?.message ?? "Payment plan could not be loaded.")
+    }
   }
 
   async function onCreateInvoice(e: FormEvent) {
@@ -196,6 +276,8 @@ export function FinancePage() {
       setInvTotal("")
       setInvIssue("")
       setInvDue("")
+    } catch (err: any) {
+      setFormError(err?.message ?? "Invoice could not be created.")
     } finally {
       setSaving(false)
     }
@@ -228,7 +310,7 @@ export function FinancePage() {
         },
         actor,
       )
-      setPayments((prev) => [created, ...prev])
+      await reloadPayments()
       setQbRows(await listQBSync())
       setInvoices(await listInvoices())
       setSummary(await financeSummary())
@@ -256,7 +338,7 @@ export function FinancePage() {
     setRefunding(true)
     try {
       const updated = await refundPayment(refundTarget.id, actor, refundReason.trim() || undefined)
-      setPayments((prev) => prev.map((x) => (x.id === updated.id ? updated : x)))
+      await reloadPayments()
       setSummary(await financeSummary())
       setRefundTarget(null)
       setRefundReason("")
@@ -268,41 +350,64 @@ export function FinancePage() {
   }
 
   async function onRetryQB(r: QBSyncRecord) {
-    const updated = await retryQBSync(r.entityType, r.entityId, actor)
-    setQbRows((prev) => prev.map((x) => (x.entityType === updated.entityType && x.entityId === updated.entityId ? updated : x)))
-    setInvoices(await listInvoices())
+    setActionError(null)
+    try {
+      const updated = await retryQBSync(r.entityType, r.entityId, actor)
+      setQbRows((prev) => prev.map((x) => (x.entityType === updated.entityType && x.entityId === updated.entityId ? updated : x)))
+      setInvoices(await listInvoices())
+    } catch (err: any) {
+      setActionError(err?.message ?? "QuickBooks retry failed.")
+    }
   }
 
   const canRetryQB = hasPermission(permissions, "qb.retry")
 
   async function onVoid(inv: Invoice) {
-    const updated = await voidInvoice(inv.id, actor)
-    setInvoices((prev) => prev?.map((x) => (x.id === updated.id ? updated : x)) ?? null)
-    setSummary(await financeSummary())
+    setActionError(null)
+    try {
+      const updated = await voidInvoice(inv.id, actor)
+      setInvoices((prev) => prev?.map((x) => (x.id === updated.id ? updated : x)) ?? null)
+      setSummary(await financeSummary())
+    } catch (err: any) {
+      setActionError(err?.message ?? "Invoice could not be voided.")
+    }
   }
 
   async function onCreatePlan() {
     if (!planOrder) return
-    const existing = await getPlan(planOrder)
-    if (existing) {
-      setActivePlan(existing)
-      return
+    setActionError(null)
+    try {
+      const existing = await getPlan(planOrder)
+      if (existing) {
+        setActivePlan(existing)
+        return
+      }
+      const order = orderById.get(planOrder)
+      const created = await createPlan(planOrder, order?.sellingPrice ?? 0, actor)
+      setActivePlan(created)
+    } catch (err: any) {
+      setActionError(err?.message ?? "Payment plan could not be created.")
     }
-    const order = orderById.get(planOrder)
-    const created = await createPlan(planOrder, order?.sellingPrice ?? 0, actor)
-    setActivePlan(created)
   }
 
   async function onAddInstalment(e: FormEvent) {
     e.preventDefault()
     if (!activePlan) return
     const amount = Number(instAmount)
-    if (!instDue || !Number.isFinite(amount) || amount <= 0) return
-    const updated = await addInstalment(activePlan.id, instDue, amount, actor)
-    setActivePlan(updated)
-    setAddingInst(false)
-    setInstDue("")
-    setInstAmount("")
+    if (!instDue || !Number.isFinite(amount) || amount <= 0) {
+      setActionError("Due date and a positive amount are required.")
+      return
+    }
+    setActionError(null)
+    try {
+      const updated = await addInstalment(activePlan.id, instDue, amount, actor)
+      setActivePlan(updated)
+      setAddingInst(false)
+      setInstDue("")
+      setInstAmount("")
+    } catch (err: any) {
+      setActionError(err?.message ?? "Instalment could not be added.")
+    }
   }
 
   const tabs = ["Invoices", "Plans", "Payments", "QuickBooks"] as const
@@ -318,6 +423,22 @@ export function FinancePage() {
         </div>
         <Badge variant="success">Live data</Badge>
       </div>
+
+      {(loadError || actionError) && (
+        <div role="alert" className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          <span className="text-destructive">{loadError ?? actionError}</span>
+          <div className="flex gap-2">
+            {loadError && (
+              <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+                Retry
+              </Button>
+            )}
+            <Button size="sm" variant="ghost" onClick={() => { setLoadError(null); setActionError(null) }}>
+              Dismiss
+            </Button>
+          </div>
+        </div>
+      )}
 
       {summary && (
         <div className="space-y-2 pt-4">
@@ -398,14 +519,18 @@ export function FinancePage() {
                   {
                     key: "order",
                     label: "Enrolment",
-                    render: (i) => (
-                      <Link href={`/orders/${i.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
-                        {clientById.get(orderById.get(i.orderId)?.clientId ?? "")?.legalName ?? i.orderId}
-                      </Link>
-                    ),
+                    render: (i) => {
+                      const ord = orderById.get(i.orderId)
+                      const name = clientById.get(ord?.clientId ?? "")?.legalName
+                      return (
+                        <Link href={`/orders/${i.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
+                          {name ?? (ord?.enrollmentCode ? `Enrolment ${ord.enrollmentCode}` : "Unknown enrolment")}
+                        </Link>
+                      )
+                    },
                   },
                   { key: "total", label: "Total", render: (i) => <span className="tabular-nums">{formatMoney(i.total, i.currency)}</span> },
-                  { key: "dueDate", label: "Due", render: (i) => <span className="tabular-nums">{i.dueDate}</span> },
+                  { key: "dueDate", label: "Due", render: (i) => <span className="whitespace-nowrap tabular-nums">{formatDate(i.dueDate)}</span> },
                   { key: "status", label: "Status", render: (i) => <InvoiceBadge status={i.status} /> },
                   { key: "qb", label: "QuickBooks", render: (i) => <QBBadge status={qbMap[i.id] ?? "Not Synced"} /> },
                   {
@@ -433,7 +558,9 @@ export function FinancePage() {
                 value={planOrder}
                 options={orders.map((o) => ({
                   id: o.id,
-                  label: clientById.get(o.clientId)?.legalName ?? o.id,
+                  label:
+                    clientById.get(o.clientId)?.legalName ??
+                    (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
                   secondaryText: formatMoney(o.sellingPrice, o.currency),
                 }))}
                 onChange={(v) => {
@@ -460,9 +587,9 @@ export function FinancePage() {
               <DataTable
                 rows={activePlan.instalments.map((x) => ({ ...x, id: x.id }))}
                 emptyMessage="Plan has no instalments — add the first one."
-                rowLabel={(x) => `${x.dueDate} ${x.amount}`}
+                rowLabel={(x) => `${formatDate(x.dueDate)} ${x.amount}`}
                 columns={[
-                  { key: "dueDate", label: "Due date" },
+                  { key: "dueDate", label: "Due date", render: (x) => <span className="whitespace-nowrap tabular-nums">{formatDate(x.dueDate)}</span> },
                   { key: "amount", label: "Amount", render: (x) => <span className="tabular-nums">{formatMoney(x.amount, orderById.get(activePlan.orderId)?.currency)}</span> },
                   { key: "paidAmount", label: "Paid", render: (x) => <span className="tabular-nums">{formatMoney(x.paidAmount, orderById.get(activePlan.orderId)?.currency)}</span> },
                   {
@@ -493,21 +620,52 @@ export function FinancePage() {
               </Button>
             }
           >
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+              <input
+                aria-label="Search payments"
+                type="search"
+                value={paySearch}
+                onChange={(e) => {
+                  setPaySearch(e.target.value)
+                  setPayPage(1)
+                }}
+                placeholder="Search reference, method, status or order…"
+                className={`${inputCls} sm:max-w-sm`}
+              />
+              <span className="text-xs text-muted-foreground">
+                {payLoading ? "Loading…" : `${payments?.length ?? 0} of ${payTotal} payments`}
+              </span>
+            </div>
+            {payError && (
+              <div role="alert" className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+                <span className="text-destructive">{payError}</span>
+                <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+                  Retry
+                </Button>
+              </div>
+            )}
+            {!payments ? (
+              <Skeleton className="h-64 w-full" aria-label="Loading payments" />
+            ) : (
             <DataTable<Payment>
               rows={payments}
               emptyMessage="No payments recorded yet."
-              rowLabel={(p) => `${p.reference} ${p.amount}`}
+              rowLabel={(p) => `${p.reference || p.id} ${p.amount}`}
               columns={[
-                { key: "date", label: "Date", render: (p) => <span className="tabular-nums">{p.date}</span> },
-                { key: "reference", label: "Reference" },
+                { key: "date", label: "Date", render: (p) => <span className="whitespace-nowrap tabular-nums">{formatDate(p.date)}</span> },
+                { key: "reference", label: "Reference", render: (p) => p.reference || "—" },
                 {
                   key: "order",
                   label: "Enrolment",
-                  render: (p) => (
-                    <Link href={`/orders/${p.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
-                      {clientById.get(orderById.get(p.orderId)?.clientId ?? "")?.legalName ?? p.orderId}
-                    </Link>
-                  ),
+                  render: (p) => {
+                    const ord = orderById.get(p.orderId)
+                    const name = clientById.get(ord?.clientId ?? "")?.legalName
+                    return (
+                      <Link href={`/orders/${p.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
+                        {name ?? (ord?.enrollmentCode ? `Enrolment ${ord.enrollmentCode}` : "Unknown enrolment")}
+                      </Link>
+                    )
+                  },
                 },
                 { key: "method", label: "Method" },
                 { key: "amount", label: "Amount", render: (p) => <span className="font-medium tabular-nums">{formatMoney(p.amount, p.currency)}</span> },
@@ -547,6 +705,22 @@ export function FinancePage() {
                 },
               ]}
             />
+            )}
+            {payPages > 1 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">
+                  Page {payPage} of {payPages} · {payTotal} payments
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={payPage <= 1 || payLoading} onClick={() => setPayPage((p) => Math.max(1, p - 1))}>
+                    Previous
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={payPage >= payPages || payLoading} onClick={() => setPayPage((p) => Math.min(payPages, p + 1))}>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </TabPanel>
         )}
 
@@ -559,9 +733,35 @@ export function FinancePage() {
             <DataTable
               rows={qbRows.map((r) => ({ ...r, id: `${r.entityType}-${r.entityId}` }))}
               emptyMessage="Nothing queued for sync."
-              rowLabel={(r) => `${r.entityType} ${r.entityId}`}
+              rowLabel={(r) => {
+                if (r.entityType === "invoice") {
+                  const inv = invoices?.find((i) => i.id === r.entityId)
+                  return inv ? `Invoice ${inv.invoiceNumber}` : "Invoice"
+                }
+                const pay = payments?.find((p) => p.id === r.entityId)
+                return pay ? `Payment ${pay.reference || "No reference"}` : "Payment"
+              }}
               columns={[
-                { key: "entity", label: "Entity", render: (r) => <span className="text-xs">{r.entityType} · <code>{r.entityId}</code></span> },
+                {
+                  key: "entity",
+                  label: "Entity",
+                  render: (r) => {
+                    if (r.entityType === "invoice") {
+                      const inv = invoices?.find((i) => i.id === r.entityId)
+                      return (
+                        <span className="text-xs">
+                          Invoice · {inv ? inv.invoiceNumber : "Unknown invoice"}
+                        </span>
+                      )
+                    }
+                    const pay = payments?.find((p) => p.id === r.entityId)
+                    return (
+                      <span className="text-xs">
+                        Payment · {pay ? pay.reference || "No reference" : "Unknown payment"}
+                      </span>
+                    )
+                  },
+                },
                 { key: "idempotencyKey", label: "Idempotency key", render: (r) => <code className="text-xs">{r.idempotencyKey}</code> },
                 { key: "status", label: "Status", render: (r) => <QBBadge status={r.status} /> },
                 { key: "attempts", label: "Attempts", render: (r) => <span className="tabular-nums">{r.attempts}</span> },
@@ -599,10 +799,14 @@ export function FinancePage() {
             <div className="space-y-1.5">
               <label htmlFor="pay-order" className="text-sm font-medium">Enrolment</label>
               <SearchableSelect
+                id="pay-order"
+                aria-label="Enrolment"
                 value={payOrder}
                 options={orders.map((o) => ({
                   id: o.id,
-                  label: clientById.get(o.clientId)?.legalName ?? o.id,
+                  label:
+                    clientById.get(o.clientId)?.legalName ??
+                    (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
                   secondaryText: formatMoney(o.sellingPrice, o.currency),
                 }))}
                 onChange={(v) => {
@@ -616,6 +820,8 @@ export function FinancePage() {
             <div className="space-y-1.5">
               <label htmlFor="pay-inv" className="text-sm font-medium">Invoice (optional)</label>
               <SearchableSelect
+                id="pay-inv"
+                aria-label="Invoice"
                 value={payInvoice}
                 options={(invoices ?? [])
                   .filter((i) => !payOrder || i.orderId === payOrder)
@@ -673,11 +879,11 @@ export function FinancePage() {
         title="Refund Payment"
         description={`7-day return policy — refund eligible within ${RETURN_WINDOW_DAYS} days of payment.`}
       >
-        <form onSubmit={(e) => { e.preventDefault(); handleRefundConfirm() }} className="space-y-3">
+        <form onSubmit={(e) => { e.preventDefault(); void handleRefundConfirm() }} className="space-y-3">
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Payment</label>
             <p className="text-sm text-muted-foreground">
-              {refundTarget?.reference} · {formatMoney(refundTarget?.amount ?? 0, refundTarget?.currency ?? "AUD")} · {refundTarget?.date}
+              {refundTarget?.reference || "—"} · {formatMoney(refundTarget?.amount ?? 0, refundTarget?.currency ?? "AUD")} · {formatDate(refundTarget?.date)}
             </p>
           </div>
           <div className="space-y-1.5">
@@ -715,10 +921,14 @@ export function FinancePage() {
           <div className="space-y-1.5">
             <label htmlFor="inv-order" className="text-sm font-medium">Enrolment</label>
             <SearchableSelect
+              id="inv-order"
+              aria-label="Enrolment"
               value={invOrder}
               options={orders.map((o) => ({
                 id: o.id,
-                label: clientById.get(o.clientId)?.legalName ?? o.id,
+                label:
+                  clientById.get(o.clientId)?.legalName ??
+                  (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
                 secondaryText: formatMoney(o.sellingPrice, o.currency),
               }))}
               onChange={(e) => setInvOrder(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}

@@ -86,12 +86,12 @@ export const GET = withAuth(
       const amount = Number(o.snapTrueRtoCost ?? 0)
       return {
         orderId: String(o._id),
-        rtoId: String(o.rtoId),
-        rtoName: (rto.legalName ?? rto.tradingName ?? o.rtoId) as string,
+        rtoId: o.rtoId != null ? String(o.rtoId) : "",
+        rtoName: (rto.legalName ?? rto.tradingName ?? "Unassigned RTO") as string,
         qualificationId: String(o.qualificationId),
-        qualification: (qual.code ?? qual.title ?? o.qualificationId) as string,
+        qualification: (qual.code ?? qual.title ?? "Unqualified") as string,
         applicantId: String(o.clientId),
-        applicant: (client.legalName ?? o.clientId) as string,
+        applicant: (client.legalName ?? "Unknown applicant") as string,
         amountPayable: amount,
         currency: o.currency ?? "AUD",
         status: o.status,
@@ -128,13 +128,61 @@ export const GET = withAuth(
       ).values(),
     ).sort((a: RtoTotal, b: RtoTotal) => b.total - a.total)
 
-    const grandTotal = items.reduce((s: number, i: BillItem) => s + i.amountPayable, 0)
+    const grandTotal = items.reduce((s: number, i: BillItem) => s + (Number.isFinite(i.amountPayable) ? i.amountPayable : 0), 0)
+
+    const params = req.nextUrl.searchParams
+    const search = (params.get("search") ?? "").trim().toLowerCase()
+    const status = (params.get("status") ?? "").trim()
+    const pageParam = params.get("page")
+    const pageSizeParam = params.get("pageSize")
+    const wantsPaging = pageParam !== null || pageSizeParam !== null
+
+    let filtered = items
+    if (search) {
+      filtered = filtered.filter((i) =>
+        [i.rtoName, i.qualification, i.applicant, i.orderId, i.rtoId]
+          .filter((v) => v != null)
+          .some((v) => String(v).toLowerCase().includes(search)),
+      )
+    }
+    if (status) filtered = filtered.filter((i) => i.status === status)
+
+    const filteredTotals: RtoTotal[] = Array.from(
+      new Map(
+        filtered
+          .filter((i) => i.amountPayable > 0)
+          .reduce((acc: Map<string, RtoTotal>, i: BillItem) => {
+            const cur = acc.get(i.rtoId) ?? {
+              rtoId: i.rtoId,
+              rtoName: i.rtoName,
+              total: 0,
+              count: 0,
+            }
+            cur.total += i.amountPayable
+            cur.count += 1
+            acc.set(i.rtoId, cur)
+            return acc
+          }, new Map<string, RtoTotal>()),
+      ).values(),
+    ).sort((a: RtoTotal, b: RtoTotal) => b.total - a.total)
+    const filteredGrand = filtered.reduce(
+      (s: number, i: BillItem) => s + (Number.isFinite(i.amountPayable) ? i.amountPayable : 0),
+      0,
+    )
+
+    const page = Math.max(1, Math.floor(Number(pageParam ?? 1)) || 1)
+    const pageSize = Math.min(Math.max(Math.floor(Number(pageSizeParam ?? 50)) || 50, 1), 200)
+    const paged = wantsPaging ? filtered.slice((page - 1) * pageSize, page * pageSize) : filtered
 
     return NextResponse.json({
-      items,
-      totalsByRto,
-      grandTotal,
-      count: items.length,
+      items: paged,
+      totalsByRto: filteredTotals,
+      grandTotal: filteredGrand,
+      count: filtered.length,
+      total: filtered.length,
+      page: wantsPaging ? page : 1,
+      pageSize: wantsPaging ? pageSize : filtered.length,
+      pages: wantsPaging ? Math.max(1, Math.ceil(filtered.length / pageSize)) : 1,
     });
   },
 );

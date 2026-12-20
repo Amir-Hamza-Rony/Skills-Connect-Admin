@@ -53,7 +53,7 @@ export default function ApplicantDashboard() {
       try {
         setLoading(true)
         const data = await api.get<{ items: Application[] }>("/applications")
-        if (!cancelled) setApplications(data.items ?? [])
+        if (!cancelled) setApplications(data?.items ?? [])
       } catch (err: any) {
         if (!cancelled) setError(err?.message ?? "Unable to load applications.")
       } finally {

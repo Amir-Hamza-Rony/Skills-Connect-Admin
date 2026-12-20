@@ -20,6 +20,8 @@ import {
   updatePriceList,
 } from "@/lib/store"
 import type { PriceCategory, PriceList, Qualification } from "@/lib/types"
+import { formatDate } from "@/lib/format"
+import { formatMoney } from "@/lib/money-format"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -52,23 +54,37 @@ export function PriceListsPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState<string | null>(null)
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const { toasts, addToast, dismissToast } = useToast()
 
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats])
 
   useEffect(() => {
+    let cancelled = false
+    setLoadError(null)
     void (async () => {
-      const [r, q, c] = await Promise.all([
-        listPriceLists(),
-        listQualifications(),
-        listPriceCategories(),
-      ])
-      setRows(r)
-      setQuals(q)
-      setCats(c)
+      try {
+        const [r, q, c] = await Promise.all([
+          listPriceLists(),
+          listQualifications(),
+          listPriceCategories(),
+        ])
+        if (cancelled) return
+        setRows(r)
+        setQuals(q)
+        setCats(c)
+      } catch (err) {
+        if (cancelled) return
+        setRows([])
+        setLoadError(err instanceof Error ? err.message : "Price lists could not be loaded.")
+      }
     })()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
 
   const visible = useMemo(() => {
     const list = rows ?? []
@@ -209,11 +225,23 @@ export function PriceListsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => { setError(null); setCreating(true) }}>
             Add price list
           </Button>
         </div>
       </div>
+
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <span className="text-destructive">{loadError}</span>
+          <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
 
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="relative w-full md:w-64">
@@ -226,6 +254,7 @@ export function PriceListsPage() {
           />
         </div>
         <SearchableSelect
+          aria-label="Filter by qualification"
           value={qualFilter}
           options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
           onChange={(v) => setQualFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
@@ -233,6 +262,7 @@ export function PriceListsPage() {
           className={inputCls}
         />
         <SearchableSelect
+          aria-label="Filter by price category"
           value={catFilter}
           options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
           onChange={(v) => setCatFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
@@ -272,7 +302,15 @@ export function PriceListsPage() {
               return c ? `${c.code} — ${c.name}` : "—"
             },
           },
-          { key: "amount", label: "Amount", render: (p) => `${p.amount} ${p.currency}` },
+          {
+            key: "amount",
+            label: "Amount",
+            render: (p) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {formatMoney(p.amount, p.currency)}
+              </span>
+            ),
+          },
           {
             key: "status",
             label: "Status",
@@ -285,7 +323,12 @@ export function PriceListsPage() {
           {
             key: "effective",
             label: "Effective",
-            render: (p) => `${p.effectiveFrom} → ${p.effectiveTo ?? "present"}`,
+            render: (p) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {formatDate(p.effectiveFrom)} →{" "}
+                {p.effectiveTo ? formatDate(p.effectiveTo) : "present"}
+              </span>
+            ),
           },
           {
             key: "actions",
@@ -332,6 +375,8 @@ export function PriceListsPage() {
             <div className="space-y-1.5">
               <label htmlFor="pl-qual" className="text-sm font-medium">Qualification</label>
               <SearchableSelect
+                id="pl-qual"
+                aria-label="Qualification"
                 value={qualificationId}
                 options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
                 onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
@@ -341,6 +386,8 @@ export function PriceListsPage() {
             <div className="space-y-1.5">
               <label htmlFor="pl-cat" className="text-sm font-medium">Price category</label>
               <SearchableSelect
+                id="pl-cat"
+                aria-label="Price category"
                 value={priceCategoryId}
                 options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
                 onChange={(v) => setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}

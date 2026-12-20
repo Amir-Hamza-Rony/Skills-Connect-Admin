@@ -17,6 +17,9 @@ interface Hit {
   to: string
 }
 
+const text = (value: unknown): string =>
+  typeof value === "string" ? value : value == null ? "" : String(value)
+
 /** Global search across clients, orders, invoices, qualifications (Spec §13). */
 export function GlobalSearch() {
   const [open, setOpen] = useState(false)
@@ -25,22 +28,40 @@ export function GlobalSearch() {
   const [orders, setOrders] = useState<Order[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [quals, setQuals] = useState<Qualification[]>([])
+  const [loading, setLoading] = useState(false)
+  const [loadError, setLoadError] = useState<string | null>(null)
 
   useEffect(() => {
     if (!open) return
+    let cancelled = false
+    setLoading(true)
+    setLoadError(null)
     void (async () => {
-      const [c, o, i, q] = await Promise.all([
+      // Load each source independently: a 403 on one (e.g. /invoices for some
+      // roles) must not reject the whole search or crash the dialog.
+      const [c, o, i, q] = await Promise.allSettled([
         listClients(),
         listOrders(),
         listInvoices(),
         listQualifications(),
       ])
-      setClients(c)
-      setOrders(o)
-      setInvoices(i)
-      setQuals(q)
+      if (cancelled) return
+      const failed: string[] = []
+      if (c.status === "fulfilled") setClients(c.value ?? [])
+      else failed.push("applicants")
+      if (o.status === "fulfilled") setOrders(o.value ?? [])
+      else failed.push("enrolments")
+      if (i.status === "fulfilled") setInvoices(i.value ?? [])
+      else failed.push("invoices")
+      if (q.status === "fulfilled") setQuals(q.value ?? [])
+      else failed.push("qualifications")
+      if (failed.length) setLoadError(`Some sources could not be searched: ${failed.join(", ")}.`)
+      setLoading(false)
     })()
-  }, [open ])
+    return () => {
+      cancelled = true
+    }
+  }, [open])
 
   // Ctrl/Cmd+K opens search from anywhere.
   useEffect(() => {
@@ -60,27 +81,42 @@ export function GlobalSearch() {
     const out: Hit[] = []
     for (const c of clients) {
       const phone = primaryPhone(c)
-      const given = (c.givenNames ?? "").trim()
-      const surname = (c.surname ?? "").trim()
-      const displayName = given ? (surname ? `${given} ${surname}` : given) : surname || c.legalName || c.preferredName
-      const searchable = [displayName, c.legalName, c.preferredName, phone, c.email]
+      const given = text(c.givenNames).trim()
+      const surname = text(c.surname).trim()
+      const displayName =
+        given ? (surname ? `${given} ${surname}` : given) : surname || text(c.legalName) || text(c.preferredName)
+      const searchable = [displayName, c.legalName, c.preferredName, phone, c.email].map(text)
       if (searchable.some((f) => f.toLowerCase().includes(q))) {
-        out.push({ kind: "Applicant", label: displayName || c.legalName, sub: `${phone || c.email}`, to: `/clients/${c.id}` })
+        out.push({
+          kind: "Applicant",
+          label: displayName || text(c.legalName) || "Unnamed applicant",
+          sub: phone || text(c.email) || "—",
+          to: `/clients/${c.id}`,
+        })
       }
     }
     for (const o of orders) {
-      if (o.id.toLowerCase().includes(q)) {
-        out.push({ kind: "Enrolment", label: `Enrolment ${o.id}`, sub: o.status, to: `/orders/${o.id}` })
+      const hay = [text(o.id), text(o.enrollmentCode)].filter(Boolean).join(" ").toLowerCase()
+      if (hay.includes(q)) {
+        out.push({ kind: "Enrolment", label: `Enrolment ${o.id}`, sub: text(o.status) || "—", to: `/orders/${o.id}` })
       }
     }
     for (const i of invoices) {
-      if (i.invoiceNumber.toLowerCase().includes(q)) {
-        out.push({ kind: "Invoice", label: i.invoiceNumber, sub: i.status, to: "/finance" })
+      const num = text(i.invoiceNumber)
+      if (num.toLowerCase().includes(q)) {
+        out.push({ kind: "Invoice", label: num, sub: text(i.status) || "—", to: "/finance" })
       }
     }
     for (const qu of quals) {
-      if (qu.code.toLowerCase().includes(q) || qu.title.toLowerCase().includes(q)) {
-        out.push({ kind: "Qualification", label: qualificationLabel(qu), sub: qu.industry, to: "/qualifications" })
+      const code = text(qu.code)
+      const title = text(qu.title)
+      if (code.toLowerCase().includes(q) || title.toLowerCase().includes(q)) {
+        out.push({
+          kind: "Qualification",
+          label: qualificationLabel(qu),
+          sub: text(qu.industry) || "—",
+          to: "/qualifications",
+        })
       }
     }
     return out.slice(0, 12)
@@ -107,9 +143,14 @@ export function GlobalSearch() {
           aria-label="Search query"
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
+        {loadError && (
+          <p role="status" className="pt-2 text-xs text-amber-600 dark:text-amber-400">
+            {loadError}
+          </p>
+        )}
         <ul className="max-h-72 overflow-y-auto pt-3">
           {hits.map((h, i) => (
-            <li key={i}>
+            <li key={`${h.kind}-${h.to}-${i}`}>
               <Link
                 href={h.to}
                 onClick={() => setOpen(false)}
@@ -123,7 +164,10 @@ export function GlobalSearch() {
               </Link>
             </li>
           ))}
-          {query.trim().length >= 2 && hits.length === 0 && (
+          {loading && query.trim().length >= 2 && (
+            <li className="px-2 py-6 text-center text-sm text-muted-foreground">Searching…</li>
+          )}
+          {!loading && query.trim().length >= 2 && hits.length === 0 && (
             <li className="px-2 py-6 text-center text-sm text-muted-foreground">
               No matches.
             </li>

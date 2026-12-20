@@ -271,6 +271,7 @@ export type Permission =
   | "rto.manage"
   | "agents.manage"
   | "qualifications.manage"
+  | "qualifications.view"
   | "pricing.manage"
   | "documents.view"
   | "documents.review"
@@ -562,6 +563,8 @@ export interface Order {
   commissionAmount?: number | null
   /** Status reason note mandatory for ON_HOLD / CANCELLED. */
   statusReasonNote?: string | null
+  /** Free-text enrolment notes (editable via PATCH /api/orders/[id]). */
+  notes?: string | null
   /** Additive M2 fields — optional so existing applications remain valid. */
   countryOfOrigin?: string | null
   leadSource?: string | null
@@ -767,6 +770,7 @@ export interface PriceCategory {
   name: string
   description: string | null
   status: PriceCategoryStatus
+  channel: "B2B" | "B2C" | null
   createdAt: string
   updatedAt: string
 }

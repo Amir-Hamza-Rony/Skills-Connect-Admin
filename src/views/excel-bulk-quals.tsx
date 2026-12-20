@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ToastItem, useToast } from "@/components/toast"
+import { uploadFile } from "@/lib/api"
 
 export function ExcelBulkQualsPage() {
   const [uploading, setUploading] = useState(false)
@@ -25,21 +26,17 @@ export function ExcelBulkQualsPage() {
       try {
         const formData = new FormData()
         formData.append("file", file)
-        const res = await fetch("/api/excel/bulk-quals", {
-          method: "POST",
-          body: formData,
+        const data = await uploadFile<{
+          created: number
+          skipped: number
+          errors: Array<{ row: number; message: string }>
+        }>("/excel/bulk-quals", formData)
+        setResult(data)
+        addToast({
+          title: "Qualification bulk import complete",
+          description: `${data.created} qualifications created. ${data.skipped} skipped.`,
+          variant: "success",
         })
-        const data = await res.json()
-        if (!res.ok) {
-          setError(data?.error?.message ?? "Bulk qualification import failed.")
-        } else {
-          setResult(data)
-          addToast({
-            title: "Qualification bulk import complete",
-            description: `${data.created} qualifications created. ${data.skipped} skipped.`,
-            variant: "success",
-          })
-        }
       } catch (err: any) {
         setError(err?.message ?? "Bulk qualification import failed.")
       } finally {

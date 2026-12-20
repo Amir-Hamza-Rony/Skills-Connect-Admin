@@ -1,18 +1,11 @@
 import { RequirePermission } from "@/components/require-auth"
 import { RtosPage } from "@/views/rtos"
-import { Tabs } from "@/components/ui/tabs"
+import { ProviderTabs } from "@/components/provider-tabs"
 
 export default function Page() {
   return (
     <RequirePermission perm="rto.manage">
-      <Tabs
-        tabs={[
-          { label: "RTOs", href: "/provider/rtos" },
-          { label: "RTO Partner", href: "/provider/rpl-partners" },
-          { label: "Enrolment Kits", href: "/provider/enrolment-kits" },
-        ]}
-        aria-label="RTOs & Partners sections"
-      />
+      <ProviderTabs />
       <RtosPage />
     </RequirePermission>
   )

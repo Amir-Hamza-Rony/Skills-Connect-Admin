@@ -68,7 +68,10 @@ export const GET = withAuth("reports.view",
     const rtos = await collection("rtos");
     const rtoRows = await rtos.find().toArray();
     const rtoMap = new Map<string, string>(
-      rtoRows.map((r: any) => [String(r._id), r.legalName]),
+      rtoRows.map((r: any) => [
+        String(r._id),
+        r.legalName ?? r.tradingName ?? r.rtoCode ?? r.name ?? "Unassigned RTO",
+      ]),
     );
 
     const orders = await collection("orders");
@@ -81,7 +84,7 @@ export const GET = withAuth("reports.view",
     const byRto = new Map<string, { completed: number; totalDays: number }>();
     for (const oRaw of completedOrders) {
       const o = oRaw as any;
-      const name = rtoMap.get(String(o.rtoId)) ?? String(o.rtoId);
+      const name = rtoMap.get(String(o.rtoId)) ?? "Unassigned RTO";
       const row = byRto.get(name) ?? { completed: 0, totalDays: 0 };
       row.completed += 1;
       row.totalDays += Math.round(

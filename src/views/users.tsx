@@ -271,6 +271,7 @@ export function UsersPage() {
               <input
                 id="create-email"
                 type="email"
+                autoComplete="off"
                 value={createDraft.email}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   setCreateDraft((d) => ({ ...d, email: e.target.value }))
@@ -284,6 +285,7 @@ export function UsersPage() {
               <label className="block text-xs font-medium text-muted-foreground">Name</label>
               <input
                 id="create-name"
+                autoComplete="off"
                 value={createDraft.name}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   setCreateDraft((d) => ({ ...d, name: e.target.value }))
@@ -298,6 +300,7 @@ export function UsersPage() {
               <input
                 id="create-phone"
                 type="tel"
+                autoComplete="off"
                 value={createDraft.phone}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   setCreateDraft((d) => ({ ...d, phone: e.target.value }))
@@ -312,6 +315,7 @@ export function UsersPage() {
               <input
                 id="create-password"
                 type="password"
+                autoComplete="new-password"
                 value={createDraft.password}
                 onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                   setCreateDraft((d) => ({ ...d, password: e.target.value }))
@@ -328,7 +332,8 @@ export function UsersPage() {
             <input
               id="create-agency-name"
               type="text"
-              value={createDraft.agency_name}
+              autoComplete="off"
+                value={createDraft.agency_name}
               onChange={(e: React.ChangeEvent<HTMLInputElement>) =>
                 setCreateDraft((d) => ({ ...d, agency_name: e.target.value }))
               }

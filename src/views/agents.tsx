@@ -14,6 +14,7 @@ import {
 } from "@/lib/store"
 import type { Agent, AgentType } from "@/lib/types"
 import { cn } from "@/lib/utils"
+import { safeString } from "@/lib/format"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -194,7 +195,7 @@ export function AgentsPage() {
         emptyMessage="No agents match the current filters."
         rowLabel={agentLabel}
         columns={[
-          { key: "name", label: "Name" },
+          { key: "name", label: "Name", render: (a) => <span>{safeString(a.name, "—")}</span> },
           {
             key: "type",
             label: "Type",

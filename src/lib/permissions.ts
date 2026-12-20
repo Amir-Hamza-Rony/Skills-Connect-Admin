@@ -87,6 +87,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     "orders.view",
     "documents.view",
     "reports.view",
+    "qualifications.view",
   ],
   CANDIDATE: [
     "clients.view",
@@ -129,6 +130,7 @@ export const ROLE_PERMISSIONS: Record<RoleName, Permission[]> = {
     "orders.view",
     "documents.view",
     "reports.view",
+    "qualifications.view",
   ],
   EMPLOYEE: [
     "clients.view",

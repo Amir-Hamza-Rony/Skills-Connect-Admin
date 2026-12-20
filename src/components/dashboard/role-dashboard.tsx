@@ -22,6 +22,7 @@ import {
   type DashboardFilters,
   type DashboardKpi,
 } from "@/lib/dashboard"
+import { roleDisplayName } from "@/lib/store"
 import { resolvePrimaryRole } from "@/lib/permissions"
 import type { RoleName } from "@/lib/types"
 
@@ -454,7 +455,7 @@ export function RoleDashboard() {
         <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
           <div>
             <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{config.title}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">{config.subtitle} · {role}</p>
+            <p className="mt-0.5 text-sm text-muted-foreground">{config.subtitle} · {roleDisplayName(role)}</p>
             {data && (
               <p className="mt-1 text-xs text-slate-500">
                 {data.scope.scoped ? "Scoped to your assignments" : "Business-wide scope"} · {data.scope.orders} enrolments · updated {new Date(data.generatedAt).toLocaleTimeString()}

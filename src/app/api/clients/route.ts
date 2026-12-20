@@ -18,21 +18,46 @@ import {
   normalizeOptionalString,
   referencedClientExists,
   toPublicClient,
-} from "@/lib/client-validation";
+} from "@/lib/client-validation"
+import { unobject } from "@/lib/format";
 
 export const GET = withAuth("clients.view",
   async (req) => {
     const auth = (req as AuthedRequest).auth!;
     const clientsColl = await collection("clients");
-    const search = req.nextUrl.searchParams.get("search") ?? "";
+    const search = req.nextUrl.searchParams.get("search")?.trim() ?? "";
+    const pageParam = req.nextUrl.searchParams.get("page");
+    const pageSizeParam = req.nextUrl.searchParams.get("pageSize");
+    const wantsPaging = pageParam !== null || pageSizeParam !== null;
     const filter: Record<string, unknown> = {};
     if (search) {
-      filter.$or = [
-        { legalName: { $regex: search, $options: "i" } },
-        { preferredName: { $regex: search, $options: "i" } },
-        { givenNames: { $regex: search, $options: "i" } },
-        { surname: { $regex: search, $options: "i" } },
-        { email: { $regex: search, $options: "i" } },
+      const escape = (v: string) => v.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
+      filter.$and = search
+        .split(/\s+/)
+        .filter(Boolean)
+        .slice(0, 5)
+        .map((term) => {
+          const rx = { $regex: escape(term), $options: "i" };
+          return {
+            $or: [
+              { legalName: rx },
+              { preferredName: rx },
+              { givenNames: rx },
+              { surname: rx },
+              { email: rx },
+              { phone: rx },
+            ],
+          };
+        });
+      // Never let a literal "[object Object]" garbage value be a search hit,
+      // so searching "object" does not surface the 18 rows that carry it.
+      filter.$nor = [
+        { legalName: { $regex: /\[object object\]/i } },
+        { preferredName: { $regex: /\[object object\]/i } },
+        { givenNames: { $regex: /\[object object\]/i } },
+        { surname: { $regex: /\[object object\]/i } },
+        { email: { $regex: /\[object object\]/i } },
+        { phone: { $regex: /\[object object\]/i } },
       ];
     }
     const docs = await clientsColl.find(filter).sort({ createdAt: -1 }).toArray();
@@ -44,15 +69,19 @@ export const GET = withAuth("clients.view",
       ? docs
       : docs.filter((c: any) => checkClientAccess(auth, c, accessibleClientIds));
 
+    const page = Math.max(1, Math.floor(Number(pageParam ?? 1)) || 1);
+    const pageSize = Math.min(Math.max(Math.floor(Number(pageSizeParam ?? 50)) || 50, 1), 200);
+    const paged = wantsPaging ? scoped.slice((page - 1) * pageSize, page * pageSize) : scoped;
+
     return NextResponse.json({
-      clients: scoped.map((c: any) => ({
+      clients: paged.map((c: any) => ({
         id: String(c._id),
         legalName: c.legalName,
         preferredName: c.preferredName,
         // M2 canonical name fields.
         givenNames: c.givenNames ?? null,
         surname: c.surname ?? null,
-        email: c.email,
+        email: unobject(c.email),
         phone: c.phone,
         status: c.status,
         sourceAgentId: c.sourceAgentId ?? null,
@@ -69,6 +98,10 @@ export const GET = withAuth("clients.view",
         citizenResident: c.citizenResident ?? null,
         services: c.services ?? null,
       })),
+      total: scoped.length,
+      page: wantsPaging ? page : 1,
+      pageSize: wantsPaging ? pageSize : scoped.length,
+      pages: wantsPaging ? Math.max(1, Math.ceil(scoped.length / pageSize)) : 1,
     });
   },
 );

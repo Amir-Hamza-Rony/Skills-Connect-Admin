@@ -3,17 +3,18 @@
 import { useEffect } from "react"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
+import { ROLE_PORTAL, resolvePrimaryRole } from "@/lib/permissions"
 
 /**
- * Dashboard entry point — redirects to the role-specific dedicated dashboard.
+ * Dashboard entry point — redirects to the role's permitted portal.
  *
- * After login, all users land here first and are immediately routed to the
- * dashboard matching their assigned role:
- *   SUPER_ADMIN → /dashboard/super-admin
- *   ADMIN       → /dashboard/admin
- *   B2B_AGENT   → /dashboard/b2b-agent
- *   BDC         → /dashboard/bdc-agent
- *   EMPLOYEE    → /dashboard/employee
+ * Canonical roles (and their legacy aliases, normalised by
+ * `resolvePrimaryRole`) map to the five portals defined in `ROLE_PORTAL`:
+ *   SUPER_ADMIN (ADMIN)      → /admin
+ *   OPS_ADMIN / ACCOUNTS     → /ops  (EMPLOYEE aliases to OPS_ADMIN)
+ *   SALES_BDC (BDC)          → /sales
+ *   EXTERNAL_BROKER (B2B)    → /partner
+ *   CANDIDATE                → /applicant
  */
 export function Dashboard() {
   const { user, authLoading } = useAuth()
@@ -21,22 +22,10 @@ export function Dashboard() {
 
   useEffect(() => {
     if (authLoading || !user) return
-    const roleNames = user.roleNames ?? []
-    if (roleNames.includes("SUPER_ADMIN")) {
-      router.replace("/dashboard/super-admin")
-    } else if (roleNames.includes("ADMIN")) {
-      router.replace("/dashboard/admin")
-    } else if (roleNames.includes("B2B_AGENT")) {
-      router.replace("/dashboard/b2b-agent")
-    } else if (roleNames.includes("BDC")) {
-      router.replace("/dashboard/bdc-agent")
-    } else if (roleNames.includes("EMPLOYEE")) {
-      router.replace("/dashboard/employee")
-    } else {
-      router.replace("/dashboard/employee")
-    }
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    const target = role ? ROLE_PORTAL[role] : "/login"
+    router.replace(target || "/login")
   }, [authLoading, user, router])
 
-  if (authLoading || !user) return null
   return null
 }
