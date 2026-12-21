@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Input } from "@/components/ui/input"
@@ -12,15 +13,21 @@ import {
   createEnrolmentKit,
   deleteEnrolmentKit,
   listEnrolmentKits,
+  listQualifications,
+  listRtos,
+  qualificationLabel,
+  rtoLabel,
   updateEnrolmentKit,
 } from "@/lib/store"
-import type { EnrolmentKit } from "@/lib/types"
+import type { EnrolmentKit, Qualification, Rto } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
 export function EnrolmentKitsPage() {
   const [rows, setRows] = useState<EnrolmentKit[] | null>(null)
+  const [qualifications, setQualifications] = useState<Qualification[]>([])
+  const [rtos, setRtos] = useState<Rto[]>([])
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<EnrolmentKit | null>(null)
   const [search, setSearch] = useState("")
@@ -36,10 +43,26 @@ export function EnrolmentKitsPage() {
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleteKitTarget, setDeleteKitTarget] = useState<EnrolmentKit | null>(null)
 
   useEffect(() => {
-    void (async () => setRows(await listEnrolmentKits()))()
+    void (async () => {
+      const [kits, quals, rtoList] = await Promise.all([
+        listEnrolmentKits(),
+        listQualifications(),
+        listRtos(),
+      ])
+      setRows(kits)
+      setQualifications(quals)
+      setRtos(rtoList)
+    })()
   }, [])
+
+  const qualById = useMemo(
+    () => new Map(qualifications.map((q) => [q.id, q])),
+    [qualifications],
+  )
+  const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
 
   const visible = useMemo(() => {
     const list = rows ?? []
@@ -109,14 +132,23 @@ export function EnrolmentKitsPage() {
     }
   }
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this enrolment kit?")) return
+  function onDelete(id: string) {
+    const kit = rows?.find((r) => r.id === id) ?? null
+    if (kit) setDeleteKitTarget(kit)
+  }
+
+  async function confirmDeleteKit() {
+    const kit = deleteKitTarget
+    if (!kit) return
     setSaving(true)
+    setError(null)
     try {
-      await deleteEnrolmentKit(id)
-      setRows((prev) => (prev ? prev.filter((r) => r.id !== id) : prev))
+      await deleteEnrolmentKit(kit.id)
+      setRows((prev) => (prev ? prev.filter((r) => r.id !== kit.id) : prev))
+      setDeleteKitTarget(null)
     } catch (err: any) {
       setError(err?.message ?? "Failed to delete enrolment kit.")
+      throw err
     } finally {
       setSaving(false)
     }
@@ -183,12 +215,20 @@ export function EnrolmentKitsPage() {
           {
             key: "qualificationId",
             label: "Qualification",
-            render: (k) => <span className="text-muted-foreground">{k.qualificationId}</span>,
+            render: (k) => (
+              <span className="text-muted-foreground">
+                {qualificationLabel(qualById.get(k.qualificationId))}
+              </span>
+            ),
           },
           {
             key: "issuingRtoId",
             label: "Issuing RTO",
-            render: (k) => <span className="text-muted-foreground">{k.issuingRtoId}</span>,
+            render: (k) => (
+              <span className="text-muted-foreground">
+                {rtoLabel(rtoById.get(k.issuingRtoId))}
+              </span>
+            ),
           },
           {
             key: "contentType",
@@ -440,6 +480,20 @@ export function EnrolmentKitsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteKitTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteKitTarget(null)
+        }}
+        onConfirm={confirmDeleteKit}
+        title="Delete enrolment kit"
+        description="Delete this enrolment kit? This cannot be undone."
+        confirmLabel="Delete kit"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

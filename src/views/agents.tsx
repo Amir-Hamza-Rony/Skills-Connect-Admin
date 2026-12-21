@@ -3,18 +3,21 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   agentLabel,
   createAgent,
+  deleteAgent,
   listAgents,
   updateAgent,
 } from "@/lib/store"
 import type { Agent, AgentType } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { safeString } from "@/lib/format"
+import { recoverNameFromContact, unobject } from "@/lib/format"
+import { useToast } from "@/components/toast"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -39,6 +42,7 @@ const TYPE_LABEL: Record<AgentType, string> = {
 }
 
 export function AgentsPage() {
+  const { addToast } = useToast()
   const [rows, setRows] = useState<Agent[] | null>(null)
   const [tab, setTab] = useState<AgentType | "all">("all")
   const [search, setSearch] = useState("")
@@ -50,6 +54,8 @@ export function AgentsPage() {
   const [commission, setCommission] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingAgentId, setDeletingAgentId] = useState<string | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<Agent | null>(null)
 
   useEffect(() => {
     void (async () => setRows(await listAgents()))()
@@ -57,9 +63,13 @@ export function AgentsPage() {
 
   const visible = useMemo(() => {
     const list = rows ?? []
+    const q = search.trim().toLowerCase()
     return list.filter((a) => {
       if (tab !== "all" && a.type !== tab) return false
-      if (search && !a.name.toLowerCase().includes(search.toLowerCase())) return false
+      if (q) {
+        const haystack = `${recoverNameFromContact(a.name, "")} ${unobject(a.contact, "")}`.toLowerCase()
+        if (!haystack.includes(q)) return false
+      }
       return true
     })
   }, [rows, tab, search])
@@ -72,10 +82,35 @@ export function AgentsPage() {
       setRows((prev) =>
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
+      addToast({ title: "Agent status updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update agent status.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteAgentRecord(a: Agent) {
+    setDeleteTarget(a)
+  }
+
+  async function confirmDeleteAgent() {
+    const a = deleteTarget
+    if (!a) return
+    setDeletingAgentId(a.id)
+    setError(null)
+    try {
+      await deleteAgent(a.id)
+      setRows((prev) => prev?.filter((r) => r.id !== a.id) ?? null)
+      setDeleteTarget(null)
+      addToast({ title: "Agent deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete agent.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingAgentId(null)
     }
   }
 
@@ -101,8 +136,10 @@ export function AgentsPage() {
       setContact("")
       setCommission("")
       setType("sales_closing")
+      addToast({ title: "Agent created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create agent. The name and contact may already exist.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -127,8 +164,10 @@ export function AgentsPage() {
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
       setEditing(null)
+      addToast({ title: "Agent updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update agent. The name and contact may already exist.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -195,13 +234,13 @@ export function AgentsPage() {
         emptyMessage="No agents match the current filters."
         rowLabel={agentLabel}
         columns={[
-          { key: "name", label: "Name", render: (a) => <span>{safeString(a.name, "—")}</span> },
+          { key: "name", label: "Name", render: (a) => <span>{recoverNameFromContact(a.name, "—")}</span> },
           {
             key: "type",
             label: "Type",
             render: (a) => <Badge variant={TYPE_BADGE[a.type]}>{TYPE_LABEL[a.type]}</Badge>,
           },
-          { key: "contact", label: "Contact" },
+          { key: "contact", label: "Contact", render: (a) => <span>{unobject(a.contact, "—")}</span> },
           { key: "commissionRule", label: "Commission rule" },
           {
             key: "active",
@@ -237,6 +276,14 @@ export function AgentsPage() {
                   onClick={() => toggleActive(a)}
                 >
                   {a.active ? "Deactivate" : "Activate"}
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteAgentRecord(a)}
+                  disabled={deletingAgentId === a.id}
+                >
+                  {deletingAgentId === a.id ? "Deleting…" : "Delete"}
                 </Button>
               </div>
             ),
@@ -387,6 +434,24 @@ export function AgentsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => {
+          if (deletingAgentId) return
+          setDeleteTarget(null)
+        }}
+        onConfirm={confirmDeleteAgent}
+        title="Delete agent"
+        description={
+          deleteTarget
+            ? `Delete agent "${recoverNameFromContact(deleteTarget.name, "—")}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete agent"
+        variant="destructive"
+        loading={deletingAgentId !== null}
+      />
     </div>
   )
 }

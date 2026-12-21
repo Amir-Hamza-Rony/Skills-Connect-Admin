@@ -1,4 +1,5 @@
 import { api, uploadFile, downloadFile, ApiError } from "@/lib/api"
+import { safeString, safeStringChain } from "@/lib/format"
 import {
   DOC_CHECKLISTS,
   type Client,
@@ -29,6 +30,10 @@ import {
 export async function listClients(): Promise<Client[]> {
   const data = await api.get<{ clients: Client[] }>("/clients")
   return data.clients
+}
+
+export async function deleteClient(id: string): Promise<void> {
+  await api.delete<{ ok: boolean }>(`/clients/${id}`)
 }
 
 export interface PageResult<T> {
@@ -90,6 +95,10 @@ export async function listOrders(clientId?: string): Promise<Order[]> {
   const query = clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""
   const data = await api.get<{ orders: Order[] }>(`/orders${query}`)
   return data.orders
+}
+
+export async function deleteOrder(id: string): Promise<void> {
+  await api.delete<{ ok: boolean }>(`/orders/${id}`)
 }
 
 export interface OrderQuery {
@@ -198,6 +207,18 @@ export const grossMargin = (o: Order) =>
     : NaN
 
 /* ---------- Client contact/address helpers (Spec §4B) ---------- */
+
+/**
+ * Display-safe applicant label from the canonical name fields, never a raw id
+ * or a contact-string / [object Object] leak. Returns "—" when unavailable.
+ */
+export function clientDisplayName(c: Client | null | undefined): string {
+  if (!c) return "—"
+  const given = safeString(c.givenNames, "")
+  const surname = safeString(c.surname, "")
+  const full = [given, surname].filter(Boolean).join(" ").trim()
+  return safeStringChain("—", full, c.legalName, c.preferredName)
+}
 
 /** The client's primary phone/whatsapp contact value ("" when none). */
 export function primaryPhone(c: Client): string {

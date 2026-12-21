@@ -402,7 +402,7 @@ export function PriceMatrixImportPage() {
                     <ul className="text-xs list-disc list-inside space-y-1">
                       {importResult.imported.map((imp: { rowIndex: number; id: string; qualificationId: string; rtoId: string; sourceAgentId: string; wholesaleCost: number }) => (
                         <li key={imp.id}>
-                          {imp.qualificationId} → {imp.rtoId} @ {formatCurrency(imp.wholesaleCost)}
+                          Route {imp.id.slice(-8)} @ {formatCurrency(imp.wholesaleCost)}
                         </li>
                       ))}
                     </ul>

@@ -3,13 +3,16 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
+import { useToast } from "@/components/toast"
 import {
   agentLabel,
   createRoute,
+  deleteRoute,
   expireRoute,
   listAgents,
   listQualifications,
@@ -17,6 +20,7 @@ import {
   listRtos,
   qualificationLabel,
   rtoLabel,
+  updateRoute,
 } from "@/lib/store"
 import type { Agent, Qualification, Rto, SupplierRoute } from "@/lib/types"
 import { ApiError } from "@/lib/api"
@@ -34,12 +38,16 @@ const aud = (n: number | null | undefined) => formatMoney(n, "AUD")
  * preserves it; old orders keep their snapshots (Spec §4G).
  */
 export function PricingPage() {
+  const { addToast } = useToast()
   // The actor is taken from the access token by the server; no client-side id is sent.
   const [routes, setRoutes] = useState<SupplierRoute[] | null>(null)
   const [quals, setQuals] = useState<Qualification[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
   const [rtos, setRtos] = useState<Rto[]>([])
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<SupplierRoute | null>(null)
+  const [deleteTarget, setDeleteTarget] = useState<SupplierRoute | null>(null)
+  const [deletingId, setDeletingId] = useState<string | null>(null)
   const [qualificationId, setQualificationId] = useState("")
   const [sourceAgentId, setSourceAgentId] = useState("")
   const [rtoId, setRtoId] = useState("")
@@ -88,38 +96,105 @@ export function PricingPage() {
     [agents],
   )
 
-  async function onCreate(e: FormEvent) {
-    e.preventDefault()
+  function resetForm() {
+    setQualificationId("")
+    setSourceAgentId("")
+    setRtoId("")
+    setCost("")
+    setFrom("")
+    setError(null)
+  }
+
+  function closeRouteForm() {
+    setCreating(false)
+    setEditing(null)
+    resetForm()
+  }
+
+  function startEdit(r: SupplierRoute) {
+    setCreating(false)
+    setEditing(r)
+    setError(null)
+    setQualificationId(r.qualificationId)
+    setSourceAgentId(r.sourceAgentId)
+    setRtoId(r.rtoId)
+    setCost(String(r.wholesaleCost))
+    setFrom(r.effectiveFrom ? String(r.effectiveFrom).slice(0, 10) : "")
+  }
+
+  function readForm() {
     setError(null)
     const amount = Number(cost)
     if (!qualificationId || !sourceAgentId || !rtoId || !from) {
       setError("Qualification, source agent, RTO, and effective date are required.")
-      return
+      return null
     }
     if (!Number.isFinite(amount) || amount < 0) {
       setError("Wholesale cost must be a non-negative number.")
-      return
+      return null
     }
+    return { qualificationId, sourceAgentId, rtoId, wholesaleCost: amount, effectiveFrom: from }
+  }
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault()
+    const payload = readForm()
+    if (!payload) return
     setSaving(true)
     try {
       const created = await createRoute({
-        qualificationId,
-        sourceAgentId,
-        rtoId,
-        wholesaleCost: amount,
+        ...payload,
         currency: "AUD",
-        effectiveFrom: from,
         effectiveTo: null,
         status: "active",
       })
       setRoutes((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setCost("")
-      setFrom("")
+      resetForm()
+      addToast({ title: "Supplier route created", variant: "success" })
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : err?.message ?? "Supplier route could not be created.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function onUpdate(e: FormEvent) {
+    e.preventDefault()
+    if (!editing) return
+    const payload = readForm()
+    if (!payload) return
+    setSaving(true)
+    try {
+      const updated = await updateRoute(editing.id, payload)
+      setRoutes((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null)
+      closeRouteForm()
+      addToast({ title: "Supplier route updated", variant: "success" })
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : err?.message ?? "Supplier route could not be updated.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  async function confirmDeleteRoute() {
+    const target = deleteTarget
+    if (!target) return
+    setDeletingId(target.id)
+    setError(null)
+    try {
+      await deleteRoute(target.id)
+      setRoutes((prev) => prev?.filter((r) => r.id !== target.id) ?? null)
+      setDeleteTarget(null)
+      addToast({ title: "Supplier route deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : err?.message ?? "Supplier route could not be deleted.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingId(null)
     }
   }
 
@@ -131,6 +206,7 @@ export function PricingPage() {
       const updated = await expireRoute(expiring.id)
       setRoutes((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null)
       setExpiring(null)
+      addToast({ title: "Supplier route expired", variant: "success" })
     } catch (err: any) {
       setExpireError(err instanceof ApiError ? err.message : err?.message ?? "Supplier route could not be expired.")
     } finally {
@@ -160,7 +236,7 @@ export function PricingPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => { setEditing(null); resetForm(); setCreating(true) }}>
             Add route
           </Button>
         </div>
@@ -179,23 +255,23 @@ export function PricingPage() {
         rows={routes}
         emptyMessage="No supplier routes yet — add the first one."
         rowLabel={(r) =>
-          `${qualById.get(r.qualificationId)?.code ?? "?"} / ${agentById.get(r.sourceAgentId)?.name ?? "?"} / ${rtoById.get(r.rtoId)?.tradingName ?? "?"}`
+          `${qualificationLabel(qualById.get(r.qualificationId))} / ${agentLabel(agentById.get(r.sourceAgentId))} / ${rtoLabel(rtoById.get(r.rtoId))}`
         }
         columns={[
           {
             key: "qualification",
             label: "Qualification",
-            render: (r) => qualById.get(r.qualificationId)?.code ?? "—",
+            render: (r) => qualificationLabel(qualById.get(r.qualificationId)),
           },
           {
             key: "source",
             label: "Source agent",
-            render: (r) => agentById.get(r.sourceAgentId)?.name ?? "—",
+            render: (r) => agentLabel(agentById.get(r.sourceAgentId)),
           },
           {
             key: "rto",
             label: "Issuing RTO",
-            render: (r) => rtoById.get(r.rtoId)?.tradingName ?? "—",
+            render: (r) => rtoLabel(rtoById.get(r.rtoId)),
           },
           {
             key: "cost",
@@ -224,25 +300,38 @@ export function PricingPage() {
           {
             key: "actions",
             label: "Actions",
-            render: (r) =>
-              r.status === "active" ? (
-                <Button size="sm" variant="outline" onClick={() => setExpiring(r)}>
-                  Expire
+            render: (r) => (
+              <div className="flex flex-wrap items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => startEdit(r)} disabled={saving || deletingId === r.id}>
+                  Edit
                 </Button>
-              ) : (
-                <span className="text-xs text-muted-foreground">Kept for history</span>
-              ),
+                {r.status === "active" ? (
+                  <Button size="sm" variant="outline" onClick={() => setExpiring(r)} disabled={deletingId === r.id}>
+                    Expire
+                  </Button>
+                ) : (
+                  <span className="text-xs text-muted-foreground">Kept for history</span>
+                )}
+                <Button size="sm" variant="destructive" onClick={() => setDeleteTarget(r)} disabled={deletingId === r.id}>
+                  {deletingId === r.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            ),
           },
         ]}
       />
 
       <Dialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        title="Add supplier route"
-        description="New wholesale price applies to new orders only — history is never rewritten."
+        open={creating || editing !== null}
+        onClose={closeRouteForm}
+        title={editing ? "Edit supplier route" : "Add supplier route"}
+        description={
+          editing
+            ? "Changes apply to new orders only — history is never rewritten."
+            : "New wholesale price applies to new orders only — history is never rewritten."
+        }
       >
-        <form onSubmit={onCreate} className="space-y-3">
+        <form onSubmit={editing ? onUpdate : onCreate} className="space-y-3">
           <div className="space-y-1.5">
             <label htmlFor="sr-qual" className="text-sm font-medium">Qualification</label>
             <SearchableSelect
@@ -292,11 +381,11 @@ export function PricingPage() {
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
           <div className="flex justify-end gap-2">
-            <Button type="button" variant="outline" onClick={() => setCreating(false)}>
+            <Button type="button" variant="outline" onClick={closeRouteForm}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Adding…" : "Add route"}
+              {saving ? "Saving…" : editing ? "Save changes" : "Add route"}
             </Button>
           </div>
         </form>
@@ -324,6 +413,24 @@ export function PricingPage() {
           </Button>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteTarget !== null}
+        onClose={() => {
+          if (deletingId) return
+          setDeleteTarget(null)
+        }}
+        onConfirm={confirmDeleteRoute}
+        title="Delete supplier route"
+        description={
+          deleteTarget
+            ? `Delete this supplier route (${qualificationLabel(qualById.get(deleteTarget.qualificationId))} / ${agentLabel(agentById.get(deleteTarget.sourceAgentId))} / ${rtoLabel(rtoById.get(deleteTarget.rtoId))})? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete route"
+        variant="destructive"
+        loading={deletingId !== null}
+      />
     </div>
   )
 }

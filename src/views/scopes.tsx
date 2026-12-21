@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Label } from "@/components/ui/label"
@@ -62,6 +63,7 @@ export function ScopesPage() {
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleteScopeTarget, setDeleteScopeTarget] = useState<RtoQualificationScope | null>(null)
 
   useEffect(() => {
     let cancelled = false
@@ -206,15 +208,23 @@ export function ScopesPage() {
     }
   }
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this scope?")) return
+  function onDelete(id: string) {
+    const scope = rows?.find((r) => r.id === id) ?? null
+    if (scope) setDeleteScopeTarget(scope)
+  }
+
+  async function confirmDeleteScope() {
+    const scope = deleteScopeTarget
+    if (!scope) return
     setSaving(true)
     setError(null)
     try {
-      await deleteScope(id)
-      setRows((prev) => (prev ? prev.filter((r) => r.id !== id) : prev))
+      await deleteScope(scope.id)
+      setRows((prev) => (prev ? prev.filter((r) => r.id !== scope.id) : prev))
+      setDeleteScopeTarget(null)
     } catch (err) {
       setError(err instanceof Error ? err.message : "Failed to delete scope.")
+      throw err
     } finally {
       setSaving(false)
     }
@@ -619,6 +629,20 @@ export function ScopesPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteScopeTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteScopeTarget(null)
+        }}
+        onConfirm={confirmDeleteScope}
+        title="Delete scope"
+        description="Delete this scope? This cannot be undone."
+        confirmLabel="Delete scope"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

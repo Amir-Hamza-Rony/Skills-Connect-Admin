@@ -27,7 +27,7 @@ import {
   voidInvoice,
   type FinanceSummary,
 } from "@/lib/fin-store"
-import { listClients, listOrders } from "@/lib/ops-store"
+import { listClients, listOrders, clientDisplayName } from "@/lib/ops-store"
 import { formatDate } from "@/lib/format"
 import type {
   Client,
@@ -521,10 +521,10 @@ export function FinancePage() {
                     label: "Enrolment",
                     render: (i) => {
                       const ord = orderById.get(i.orderId)
-                      const name = clientById.get(ord?.clientId ?? "")?.legalName
+                      const name = clientDisplayName(clientById.get(ord?.clientId ?? ""))
                       return (
                         <Link href={`/orders/${i.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
-                          {name ?? (ord?.enrollmentCode ? `Enrolment ${ord.enrollmentCode}` : "Unknown enrolment")}
+                          {name}
                         </Link>
                       )
                     },
@@ -558,9 +558,7 @@ export function FinancePage() {
                 value={planOrder}
                 options={orders.map((o) => ({
                   id: o.id,
-                  label:
-                    clientById.get(o.clientId)?.legalName ??
-                    (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
+                  label: clientDisplayName(clientById.get(o.clientId ?? "")),
                   secondaryText: formatMoney(o.sellingPrice, o.currency),
                 }))}
                 onChange={(v) => {
@@ -650,7 +648,7 @@ export function FinancePage() {
             <DataTable<Payment>
               rows={payments}
               emptyMessage="No payments recorded yet."
-              rowLabel={(p) => `${p.reference || p.id} ${p.amount}`}
+              rowLabel={(p) => `${p.reference || `Payment ${p.id.slice(-8)}`} ${p.amount}`}
               columns={[
                 { key: "date", label: "Date", render: (p) => <span className="whitespace-nowrap tabular-nums">{formatDate(p.date)}</span> },
                 { key: "reference", label: "Reference", render: (p) => p.reference || "—" },
@@ -659,10 +657,10 @@ export function FinancePage() {
                   label: "Enrolment",
                   render: (p) => {
                     const ord = orderById.get(p.orderId)
-                    const name = clientById.get(ord?.clientId ?? "")?.legalName
+                    const name = clientDisplayName(clientById.get(ord?.clientId ?? ""))
                     return (
                       <Link href={`/orders/${p.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
-                        {name ?? (ord?.enrollmentCode ? `Enrolment ${ord.enrollmentCode}` : "Unknown enrolment")}
+                        {name}
                       </Link>
                     )
                   },
@@ -804,9 +802,7 @@ export function FinancePage() {
                 value={payOrder}
                 options={orders.map((o) => ({
                   id: o.id,
-                  label:
-                    clientById.get(o.clientId)?.legalName ??
-                    (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
+                  label: clientDisplayName(clientById.get(o.clientId ?? "")),
                   secondaryText: formatMoney(o.sellingPrice, o.currency),
                 }))}
                 onChange={(v) => {
@@ -926,9 +922,7 @@ export function FinancePage() {
               value={invOrder}
               options={orders.map((o) => ({
                 id: o.id,
-                label:
-                  clientById.get(o.clientId)?.legalName ??
-                  (o.enrollmentCode ? `Enrolment ${o.enrollmentCode}` : "Unknown applicant"),
+                label: clientDisplayName(clientById.get(o.clientId ?? "")),
                 secondaryText: formatMoney(o.sellingPrice, o.currency),
               }))}
               onChange={(e) => setInvOrder(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}

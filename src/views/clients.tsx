@@ -4,13 +4,15 @@ import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { ApiError } from "@/lib/api"
-import { createClient, listClientsPage, primaryPhone } from "@/lib/ops-store"
+import { useToast } from "@/components/toast"
+import { createClient, deleteClient, listClientsPage, primaryPhone } from "@/lib/ops-store"
 import { listAgents, agentLabel } from "@/lib/store"
 import { safeString, safeStringChain } from "@/lib/format"
 import type { Agent, Client } from "@/lib/types"
@@ -36,11 +38,12 @@ export function applicantName(c: Client | null | undefined): string {
   const g = safeString(c.givenNames, "")
   const s = safeString(c.surname, "")
   const canon = g ? (s ? `${g} ${s}` : g) : s
-  return safeStringChain("—", canon, c.legalName, c.preferredName, c.email)
+  return safeStringChain("—", canon, c.legalName, c.preferredName)
 }
 
 export function ClientsPage() {
   const { user: me } = useAuth()
+  const { addToast } = useToast()
   const [rows, setRows] = useState<Client[] | null>(null)
   const [total, setTotal] = useState(0)
   const [page, setPage] = useState(1)
@@ -61,6 +64,7 @@ export function ClientsPage() {
   const [visaStatus, setVisaStatus] = useState("")
   const [address, setAddress] = useState("")
   const [sourceAgentId, setSourceAgentId] = useState("")
+  const [agentGroup, setAgentGroup] = useState<"inhouse" | "external">("inhouse")
   const [notes, setNotes] = useState("")
   const [courseName, setCourseName] = useState("")
   const [enrolmentDate, setEnrolmentDate] = useState("")
@@ -73,6 +77,8 @@ export function ClientsPage() {
   const [services, setServices] = useState<string[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingClientId, setDeletingClientId] = useState<string | null>(null)
+  const [deleteClientTarget, setDeleteClientTarget] = useState<Client | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -122,9 +128,21 @@ export function ClientsPage() {
 
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
   const salesAgents = useMemo(
-    () => agents.filter((a) => a.type === "sales_closing" && a.active),
+    () => agents.filter((a) => a.active),
     [agents],
   )
+
+  // Grouped agent options for the Sales Agent dropdown (A2). No reliable
+  // In-House vs External marker exists on current records, so both groups
+  // list all active agents (with a note in the form) instead of fabricating
+  // a classification.
+  const inhouseAgents = salesAgents
+  const externalAgents = salesAgents
+  const groupedSalesAgents = agentGroup === "external" ? externalAgents : inhouseAgents
+
+  useEffect(() => {
+    setSourceAgentId("")
+  }, [agentGroup])
 
   function toggleService(value: string) {
     setServices((prev) =>
@@ -202,10 +220,35 @@ export function ClientsPage() {
       setEcMobile("")
       setCitizenResident("")
       setServices([])
+      addToast({ title: "Applicant created", variant: "success" })
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : err?.message ?? "Applicant could not be created.")
+      addToast({ title: "Create failed", description: err instanceof ApiError ? err.message : "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteClientRecord(c: Client) {
+    setDeleteClientTarget(c)
+  }
+
+  async function confirmDeleteClient() {
+    const c = deleteClientTarget
+    if (!c) return
+    setDeletingClientId(c.id)
+    setError(null)
+    try {
+      await deleteClient(c.id)
+      setRows((prev) => prev?.filter((r) => r.id !== c.id) ?? null)
+      setDeleteClientTarget(null)
+      addToast({ title: "Applicant deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete applicant.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingClientId(null)
     }
   }
 
@@ -294,6 +337,22 @@ export function ClientsPage() {
               ) : (
                 <Badge variant="warning">{c.status || "Unknown"}</Badge>
               ),
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (c) => (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteClientRecord(c)}
+                  disabled={deletingClientId === c.id}
+                >
+                  {deletingClientId === c.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            ),
           },
         ]}
       />
@@ -426,15 +485,47 @@ export function ClientsPage() {
             <input id="c-addr" value={address} onChange={(e) => setAddress(e.target.value)} placeholder="Enter address (street, city, state)" className={inputCls} />
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="c-agent-group" className="text-sm font-medium">Agent group</label>
+              <div className="flex gap-2">
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="c-agent-group"
+                    value="inhouse"
+                    checked={agentGroup === "inhouse"}
+                    onChange={() => setAgentGroup("inhouse")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">In-House Sales Team</span>
+                </label>
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="c-agent-group"
+                    value="external"
+                    checked={agentGroup === "external"}
+                    onChange={() => setAgentGroup("external")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">External Agents</span>
+                </label>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Agent classification (In-House vs External) is not stored on
+                current records — both groups list all active agents.
+              </p>
+            </div>
             <div className="space-y-1.5">
               <label htmlFor="c-agent" className="text-sm font-medium">Sales / closing agent</label>
               <SearchableSelect
                 id="c-agent"
                 aria-label="Sales / closing agent"
                 value={sourceAgentId}
-                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                options={groupedSalesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
                 onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
-                placeholder="Select…"
+                placeholder={agentGroup === "external" ? "Select external agent…" : "Select sales agent…"}
+                emptyMessage="No agents match your search"
               />
             </div>
             <div className="space-y-1.5">
@@ -455,6 +546,24 @@ export function ClientsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteClientTarget !== null}
+        onClose={() => {
+          if (deletingClientId) return
+          setDeleteClientTarget(null)
+        }}
+        onConfirm={confirmDeleteClient}
+        title="Delete applicant"
+        description={
+          deleteClientTarget
+            ? `Delete applicant ${safeStringChain("-", deleteClientTarget.givenNames, deleteClientTarget.surname, deleteClientTarget.legalName)}? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete applicant"
+        variant="destructive"
+        loading={deletingClientId !== null}
+      />
     </div>
   )
 }

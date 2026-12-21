@@ -1,16 +1,22 @@
 "use client"
 
+import { useCallback, useState } from "react"
 import Link from "next/link"
 import { usePathname } from "next/navigation"
 import { cn } from "@/lib/utils"
 
 /**
- * Reusable horizontal in-page tab bar (Manual v6.0 §4).
+ * Reusable horizontal tab bar.
  *
- * Each tab links to an existing route; the active tab is highlighted by
- * matching the current pathname against the tab href. The parent page's own
- * view is already rendered, so tabs are cross-page navigation rather than
- * same-page content swaps — every existing route keeps working.
+ * Modes:
+ *  - Controlled/same-page: pass `value` + `onValueChange`. Clicking a tab calls
+ *    `onValueChange(href)` and does NOT navigate — the parent swaps content
+ *    panels in place (Manual v6.0 §4 same-page rule).
+ *  - Uncontrolled/cross-page: omit `onValueChange`. Clicking navigates via
+ *    `next/link`; every existing route keeps working.
+ *
+ * The active tab is highlighted by `value` when provided, otherwise by
+ * matching the current pathname against the tab href.
  */
 export interface TabItem {
   label: string
@@ -19,23 +25,49 @@ export interface TabItem {
 
 interface TabsProps {
   tabs: TabItem[]
+  /** Active tab href (controlled same-page mode). */
+  value?: string
+  /** Same-page switch handler. When set, tabs do not navigate. */
+  onValueChange?: (href: string) => void
   className?: string
   "aria-label"?: string
 }
 
 export function Tabs({
   tabs,
+  value,
+  onValueChange,
   className,
   "aria-label": ariaLabel = "Sections",
 }: TabsProps) {
   const pathname = usePathname()
-  // When one tab href is a prefix of another (e.g. /pricing/lists and
-  // /pricing/lists/b2b), only the most specific match is active.
-  const activeHref = tabs
-    .filter(
-      (t) => pathname === t.href || pathname.startsWith(`${t.href}/`),
-    )
-    .sort((a, b) => b.href.length - a.href.length)[0]?.href
+  const [localValue, setLocalValue] = useState<string | undefined>(undefined)
+
+  const controlled = typeof value !== "undefined"
+  const activeHref = controlled
+    ? value
+    : localValue ??
+      tabs
+        .filter(
+          (t) => pathname === t.href || pathname.startsWith(`${t.href}/`),
+        )
+        .sort((a, b) => b.href.length - a.href.length)[0]?.href
+    ??
+      tabs[0]?.href
+
+  const handleSelect = useCallback(
+    (href: string) => {
+      if (onValueChange) {
+        onValueChange(href)
+      } else if (!controlled) {
+        setLocalValue(href)
+      }
+    },
+    [onValueChange, controlled],
+  )
+
+  const samePage = Boolean(onValueChange || controlled)
+
   return (
     <div
       role="tablist"
@@ -44,12 +76,32 @@ export function Tabs({
     >
       {tabs.map((t) => {
         const isActive = activeHref === t.href
-        return (
+        const onClick = () => handleSelect(t.href)
+        return samePage ? (
+          <button
+            key={t.href}
+            type="button"
+            role="tab"
+            aria-selected={isActive}
+            aria-controls={`tabpanel-${String(t.href).replace(/\W/g, "-")}`}
+            onClick={onClick}
+            className={cn(
+              "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              isActive
+                ? "border-primary text-foreground bg-accent/40"
+                : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/40",
+            )}
+          >
+            {t.label}
+          </button>
+        ) : (
           <Link
             key={t.href}
             href={t.href}
             role="tab"
             aria-selected={isActive}
+            aria-controls={`tabpanel-${String(t.href).replace(/\W/g, "-")}`}
+            onClick={onClick}
             className={cn(
               "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               isActive
@@ -63,4 +115,14 @@ export function Tabs({
       })}
     </div>
   )
+}
+
+/**
+ * Optional tab panel wrapper for same-page content. Renders children only when
+ * the panel's href matches the active value.
+ */
+export function TabPanel({ value, href, children }: { value: string; href: string; children: React.ReactNode }) {
+  const isActive = value === href
+  if (!isActive) return null
+  return <div role="tabpanel" id={`tabpanel-${String(href).replace(/\W/g, "-")}`}>{children}</div>
 }

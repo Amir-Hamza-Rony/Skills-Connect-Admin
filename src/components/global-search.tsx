@@ -5,10 +5,11 @@ import { Search } from "lucide-react"
 
 import { Badge } from "@/components/ui/badge"
 import { Dialog } from "@/components/dialog"
-import { listClients, listOrders, primaryPhone } from "@/lib/ops-store"
+import { clientDisplayName, listClients, listOrders, primaryPhone } from "@/lib/ops-store"
 import { listInvoices } from "@/lib/fin-store"
-import { listQualifications, qualificationLabel } from "@/lib/store"
-import type { Client, Invoice, Order, Qualification } from "@/lib/types"
+import { listAgents, listQualifications, listRtos, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
+import { unobject } from "@/lib/format"
+import type { Agent, Client, Invoice, Order, Qualification, Rto } from "@/lib/types"
 
 interface Hit {
   kind: string
@@ -28,6 +29,8 @@ export function GlobalSearch() {
   const [orders, setOrders] = useState<Order[]>([])
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [quals, setQuals] = useState<Qualification[]>([])
+  const [rtos, setRtos] = useState<Rto[]>([])
+  const [agents, setAgents] = useState<Agent[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -39,11 +42,13 @@ export function GlobalSearch() {
     void (async () => {
       // Load each source independently: a 403 on one (e.g. /invoices for some
       // roles) must not reject the whole search or crash the dialog.
-      const [c, o, i, q] = await Promise.allSettled([
+      const [c, o, i, q, r, a] = await Promise.allSettled([
         listClients(),
         listOrders(),
         listInvoices(),
         listQualifications(),
+        listRtos(),
+        listAgents(),
       ])
       if (cancelled) return
       const failed: string[] = []
@@ -55,6 +60,10 @@ export function GlobalSearch() {
       else failed.push("invoices")
       if (q.status === "fulfilled") setQuals(q.value ?? [])
       else failed.push("qualifications")
+      if (r.status === "fulfilled") setRtos(r.value ?? [])
+      else failed.push("rtos")
+      if (a.status === "fulfilled") setAgents(a.value ?? [])
+      else failed.push("agents")
       if (failed.length) setLoadError(`Some sources could not be searched: ${failed.join(", ")}.`)
       setLoading(false)
     })()
@@ -81,24 +90,27 @@ export function GlobalSearch() {
     const out: Hit[] = []
     for (const c of clients) {
       const phone = primaryPhone(c)
-      const given = text(c.givenNames).trim()
-      const surname = text(c.surname).trim()
-      const displayName =
-        given ? (surname ? `${given} ${surname}` : given) : surname || text(c.legalName) || text(c.preferredName)
-      const searchable = [displayName, c.legalName, c.preferredName, phone, c.email].map(text)
+      const displayName = clientDisplayName(c)
+      const searchable = [
+        displayName === "—" ? "" : displayName,
+        unobject(c.legalName, ""),
+        unobject(c.preferredName, ""),
+        phone,
+        unobject(c.email, ""),
+      ].map(text)
       if (searchable.some((f) => f.toLowerCase().includes(q))) {
         out.push({
           kind: "Applicant",
-          label: displayName || text(c.legalName) || "Unnamed applicant",
-          sub: phone || text(c.email) || "—",
+          label: displayName === "—" ? "Unnamed applicant" : displayName,
+          sub: phone || text(unobject(c.email, "")) || "—",
           to: `/clients/${c.id}`,
         })
       }
     }
     for (const o of orders) {
-      const hay = [text(o.id), text(o.enrollmentCode)].filter(Boolean).join(" ").toLowerCase()
+      const hay = [text(o.id), text(unobject(o.enrollmentCode, ""))].filter(Boolean).join(" ").toLowerCase()
       if (hay.includes(q)) {
-        out.push({ kind: "Enrolment", label: `Enrolment ${o.id}`, sub: text(o.status) || "—", to: `/orders/${o.id}` })
+        out.push({ kind: "Enrolment", label: `Enrolment ${o.id.slice(-8)}`, sub: text(o.status) || "—", to: `/orders/${o.id}` })
       }
     }
     for (const i of invoices) {
@@ -119,6 +131,30 @@ export function GlobalSearch() {
         })
       }
     }
+    for (const r of rtos) {
+      const name = rtoLabel(r)
+      const code = text(r.rtoCode)
+      if (name.toLowerCase().includes(q) || code.toLowerCase().includes(q)) {
+        out.push({
+          kind: "RTO",
+          label: name,
+          sub: code || "—",
+          to: "/rtos",
+        })
+      }
+    }
+    for (const ag of agents) {
+      const name = agentLabel(ag)
+      const contact = unobject(ag.contact, "")
+      if (name.toLowerCase().includes(q) || contact.toLowerCase().includes(q)) {
+        out.push({
+          kind: "Agent",
+          label: name,
+          sub: contact || "—",
+          to: ag.active ? "/agents" : "/agents",
+        })
+      }
+    }
     return out.slice(0, 12)
   }, [query, clients, orders, invoices, quals])
 
@@ -132,7 +168,7 @@ export function GlobalSearch() {
         className="hidden h-9 items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex md:w-64"
       >
         <Search className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">Search applicants, enrolments…</span>
+        <span className="truncate">Search applicants, enrolments, RTOs, agents…</span>
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Search">
         <input

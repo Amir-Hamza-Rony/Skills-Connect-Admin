@@ -246,7 +246,7 @@ export function CertificateDeliveriesPage() {
         open={creating || editing !== null}
         onClose={() => { setCreating(false); setEditing(null) }}
         title={creating ? "Record Certificate Delivery" : "Update Delivery"}
-        description={creating ? "Record a new certificate delivery for an enrolment." : editing ? `Enrolment: ${editing.orderId}` : undefined}
+        description={creating ? "Record a new certificate delivery for an enrolment." : editing ? `Enrolment ${editing.orderId.slice(-8)}` : undefined}
       >
         <form onSubmit={creating ? onCreate : (e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">

@@ -1,12 +1,13 @@
 "use client"
 import { useEffect, useRef, useState } from "react"
+import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { api } from "@/lib/api"
-import { formatDate } from "@/lib/format"
+import { formatDate, humanizeEnum } from "@/lib/format"
 import { formatMoney } from "@/lib/money-format"
 
 const inputCls =
@@ -37,6 +38,7 @@ interface RtoBillsResponse {
   items: RtoBillItem[]
   totalsByRto: RtoBillTotal[]
   grandTotal: number
+  payableCount?: number
   count: number
   total?: number
   page?: number
@@ -119,6 +121,9 @@ export function RtoBillsPage() {
   const pages = data.pages ?? 1
   const currentPage = data.page ?? page
   const totalCount = data.total ?? data.count
+  const payableCount =
+    data.payableCount ??
+    data.totalsByRto.reduce((n, t) => n + (Number.isFinite(t.count) ? t.count : 0), 0)
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
@@ -128,8 +133,10 @@ export function RtoBillsPage() {
             RTO Bills
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Derived payables from non-Draft orders · {totalCount} orders ·
-            {data.totalsByRto.length} RTOs{loading ? " · updating…" : ""}
+            Derived payables from non-Draft orders · {totalCount} total ·
+            {payableCount} payable · {data.totalsByRto.length} payable RTO
+            {data.totalsByRto.length === 1 ? "group" : "groups"}
+            {loading ? " · updating…" : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -139,8 +146,9 @@ export function RtoBillsPage() {
 
       <div className="grid grid-cols-2 gap-3 lg:grid-cols-4 mb-6">
         {[
-          { label: "Orders (non-Draft)", value: String(totalCount) },
-          { label: "RTOs with payables", value: String(data.totalsByRto.length) },
+          { label: "Total orders (non-Draft)", value: String(totalCount) },
+          { label: "Payable orders", value: String(payableCount) },
+          { label: "Payable RTO groups", value: String(data.totalsByRto.length) },
           { label: "Total payable", value: formatMoney(data.grandTotal, "AUD") },
         ].map((k) => (
           <div key={k.label} className="rounded-xl border bg-card p-4">
@@ -150,10 +158,17 @@ export function RtoBillsPage() {
         ))}
       </div>
 
+      <p className="text-xs text-muted-foreground mb-4">
+        "Unassigned RTO" = order has no RTO assigned (carries $0 payable, excluded from payable totals).{" "}
+        "Unlinked RTO" = order references an RTO that no longer exists in records; these are deliberately
+        grouped into one row so the totals table never show duplicate or raw database ids. Dangling
+        rtoId values are an owner/data decision and are not reassigned here.
+      </p>
+
       <div className="mb-6">
         <h2 className="pb-2 text-sm font-semibold">Per-RTO totals</h2>
         <DataTable
-          rows={data.totalsByRto.map((t) => ({ ...t, id: t.rtoId }))}
+          rows={data.totalsByRto.map((t) => ({ ...t, id: t.rtoId || t.rtoName }))}
           emptyMessage="No RTO payables."
           rowLabel={(t) => t.rtoName}
           columns={[
@@ -187,9 +202,20 @@ export function RtoBillsPage() {
         <DataTable
           rows={data.items.map((i) => ({ ...i, id: i.orderId }))}
           emptyMessage="No non-Draft orders with RTO payables."
-          rowLabel={(i) => i.orderId}
+          rowLabel={(i) => `Enrolment ${i.orderId.slice(-8)}`}
           columns={[
-            { key: "orderId", label: "Order" },
+            {
+              key: "orderId",
+              label: "Order",
+              render: (i) => (
+                <Link
+                  href={`/orders/${i.orderId}`}
+                  className="text-xs text-primary underline-offset-4 hover:underline"
+                >
+                  Enrolment {i.orderId.slice(-8)}
+                </Link>
+              ),
+            },
             { key: "rtoName", label: "RTO" },
             { key: "qualification", label: "Qualification" },
             { key: "applicant", label: "Applicant" },
@@ -201,7 +227,7 @@ export function RtoBillsPage() {
             {
               key: "status",
               label: "Status",
-              render: (i) => <Badge variant="secondary">{i.status}</Badge>,
+              render: (i) => <Badge variant="secondary">{humanizeEnum(i.status, "—")}</Badge>,
             },
             {
               key: "createdAt",

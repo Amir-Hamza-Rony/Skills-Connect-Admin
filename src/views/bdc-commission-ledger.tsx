@@ -7,8 +7,8 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
-import { listOrders } from "@/lib/ops-store"
-import type { Order } from "@/lib/types"
+import { listClients, listOrders, clientDisplayName } from "@/lib/ops-store"
+import type { Client, Order } from "@/lib/types"
 import { formatMoney } from "@/lib/money-format"
 
 const inputCls =
@@ -17,19 +17,32 @@ const inputCls =
 export function BDCCommissionLedgerPage() {
   const { user } = useAuth()
   const [rows, setRows] = useState<Order[] | null>(null)
+  const [clients, setClients] = useState<Client[]>([])
   const [search, setSearch] = useState("")
 
   useEffect(() => {
-    void (async () => setRows(await listOrders()))()
+    void (async () => {
+      const [o, cl] = await Promise.all([listOrders(), listClients()])
+      setRows(o)
+      setClients(cl)
+    })()
   }, [])
+
+  const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
 
   const visible = useMemo(() => {
     const list = rows ?? []
+    const q = search.trim().toLowerCase()
     return list.filter((o) => {
-      if (search && !o.id.toLowerCase().includes(search.toLowerCase())) return false
-      return true
+      if (!q) return true
+      const name = clientDisplayName(clientById.get(o.clientId ?? ""))
+      return (
+        o.id.toLowerCase().includes(q) ||
+        o.id.slice(-8).toLowerCase().includes(q) ||
+        name.toLowerCase().includes(q)
+      )
     })
-  }, [rows, search])
+  }, [rows, search, clientById])
 
   const totals = useMemo(() => {
     const list = visible
@@ -95,16 +108,21 @@ export function BDCCommissionLedgerPage() {
       <DataTable<Order>
         rows={visible}
         emptyMessage="No enrolments match the current filters."
+        rowLabel={(o) => o.enrollmentCode ?? `SC-${o.id.slice(-8)}`}
         columns={[
           {
             key: "id",
             label: "Enrolment",
-            render: (o) => <span className="font-medium">Enrolment {o.id}</span>,
+            render: (o) => <span className="font-medium">{o.enrollmentCode ?? `SC-${o.id.slice(-8)}`}</span>,
           },
           {
             key: "clientId",
             label: "Applicant",
-            render: (o) => <span className="text-muted-foreground">{o.clientId}</span>,
+            render: (o) => (
+              <span className="text-muted-foreground">
+                {clientDisplayName(clientById.get(o.clientId ?? ""))}
+              </span>
+            ),
           },
           {
             key: "sellingPrice",

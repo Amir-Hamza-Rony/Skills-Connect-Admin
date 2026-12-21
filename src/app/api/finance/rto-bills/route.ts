@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection } from "@/lib/db";
 import { resolvePrimaryRole } from "@/lib/permissions";
+import { safeString } from "@/lib/format";
 
 interface RtoDoc {
   _id: any
@@ -80,18 +81,24 @@ export const GET = withAuth(
     }
 
     const items: BillItem[] = orders.map((o: OrderDoc) => {
-      const rto = (rtoById.get(String(o.rtoId)) ?? {}) as RtoDoc
+      const rtoIdStr = o.rtoId != null ? String(o.rtoId) : ""
+      const rto = rtoById.get(rtoIdStr)
       const qual = (qualById.get(String(o.qualificationId)) ?? {}) as QualDoc
       const client = (clientById.get(String(o.clientId)) ?? {}) as ClientDoc
       const amount = Number(o.snapTrueRtoCost ?? 0)
+      const rtoName = !rtoIdStr
+        ? "Unassigned RTO"
+        : rto
+          ? safeString(rto.legalName ?? rto.tradingName, "Unnamed RTO")
+          : "Unlinked RTO"
       return {
         orderId: String(o._id),
-        rtoId: o.rtoId != null ? String(o.rtoId) : "",
-        rtoName: (rto.legalName ?? rto.tradingName ?? "Unassigned RTO") as string,
+        rtoId: rtoIdStr,
+        rtoName,
         qualificationId: String(o.qualificationId),
-        qualification: (qual.code ?? qual.title ?? "Unqualified") as string,
-        applicantId: String(o.clientId),
-        applicant: (client.legalName ?? "Unknown applicant") as string,
+        qualification: safeString(qual.code ?? qual.title, "—"),
+        applicantId: o.clientId != null ? String(o.clientId) : "",
+        applicant: client.legalName ? safeString(client.legalName, "—") : "—",
         amountPayable: amount,
         currency: o.currency ?? "AUD",
         status: o.status,
@@ -106,27 +113,47 @@ export const GET = withAuth(
       count: number
     }
 
-    const totalsByRto: RtoTotal[] = Array.from(
-      new Map(
-        items
+    // Group by resolved RTO id. All dangling order.rtoId references collapse
+    // into one "Unlinked RTO" row so the totals table never shows duplicate
+    // "Unassigned RTO" rows or raw database ids.
+    const groupOf = (i: BillItem) => {
+      if (!i.rtoId) {
+        return { key: "__unassigned__", rtoId: "__unassigned__", rtoName: "Unassigned RTO" }
+      }
+      const rto = rtoById.get(i.rtoId)
+      if (!rto) {
+        return { key: "__unlinked__", rtoId: "__unlinked__", rtoName: "Unlinked RTO" }
+      }
+      return {
+        key: i.rtoId,
+        rtoId: i.rtoId,
+        rtoName: safeString(rto.legalName ?? rto.tradingName, "Unnamed RTO"),
+      }
+    }
+
+    const buildTotals = (list: BillItem[]): RtoTotal[] =>
+      Array.from(
+        list
           .filter((i) => i.amountPayable > 0)
-          .reduce(
-            (acc: Map<string, RtoTotal>, i: BillItem) => {
-              const cur = acc.get(i.rtoId) ?? {
-                rtoId: i.rtoId,
-                rtoName: i.rtoName,
-                total: 0,
-                count: 0,
-              }
-              cur.total += i.amountPayable
-              cur.count += 1
-              acc.set(i.rtoId, cur)
-              return acc
-            },
-            new Map<string, RtoTotal>(),
-          ),
-      ).values(),
-    ).sort((a: RtoTotal, b: RtoTotal) => b.total - a.total)
+          .reduce((acc: Map<string, RtoTotal>, i: BillItem) => {
+            const g = groupOf(i)
+            const cur = acc.get(g.key) ?? {
+              rtoId: g.rtoId,
+              rtoName: g.rtoName,
+              total: 0,
+              count: 0,
+            }
+            cur.total += i.amountPayable
+            cur.count += 1
+            acc.set(g.key, cur)
+            return acc
+          }, new Map<string, RtoTotal>())
+          .values(),
+      )
+
+    const totalsByRto: RtoTotal[] = Array.from(buildTotals(items)).sort(
+      (a: RtoTotal, b: RtoTotal) => b.total - a.total,
+    )
 
     const grandTotal = items.reduce((s: number, i: BillItem) => s + (Number.isFinite(i.amountPayable) ? i.amountPayable : 0), 0)
 
@@ -147,24 +174,9 @@ export const GET = withAuth(
     }
     if (status) filtered = filtered.filter((i) => i.status === status)
 
-    const filteredTotals: RtoTotal[] = Array.from(
-      new Map(
-        filtered
-          .filter((i) => i.amountPayable > 0)
-          .reduce((acc: Map<string, RtoTotal>, i: BillItem) => {
-            const cur = acc.get(i.rtoId) ?? {
-              rtoId: i.rtoId,
-              rtoName: i.rtoName,
-              total: 0,
-              count: 0,
-            }
-            cur.total += i.amountPayable
-            cur.count += 1
-            acc.set(i.rtoId, cur)
-            return acc
-          }, new Map<string, RtoTotal>()),
-      ).values(),
-    ).sort((a: RtoTotal, b: RtoTotal) => b.total - a.total)
+    const filteredTotals: RtoTotal[] = Array.from(buildTotals(filtered)).sort(
+      (a: RtoTotal, b: RtoTotal) => b.total - a.total,
+    )
     const filteredGrand = filtered.reduce(
       (s: number, i: BillItem) => s + (Number.isFinite(i.amountPayable) ? i.amountPayable : 0),
       0,
@@ -174,10 +186,16 @@ export const GET = withAuth(
     const pageSize = Math.min(Math.max(Math.floor(Number(pageSizeParam ?? 50)) || 50, 1), 200)
     const paged = wantsPaging ? filtered.slice((page - 1) * pageSize, page * pageSize) : filtered
 
+    const payableCount = filtered.reduce(
+      (n: number, i: BillItem) => n + (Number.isFinite(i.amountPayable) && i.amountPayable > 0 ? 1 : 0),
+      0,
+    )
+
     return NextResponse.json({
       items: paged,
       totalsByRto: filteredTotals,
       grandTotal: filteredGrand,
+      payableCount,
       count: filtered.length,
       total: filtered.length,
       page: wantsPaging ? page : 1,

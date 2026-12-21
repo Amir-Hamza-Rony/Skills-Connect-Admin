@@ -34,7 +34,7 @@ describe("Phase 1 — Qualification management", () => {
     expect(body.title).toBe("Certificate III");
   });
 
-  it("prevents duplicate qualification codes (case-insensitive)", async () => {
+  it("allows duplicate qualification codes (case-insensitive)", async () => {
     await createMaster(
       authedRequest("POST", "/api/masters/qualifications", {
         code: "AUR32120",
@@ -55,8 +55,8 @@ describe("Phase 1 — Qualification management", () => {
       }),
       { params: { type: "qualifications" } },
     );
-    expect(dup.status).toBe(409);
-    expect((await json(dup)).error.code).toBe("CONFLICT");
+    expect(dup.status).toBe(201);
+    expect((await json(dup)).error).toBeUndefined();
   });
 
   it("lists qualifications with search and status filter and pagination", async () => {

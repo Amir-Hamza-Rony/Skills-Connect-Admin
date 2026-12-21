@@ -1,5 +1,5 @@
 import { apiFetch, uploadFile } from "@/lib/api"
-import { safeString } from "@/lib/format"
+import { recoverNameFromContact, safeString, unobject } from "@/lib/format"
 import type {
   Agent,
   EnrolmentKit,
@@ -108,6 +108,10 @@ export async function createUser(input: {
   return data.user
 }
 
+export async function deleteUser(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/users/${id}`, { method: "DELETE" })
+}
+
 /* ---------- Master list helper (walks every server page) ---------- */
 
 interface PagedMaster<T> {
@@ -189,6 +193,10 @@ export async function updateQualification(
   return data.item
 }
 
+export async function deleteQualification(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/qualifications/${id}`, { method: "DELETE" })
+}
+
 /* ---------- RTOs ---------- */
 
 export async function listRtos(): Promise<Rto[]> {
@@ -233,6 +241,10 @@ export async function updateAgent(
     body: patch,
   })
   return data.item
+}
+
+export async function deleteAgent(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/agents/${id}`, { method: "DELETE" })
 }
 
 /* ---------- Qualification–RTO mappings ---------- */
@@ -459,6 +471,33 @@ export async function expireRoute(id: string): Promise<SupplierRoute> {
   return data.route
 }
 
+export async function updateRoute(
+  id: string,
+  patch: Partial<
+    Pick<
+      SupplierRoute,
+      | "qualificationId"
+      | "sourceAgentId"
+      | "rtoId"
+      | "wholesaleCost"
+      | "currency"
+      | "effectiveFrom"
+      | "effectiveTo"
+      | "status"
+    >
+  >,
+): Promise<SupplierRoute> {
+  const data = await apiFetch<{ item?: SupplierRoute } & Partial<SupplierRoute>>(
+    `/masters/supplier-routes/${id}`,
+    { method: "PATCH", body: patch },
+  )
+  return (data.item ?? data) as SupplierRoute
+}
+
+export async function deleteRoute(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/supplier-routes/${id}`, { method: "DELETE" })
+}
+
 /* ---------- Display helpers ---------- */
 
 export function qualificationLabel(q: Qualification | null | undefined): string {
@@ -471,7 +510,13 @@ export function qualificationLabel(q: Qualification | null | undefined): string 
 
 export function agentLabel(a: Agent | null | undefined): string {
   if (!a) return "—"
-  return safeString(a.name, "—")
+  const name = recoverNameFromContact(a.name, "—")
+  if (name !== "—") return name
+  // Fall back to the contact (email / phone) so entries remain distinguishable.
+  // Never invents a name or a classification; the id suffix is the record's own id.
+  const contact = unobject(a.contact, "—")
+  if (contact !== "—") return contact
+  return `Unnamed agent ${String(a.id).slice(-4)}`
 }
 
 export function rtoLabel(r: Rto | null | undefined): string {
@@ -484,7 +529,8 @@ export function rtoLabel(r: Rto | null | undefined): string {
 }
 
 export function orderLabel(o: Order): string {
-  return `Enrolment ${o.id}`
+  const id = String(o?.id ?? "")
+  return id ? `Enrolment ${id.slice(-8)}` : "Enrolment —"
 }
 
 export function priceListLabel(p: PriceList | null | undefined): string {
@@ -639,6 +685,33 @@ export async function createAdditionalFee(
     { method: "POST", body: f },
   )
   return data.additionalFee
+}
+
+export async function updateAdditionalFee(
+  id: string,
+  patch: Partial<
+    Pick<
+      AdditionalFee,
+      | "applicability"
+      | "referenceId"
+      | "amount"
+      | "currency"
+      | "description"
+      | "effectiveFrom"
+      | "effectiveTo"
+      | "isOptional"
+      | "status"
+    >
+  >,
+): Promise<AdditionalFee> {
+  return apiFetch<AdditionalFee>(`/masters/additional-fees/${id}`, {
+    method: "PATCH",
+    body: patch,
+  })
+}
+
+export async function deleteAdditionalFee(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/additional-fees/${id}`, { method: "DELETE" })
 }
 
 /* ---------- Commission rules ---------- */
@@ -880,6 +953,10 @@ export async function updateRtoPartner(
     { method: "PATCH", body: patch },
   )
   return data.rplPartner
+}
+
+export async function deleteRto(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/rtos/${id}`, { method: "DELETE" })
 }
 
 export async function deleteRtoPartner(id: string): Promise<void> {

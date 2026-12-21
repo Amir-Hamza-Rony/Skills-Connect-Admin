@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -11,6 +12,7 @@ import { formatDate } from "@/lib/format"
 import { formatMoney } from "@/lib/money-format"
 import {
   createPriceList,
+  deletePriceList,
   listPriceCategories,
   listPriceLists,
   listQualifications,
@@ -18,6 +20,7 @@ import {
   qualificationLabel,
 } from "@/lib/store"
 import type { PriceCategory, PriceList, Qualification } from "@/lib/types"
+import { useToast } from "@/components/toast"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -31,6 +34,7 @@ const STATUS_VARIANT: Record<string, "success" | "warning" | "outline"> = {
 const CURRENCIES = ["AUD", "BDT", "USD", "GBP", "EUR", "INR"] as const
 
 export function PriceListsB2BPage() {
+  const { addToast } = useToast()
   const [rows, setRows] = useState<PriceList[] | null>(null)
   const [quals, setQuals] = useState<Qualification[]>([])
   const [cats, setCats] = useState<PriceCategory[]>([])
@@ -51,6 +55,8 @@ export function PriceListsB2BPage() {
   const [status, setStatus] = useState<"active" | "inactive" | "draft">("active")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingPriceListId, setDeletingPriceListId] = useState<string | null>(null)
+  const [deletePriceListTarget, setDeletePriceListTarget] = useState<PriceList | null>(null)
 
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats])
@@ -132,14 +138,40 @@ export function PriceListsB2BPage() {
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
       resetForm()
+      addToast({ title: "Price list created", variant: "success" })
     } catch (err) {
       setError(
         err instanceof Error
           ? err.message
           : "Failed to create price list. An overlapping active period may already exist.",
       )
+      addToast({ title: "Create failed", description: err instanceof Error ? err.message : "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deletePriceListRecord(p: PriceList) {
+    setDeletePriceListTarget(p)
+  }
+
+  async function confirmDeletePriceList() {
+    const p = deletePriceListTarget
+    if (!p) return
+    setDeletingPriceListId(p.id)
+    setError(null)
+    try {
+      await deletePriceList(p.id)
+      setRows((prev) => prev?.filter((r) => r.id !== p.id) ?? null)
+      setReloadKey((k) => k + 1)
+      setDeletePriceListTarget(null)
+      addToast({ title: "Price list deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete price list.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingPriceListId(null)
     }
   }
 
@@ -267,6 +299,22 @@ export function PriceListsB2BPage() {
               <span className="whitespace-nowrap tabular-nums">
                 {formatDate(p.effectiveFrom)}
               </span>
+            ),
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (p) => (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deletePriceListRecord(p)}
+                  disabled={deletingPriceListId === p.id}
+                >
+                  {deletingPriceListId === p.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
             ),
           },
         ]}
@@ -401,6 +449,24 @@ export function PriceListsB2BPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deletePriceListTarget !== null}
+        onClose={() => {
+          if (deletingPriceListId) return
+          setDeletePriceListTarget(null)
+        }}
+        onConfirm={confirmDeletePriceList}
+        title="Delete price list"
+        description={
+          deletePriceListTarget
+            ? `Delete price list for ${qualById.get(deletePriceListTarget.qualificationId)?.code ?? "—"}? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete price list"
+        variant="destructive"
+        loading={deletingPriceListId !== null}
+      />
     </div>
   )
 }

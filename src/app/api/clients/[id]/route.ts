@@ -174,3 +174,33 @@ export const PATCH = withAuth("clients.manage",
     return NextResponse.json({ client: result });
   },
 );
+
+export const DELETE = withAuth("clients.manage",
+  async (req, ctx: Ctx) => {
+    const auth = (req as AuthedRequest).auth!;
+    const oid = safeObjectId(await resolveId(ctx));
+    if (!oid) return invalidId();
+
+    const clients = await collection("clients");
+    const client = await clients.findOne({ _id: oid });
+    if (!client) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Applicant not found." } }, { status: 404 });
+
+    const accessibleClientIds = await getAccessibleClientIds(auth);
+    if (!checkClientAccess(auth, client, accessibleClientIds)) {
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this applicant." } }, { status: 403 });
+    }
+
+    await clients.deleteOne({ _id: oid });
+
+    await writeAudit({
+      actorId: auth.userId,
+      actorEmail: auth.email,
+      entityType: "client",
+      entityId: String(oid),
+      action: "delete",
+      before: toPublicClient(client),
+    });
+
+    return NextResponse.json({ ok: true });
+  },
+);
