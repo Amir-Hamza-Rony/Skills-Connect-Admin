@@ -193,3 +193,37 @@ export const PATCH = withAuth("orders.manage",
     return NextResponse.json({ order: maskFinancialFields(actor, resultOrder) });
   },
 );
+
+/** `DELETE /api/orders/[id]` — delete an order (applications). */
+export const DELETE = withAuth("orders.manage",
+  async (req: AuthedRequest, { params }: { params?: Promise<Record<string, unknown>> | Record<string, unknown> | undefined }) => {
+    const resolvedParams = await (params ?? {});
+    const { id } = resolvedParams;
+    const orderOid = safeObjectId(id);
+    if (!orderOid) {
+      return NextResponse.json({ error: { code: "INVALID_ID", message: "Invalid id format." } }, { status: 400 });
+    }
+
+    const actor = (req as AuthedRequest).auth!;
+    const orders = await collection("orders");
+    const order = await orders.findOne({ _id: orderOid });
+    if (!order) return NextResponse.json({ error: { code: "NOT_FOUND", message: "Enrolment not found." } }, { status: 404 });
+
+    if (!checkOrderAccess(actor, order)) {
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: "Not authorized to access this order." } }, { status: 403 });
+    }
+
+    await orders.deleteOne({ _id: orderOid });
+
+    await writeAudit({
+      actorId: actor.userId,
+      actorEmail: actor.email,
+      entityType: "order",
+      entityId: String(id),
+      action: "delete",
+      before: { id: String(order._id), enrollmentCode: order.enrollmentCode, status: order.status },
+    });
+
+    return NextResponse.json({ ok: true });
+  },
+);

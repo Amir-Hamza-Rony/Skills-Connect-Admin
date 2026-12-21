@@ -140,35 +140,63 @@ const dedupedOptions = useMemo(() => {
 
   // Position the panel directly below (or above when there is no room below)
   // the trigger element, with width exactly equal to the trigger width.
+  // The panel height is measured from the rendered panel and kept current with
+  // a ResizeObserver so a short filtered list never reserves 340px and the
+  // popover never jumps over preceding fields.
+  const updatePosition = useCallback(() => {
+    const btn = buttonRef.current
+    if (!btn) return
+    const rect = btn.getBoundingClientRect()
+    const vpH = window.innerHeight
+    const vpW = window.innerWidth
+    const measured = panelRef.current?.offsetHeight ?? 0
+    const panelH = measured > 0 ? measured : 340
+    const panelW = Math.min(Math.max(rect.width, 240), Math.max(220, vpW - 16))
+    const left = Math.min(
+      Math.max(8, rect.left),
+      Math.max(8, vpW - panelW - 8),
+    )
+    const belowTop = rect.bottom + 4
+    const aboveTop = rect.top - panelH - 4
+    const spaceBelow = vpH - rect.bottom - 8
+    const spaceAbove = rect.top - 8
+    // Strongly prefer opening below the trigger so the popover never slides up
+    // over preceding form fields (Services, Compliance, price entries, ...).
+    // The panel is scrollable (max-h-300), so a partial fit below is enough;
+    // only flip above when there is clearly no room below and more room above.
+    const placeBelow = spaceBelow >= 60 || spaceBelow >= spaceAbove
+    const rawTop = placeBelow ? belowTop : aboveTop
+    // When opening below, never push the panel up over fields above the trigger.
+    // Only clamp vertically when opening above so it stays in the viewport.
+    const top = placeBelow
+      ? Math.max(8, rawTop)
+      : Math.min(Math.max(8, rawTop), Math.max(8, vpH - panelH - 8))
+    setPanelRect({ top, left, width: panelW })
+  }, [])
+
   useEffect(() => {
     if (!open) return
-    const update = () => {
-      const btn = buttonRef.current
-      if (!btn) return
-      const rect = btn.getBoundingClientRect()
-      const vpH = window.innerHeight
-      const vpW = window.innerWidth
-      const panelH = 340 // header + list + footer, with breathing room
-      const panelW = Math.min(Math.max(rect.width, 240), Math.max(220, vpW - 16))
-      const left = Math.min(
-        Math.max(8, rect.left),
-        Math.max(8, vpW - panelW - 8),
-      )
-      const belowTop = rect.bottom + 4
-      const aboveTop = rect.top - panelH - 4
-      const placeBelow = rect.bottom + panelH + 4 <= vpH || aboveTop < 8
-      const rawTop = placeBelow ? belowTop : aboveTop
-      const top = Math.min(Math.max(8, rawTop), Math.max(8, vpH - panelH - 8))
-      setPanelRect({ top, left, width: panelW })
-    }
-    update()
-    window.addEventListener("resize", update)
-    window.addEventListener("scroll", update, true)
+    updatePosition()
+    window.addEventListener("resize", updatePosition)
+    window.addEventListener("scroll", updatePosition, true)
     return () => {
-      window.removeEventListener("resize", update)
-      window.removeEventListener("scroll", update, true)
+      window.removeEventListener("resize", updatePosition)
+      window.removeEventListener("scroll", updatePosition, true)
     }
-  }, [open])
+  }, [open, updatePosition])
+
+  // Re-measure the rendered panel (initial mount + any content/filter height
+  // change) and recompute flip/clamp against its real height.
+  const panelMounted = open && panelRect !== null
+  useEffect(() => {
+    if (!panelMounted) return
+    const el = panelRef.current
+    if (!el) return
+    const ro = new ResizeObserver(() => updatePosition())
+    ro.observe(el)
+    updatePosition()
+    return () => ro.disconnect()
+  }, [panelMounted, filtered.length, updatePosition])
 
   // Close on outside click and Escape.
   useEffect(() => {

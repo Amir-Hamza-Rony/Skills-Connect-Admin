@@ -165,12 +165,6 @@ export const POST = withAuth(
 
     if (type === "qualifications") {
       const code = normalizeCode(body.code);
-      if (!(await isQualificationCodeUnique(code))) {
-        return NextResponse.json(
-          { error: { code: "CONFLICT", message: `Qualification code ${code} already exists.` } },
-          { status: 409 },
-        );
-      }
       if (!VALID_STATUSES.has(String(body.status))) {
         return NextResponse.json(
           { error: { code: "BAD_REQUEST", message: "Invalid status." } },

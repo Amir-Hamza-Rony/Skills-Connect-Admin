@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { listAgents, updateAgent } from "@/lib/store"
+import { recoverNameFromContact, unobject } from "@/lib/format"
 import type { Agent } from "@/lib/types"
 
 const TIERS: Array<{ value: "SILVER" | "GOLD" | "PLATINUM" | null; label: string }> = [
@@ -77,10 +78,10 @@ export function WholesaleTierAssignmentsPage() {
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">
-            Wholesale Tier Assignments
+            External Agent Tier Assignments
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Assign the fixed wholesale tier ({visible.length} brokers/agencies)
+            Assign the fixed agent tier · {visible.length} external agents
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -92,20 +93,28 @@ export function WholesaleTierAssignmentsPage() {
 
       <p className="text-sm text-muted-foreground mb-4">
         {canAssign
-          ? "SUPER_ADMIN/ADMIN: change a broker's tier using the dropdown; changes persist immediately."
+          ? "SUPER_ADMIN/ADMIN: change an external agent's tier using the dropdown; changes persist immediately."
           : "Read-only: tier assignment is restricted to SUPER_ADMIN/ADMIN."}
       </p>
 
       <DataTable<Agent>
         rows={visible}
-        emptyMessage="No brokers or agencies found."
-        rowLabel={(a) => a.name}
+        emptyMessage="No external agents found."
+        rowLabel={(a) => recoverNameFromContact(a.name, "—")}
         columns={[
-          { key: "name", label: "Broker / Agency" },
-          { key: "contact", label: "Contact" },
+          {
+            key: "name",
+            label: "External Agent",
+            render: (a) => recoverNameFromContact(a.name, "—"),
+          },
+          {
+            key: "contact",
+            label: "Contact",
+            render: (a) => unobject(a.contact, "—"),
+          },
           {
             key: "tier",
-            label: "Wholesale tier",
+            label: "Agent tier",
             render: (a) => {
               const current = a.b2b_tier ?? null
               const editing = savingIds.has(a.id)

@@ -4,9 +4,10 @@
  */
 
 import { NextRequest, NextResponse } from "next/server";
-import { withAuth, requirePermission } from "@/middleware/auth";
+import { withAuth, requirePermission, type AuthedRequest } from "@/middleware/auth";
 import { collection, toObjectId } from "@/lib/db";
 import { resolvePrimaryRole } from "@/lib/permissions";
+import { writeAudit } from "@/lib/audit";
 
 export const GET = withAuth("users.manage",
   async (req, { params }: { params?: Promise<Record<string, unknown>> | Record<string, unknown> | undefined }) => {
@@ -86,5 +87,31 @@ export const PATCH = withAuth("users.manage",
         is_active: updated.active,
       },
     });
+  },
+);
+
+/** `DELETE /api/users/[id]` — delete a user account. */
+export const DELETE = withAuth("users.manage",
+  async (req, { params }: { params?: Promise<Record<string, unknown>> | Record<string, unknown> | undefined }) => {
+    const resolvedParams = await (params ?? {});
+    const { id } = resolvedParams;
+    const oid = toObjectId(id);
+
+    const users = await collection("users");
+    const user = await users.findOne({ _id: oid });
+    if (!user) return NextResponse.json({ error: { code: "NOT_FOUND", message: "User not found." } }, { status: 404 });
+
+    await users.deleteOne({ _id: oid });
+
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType: "user",
+      entityId: String(id),
+      action: "delete",
+      before: { id: String(user._id), email: user.email, roleNames: user.roleNames },
+    });
+
+    return NextResponse.json({ ok: true });
   },
 );

@@ -3,13 +3,29 @@ import React, { useEffect, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
-import { createUser, listRoles, listUsers, updateUser } from "@/lib/store"
+import { createUser, deleteUser, listRoles, listUsers, updateUser } from "@/lib/store"
 import { ROLE_PERMISSIONS, ALL_ROLES, resolvePrimaryRole } from "@/lib/permissions"
 import { ApiError, messageFor } from "@/lib/api"
+import { useToast } from "@/components/toast"
 import type { Role, RoleName, User } from "@/lib/types"
+
+/**
+ * Phone display guard: user records in the source data contain blanks and
+ * non-phone values (e.g. "sales", an email address) in the phone field.
+ * Only render values that look like a real phone number; otherwise "—".
+ */
+function displayPhone(phone: string | null | undefined): string {
+  const raw = (phone ?? "").trim()
+  if (!raw) return "—"
+  if (/@/.test(raw) || /^https?:\/\//i.test(raw) || /\[object object\]/i.test(raw)) return "—"
+  const digits = raw.replace(/\D/g, "")
+  if (digits.length < 6 || !/^[+\d][\d\s\-().]*$/.test(raw)) return "—"
+  return raw
+}
 
 function PageHeader({ count }: { count: number | null }) {
   return (
@@ -27,6 +43,7 @@ function PageHeader({ count }: { count: number | null }) {
 }
 
 export function UsersPage() {
+  const { addToast } = useToast()
   const [users, setUsers] = useState<User[] | null>(null)
   const [roles, setRoles] = useState<Role[]>([])
   const [editing, setEditing] = useState<User | null>(null)
@@ -47,6 +64,8 @@ export function UsersPage() {
   })
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingUserId, setDeletingUserId] = useState<string | null>(null)
+  const [deleteUserTarget, setDeleteUserTarget] = useState<User | null>(null)
 
   useEffect(() => {
     void (async () => {
@@ -102,8 +121,10 @@ export function UsersPage() {
       })
       setUsers((prev) => prev?.map((u) => (u.id === updated.id ? updated : u)) ?? null)
       setEditing(null)
+      addToast({ title: "User updated", variant: "success" })
     } catch (err) {
       setError(messageFor(err, "Could not save changes."))
+      addToast({ title: "Update failed", description: messageFor(err, "Unknown error"), variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -127,6 +148,7 @@ export function UsersPage() {
       })
       setUsers((prev) => (prev ? [...prev, created] : null))
       setCreating(false)
+      addToast({ title: "User created", variant: "success" })
     } catch (err) {
       if (err instanceof ApiError && err.details.length > 0) {
         setError(
@@ -135,8 +157,32 @@ export function UsersPage() {
       } else {
         setError(messageFor(err, "Could not create user."))
       }
+      addToast({ title: "Create failed", description: messageFor(err, "Unknown error"), variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteUserRecord(u: User) {
+    setDeleteUserTarget(u)
+  }
+
+  async function confirmDeleteUser() {
+    const u = deleteUserTarget
+    if (!u) return
+    setDeletingUserId(u.id)
+    setError(null)
+    try {
+      await deleteUser(u.id)
+      setUsers((prev) => prev?.filter((r) => r.id !== u.id) ?? null)
+      setDeleteUserTarget(null)
+      addToast({ title: "User deleted", variant: "success" })
+    } catch (err: any) {
+      setError(messageFor(err, "Could not delete user."))
+      addToast({ title: "Delete failed", description: messageFor(err, "Unknown error"), variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingUserId(null)
     }
   }
 
@@ -170,7 +216,11 @@ export function UsersPage() {
         columns={[
           { key: "name", label: "Name" },
           { key: "email", label: "Email" },
-          { key: "phone", label: "Phone" },
+          {
+            key: "phone",
+            label: "Phone",
+            render: (u) => displayPhone(u.phone),
+          },
           {
             key: "roles",
             label: "Roles",
@@ -198,9 +248,19 @@ export function UsersPage() {
             key: "actions",
             label: "Actions",
             render: (u) => (
-              <Button size="sm" variant="outline" onClick={() => openEdit(u)}>
-                Edit
-              </Button>
+              <div className="flex items-center gap-2">
+                <Button size="sm" variant="outline" onClick={() => openEdit(u)}>
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteUserRecord(u)}
+                  disabled={deletingUserId === u.id}
+                >
+                  {deletingUserId === u.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
             ),
           },
         ]}
@@ -433,6 +493,24 @@ export function UsersPage() {
           </div>
         </div>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteUserTarget !== null}
+        onClose={() => {
+          if (deletingUserId) return
+          setDeleteUserTarget(null)
+        }}
+        onConfirm={confirmDeleteUser}
+        title="Delete user"
+        description={
+          deleteUserTarget
+            ? `Delete user "${deleteUserTarget.name} (${deleteUserTarget.email})"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete user"
+        variant="destructive"
+        loading={deletingUserId !== null}
+      />
     </div>
   )
 }

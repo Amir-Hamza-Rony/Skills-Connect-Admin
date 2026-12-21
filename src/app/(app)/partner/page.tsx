@@ -223,7 +223,7 @@ export default function PartnerPortal() {
           <Card>
             <CardHeader>
               <CardTitle>Wholesale Pricing</CardTitle>
-              <CardDescription>View your assigned fixed wholesale tier and prices</CardDescription>
+              <CardDescription>View your assigned fixed agent tier and prices</CardDescription>
             </CardHeader>
             <CardContent className="space-y-2">
               <NavLinkItem icon={Wallet} label="External Agents" href="/partner/external-agents" />

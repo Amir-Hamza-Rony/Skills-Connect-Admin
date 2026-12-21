@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { SearchableSelect } from "@/components/ui/searchable-select"
@@ -65,6 +66,7 @@ export function RtoPartnersPage() {
   const [status, setStatus] = useState<"active" | "inactive">("active")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletePartnerTarget, setDeletePartnerTarget] = useState<RtoPartner | null>(null)
 
   // Reference data
   const [allQuals, setAllQuals] = useState<Qualification[]>([])
@@ -231,16 +233,24 @@ export function RtoPartnersPage() {
     }
   }
 
-  async function onDeletePartner(id: string) {
-    if (!window.confirm("Deactivate this RTO Partner? This cannot be undone.")) return
+  function onDeletePartner(id: string) {
+    const partner = rows?.find((r) => r.id === id) ?? null
+    if (partner) setDeletePartnerTarget(partner)
+  }
+
+  async function confirmDeletePartner() {
+    const partner = deletePartnerTarget
+    if (!partner) return
     setError(null)
     setSaving(true)
     try {
-      await deleteRtoPartner(id)
-      setRows((prev) => (prev ? prev.filter((r) => r.id !== id) : prev))
-      if (viewing?.id === id) setViewing(null)
+      await deleteRtoPartner(partner.id)
+      setRows((prev) => (prev ? prev.filter((r) => r.id !== partner.id) : prev))
+      if (viewing?.id === partner.id) setViewing(null)
+      setDeletePartnerTarget(null)
     } catch (err: any) {
       setError(err?.message ?? "Failed to deactivate RTO Partner.")
+      throw err
     } finally {
       setSaving(false)
     }
@@ -944,6 +954,24 @@ export function RtoPartnersPage() {
           </div>
         )}
       </Dialog>
+
+      <ConfirmDialog
+        open={deletePartnerTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setDeletePartnerTarget(null)
+        }}
+        onConfirm={confirmDeletePartner}
+        title="Deactivate RTO Partner"
+        description={
+          deletePartnerTarget
+            ? `Deactivate RTO Partner "${deletePartnerTarget.companyName}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Deactivate partner"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

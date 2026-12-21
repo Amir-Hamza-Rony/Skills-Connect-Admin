@@ -93,7 +93,7 @@ export const NAV_SECTIONS: NavSection[] = [
         legacyFrom: ["/agents"],
       },
       {
-        label: "External Agents (B2B)",
+        label: "External Agents",
         icon: UserRound,
         href: "/partner/external-agents",
         legacyFrom: ["/rpl-partners"],

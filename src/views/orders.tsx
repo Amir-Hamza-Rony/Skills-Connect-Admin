@@ -6,15 +6,17 @@ import { usePathname, useRouter, useSearchParams } from "next/navigation"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { ApiError } from "@/lib/api"
+import { useToast } from "@/components/toast"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
-import { createOrder, grossMargin, listAllDocuments, listClients, listOrdersPage } from "@/lib/ops-store"
+import { createOrder, deleteOrder, grossMargin, listAllDocuments, listClients, listOrdersPage } from "@/lib/ops-store"
 import { channelLabel, safeString, humanizeEnum, unobject } from "@/lib/format"
 import {
   agentLabel,
@@ -49,6 +51,7 @@ const QUEUE_PRESETS: PresetView[] = [
  */
 export function OrdersPage() {
   const { user: me } = useAuth()
+  const { addToast } = useToast()
   const actor = me?.id ?? "preview-user"
   const searchParams = useSearchParams()
   const router = useRouter()
@@ -81,11 +84,14 @@ export function OrdersPage() {
   const [qualificationId, setQualificationId] = useState("")
   const [salesAgentId, setSalesAgentId] = useState("")
   const [sourceAgentId, setSourceAgentId] = useState("")
+  const [agentGroup, setAgentGroup] = useState<"inhouse" | "external">("inhouse")
   const [rtoId, setRtoId] = useState("")
   const [price, setPrice] = useState("")
   const [otherCost, setOtherCost] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null)
+  const [deleteOrderTarget, setDeleteOrderTarget] = useState<Order | null>(null)
 
   // Section 4A candidate drawer (staff Applications list).
   const [drawerOrder, setDrawerOrder] = useState<Order | null>(null)
@@ -169,8 +175,20 @@ export function OrdersPage() {
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
   const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
 
-  const salesAgents = useMemo(() => agents.filter((a) => a.type === "sales_closing" && a.active), [agents])
+  const salesAgents = useMemo(() => agents.filter((a) => a.active), [agents])
   const sources = useMemo(() => agents.filter((a) => a.type === "certificate_source" && a.active), [agents])
+
+  // Grouped agent options for the Sales Agent dropdown (A2). The source data
+  // has no reliable In-House vs External marker (all agents share one type and
+  // no tier), so both groups list every active agent rather than fabricating a
+  // classification. The form shows a note explaining this.
+  const inhouseAgents = salesAgents
+  const externalAgents = salesAgents
+  const groupedSalesAgents = agentGroup === "external" ? externalAgents : inhouseAgents
+
+  useEffect(() => {
+    setSalesAgentId("")
+  }, [agentGroup])
 
   const visible = useMemo(
     () =>
@@ -261,7 +279,7 @@ export function OrdersPage() {
     setError(null)
     const amount = Number(price)
     if (!clientId || !qualificationId || !salesAgentId || !sourceAgentId || !rtoId) {
-      setError("Applicant, qualification, sales agent, source agent, and RTO are all required.")
+      setError("Applicant, qualification, sales agent, RTO partner, and RTO are all required.")
       return
     }
     if (!Number.isFinite(amount) || amount < 0) {
@@ -281,10 +299,35 @@ export function OrdersPage() {
       }, actor)
       setReloadKey((k) => k + 1)
       closeCreate()
+      addToast({ title: "Application created", variant: "success" })
     } catch (err: any) {
       setError(err instanceof ApiError ? err.message : "Failed to create application.")
+      addToast({ title: "Create failed", description: err instanceof ApiError ? err.message : "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteApplication(o: Order) {
+    setDeleteOrderTarget(o)
+  }
+
+  async function confirmDeleteApplication() {
+    const o = deleteOrderTarget
+    if (!o) return
+    setDeletingOrderId(o.id)
+    setError(null)
+    try {
+      await deleteOrder(o.id)
+      setReloadKey((k) => k + 1)
+      setDeleteOrderTarget(null)
+      addToast({ title: "Application deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete application.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingOrderId(null)
     }
   }
 
@@ -487,6 +530,22 @@ export function OrdersPage() {
             sortable: true,
             render: (o) => <span className="text-muted-foreground">{o.leadSource ?? "—"}</span>,
           },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (o) => (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteApplication(o)}
+                  disabled={deletingOrderId === o.id}
+                >
+                  {deletingOrderId === o.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            ),
+          },
         ]}
       />
 
@@ -538,17 +597,50 @@ export function OrdersPage() {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="o-agent-group" className="text-sm font-medium">Agent group</label>
+              <div className="flex gap-2">
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="o-agent-group"
+                    value="inhouse"
+                    checked={agentGroup === "inhouse"}
+                    onChange={() => setAgentGroup("inhouse")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">In-House Sales Team</span>
+                </label>
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="o-agent-group"
+                    value="external"
+                    checked={agentGroup === "external"}
+                    onChange={() => setAgentGroup("external")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">External Agents</span>
+                </label>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Agent classification (In-House vs External) is not stored on
+                current records — both groups list all active agents.
+              </p>
+            </div>
             <div className="space-y-1.5">
               <label htmlFor="o-sales" className="text-sm font-medium">Sales agent</label>
               <SearchableSelect
+                id="o-sales"
                 value={salesAgentId}
-                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                options={groupedSalesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
                 onChange={(v) => setSalesAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
-                placeholder="Select…"
+                placeholder={agentGroup === "external" ? "Select external agent…" : "Select sales agent…"}
+                emptyMessage="No agents match your search"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="o-src" className="text-sm font-medium">Source agent</label>
+              <label htmlFor="o-src" className="text-sm font-medium">RTO Partner</label>
               <SearchableSelect
                 value={sourceAgentId}
                 options={sources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
@@ -712,6 +804,24 @@ export function OrdersPage() {
           </aside>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteOrderTarget !== null}
+        onClose={() => {
+          if (deletingOrderId) return
+          setDeleteOrderTarget(null)
+        }}
+        onConfirm={confirmDeleteApplication}
+        title="Delete application"
+        description={
+          deleteOrderTarget
+            ? `Delete application ${safeString(deleteOrderTarget.enrollmentCode ?? deleteOrderTarget.id.slice(-8), "—")}? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete application"
+        variant="destructive"
+        loading={deletingOrderId !== null}
+      />
     </div>
   )
 }

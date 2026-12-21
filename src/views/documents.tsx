@@ -13,6 +13,7 @@ import { useAuth } from "@/lib/auth"
 import { hasPermission } from "@/lib/permissions"
 import {
   checklistFor,
+  clientDisplayName,
   downloadDocument,
   listAllDocuments,
   listClients,
@@ -257,7 +258,10 @@ export function DocumentsPage() {
           value={orderFilter}
           options={orders.map((o) => ({
             id: o.id,
-            label: clientById.get(o.clientId)?.legalName ?? o.id,
+            label:
+              clientDisplayName(clientById.get(o.clientId)) !== "—"
+                ? clientDisplayName(clientById.get(o.clientId))
+                : `Enrolment ${o.id.slice(-8)}`,
             secondaryText: qualById.get(o.qualificationId)?.code,
           }))}
           onChange={(e) => setOrderFilter(Array.isArray(e) ? (e[0] ?? "") : (e ?? ""))}
@@ -284,13 +288,13 @@ export function DocumentsPage() {
               <span>
                 <span className="font-medium">{d.type}</span>
                 <span className="block text-xs text-muted-foreground">
-                  v{d.version} · {clientById.get(d.clientId)?.legalName ?? d.clientId}
+                  v{d.version} · {clientDisplayName(clientById.get(d.clientId))}
                   {` · ${d.fileName} (${Math.round(d.sizeBytes / 1024)} KB)`}
                   {" · "}
                   <Link href={`/orders/${d.orderId}`} className="text-primary underline-offset-4 hover:underline">
-                    {orderById.get(d.orderId) && qualById.get(orderById.get(d.orderId)!.qualificationId)
-                      ? qualificationLabel(qualById.get(orderById.get(d.orderId)!.qualificationId)!)
-                      : d.orderId}
+                    {qualificationLabel(qualById.get(orderById.get(d.orderId)?.qualificationId ?? "")) !== "—"
+                      ? qualificationLabel(qualById.get(orderById.get(d.orderId)?.qualificationId ?? ""))
+                      : `Enrolment ${d.orderId.slice(-8)}`}
                   </Link>
                 </span>
               </span>

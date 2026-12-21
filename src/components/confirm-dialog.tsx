@@ -1,7 +1,7 @@
 "use client"
 
-import { useCallback, useState, type ReactNode } from "react"
-import { AlertTriangle } from "lucide-react"
+import { useCallback, useState } from "react"
+import { AlertTriangle, HelpCircle } from "lucide-react"
 import { Button } from "@/components/ui/button"
 import { Dialog } from "@/components/dialog"
 
@@ -18,6 +18,12 @@ export interface ConfirmDialogProps {
   loading?: boolean
 }
 
+/**
+ * SweetAlert-style confirmation dialog: centered icon badge, title, message,
+ * and clearly separated cancel / confirm actions with an inline busy + error
+ * state. Used for every delete / irreversible action in the app so no view
+ * falls back to a browser window.confirm().
+ */
 export function ConfirmDialog({
   open,
   onClose,
@@ -51,25 +57,47 @@ export function ConfirmDialog({
   }, [onConfirm, confirming])
 
   const busy = confirming || loading
+  const destructive = variant === "destructive"
 
   return (
     <Dialog open={open} onClose={close} title={title} description={description}>
-      <div className="flex flex-col gap-3">
-        <AlertTriangle className="size-5 shrink-0 text-rose-400" aria-hidden />
+      <div className="flex flex-col items-center gap-4 pt-1 text-center">
+        <span
+          className={
+            destructive
+              ? "flex size-14 items-center justify-center rounded-full bg-destructive/10 text-destructive ring-8 ring-destructive/5"
+              : "flex size-14 items-center justify-center rounded-full bg-primary/10 text-primary ring-8 ring-primary/5"
+          }
+          aria-hidden
+        >
+          {destructive ? (
+            <AlertTriangle className="size-7" />
+          ) : (
+            <HelpCircle className="size-7" />
+          )}
+        </span>
         {error && (
-          <p role="alert" className="rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          <p
+            role="alert"
+            className="w-full rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive"
+          >
             {error}
           </p>
         )}
-        <div className="flex justify-end gap-2">
-          <Button variant="outline" size="sm" onClick={close} disabled={confirming}>
+        <div className="flex w-full flex-col-reverse gap-2 sm:flex-row sm:justify-center">
+          <Button
+            variant="outline"
+            onClick={close}
+            disabled={confirming}
+            className="sm:min-w-28"
+          >
             {cancelLabel}
           </Button>
           <Button
-            variant={variant === "destructive" ? "destructive" : "default"}
-            size="sm"
+            variant={destructive ? "destructive" : "default"}
             onClick={handleConfirm}
             disabled={busy}
+            className="sm:min-w-28"
           >
             {busy ? "Working…" : confirmLabel}
           </Button>

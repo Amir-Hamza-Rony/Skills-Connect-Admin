@@ -19,6 +19,7 @@ import { api } from "@/lib/api"
 import { formatDate, formatDateTime, readableValue } from "@/lib/format"
 import { formatMoney } from "@/lib/money-format"
 import {
+  clientDisplayName,
   formatAddress,
   getClient,
   grossMargin,
@@ -248,10 +249,10 @@ export function ClientProfilePage() {
         <div>
           <p className="text-xs text-muted-foreground">
             <Link href="/clients" className="underline-offset-4 hover:underline">Applicants</Link>
-            {" / "}{client.id}
+            {" / "}{clientDisplayName(client)}
           </p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">
-            {client.legalName}
+            {clientDisplayName(client)}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             {client.preferredName} · {primaryPhone(client) || "No phone"} · {primaryEmail(client)}

@@ -118,7 +118,7 @@ export default function AdminPortal() {
             <CardContent className="space-y-2">
               <NavLinkItem icon={Target} label="Qualification Scopes" href="/provider/scopes" />
               <NavLinkItem icon={FileText} label="Enrolment Kits" href="/provider/enrolment-kits" />
-              <NavLinkItem icon={UserRound} label="External Agents (B2B)" href="/partner/external-agents" />
+              <NavLinkItem icon={UserRound} label="External Agents" href="/partner/external-agents" />
             </CardContent>
           </Card>
 

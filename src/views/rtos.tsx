@@ -3,6 +3,7 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Input } from "@/components/ui/input"
@@ -10,8 +11,9 @@ import { Label } from "@/components/ui/label"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
-import { safeString } from "@/lib/format"
-import { createRto, listRtos, listQualifications, listScopes, listRtoPartners, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
+import { safeString, unobject } from "@/lib/format"
+import { useToast } from "@/components/toast"
+import { createRto, deleteRto, listRtos, listQualifications, listScopes, listRtoPartners, rtoLabel, updateRto, createScope, updateScope, deleteScope } from "@/lib/store"
 import type { Agent, Qualification, Rto, RtoStatus, RtoAccreditationStatus, TrainingPackageTag, RtoQualificationScope, DeliveryMode, RtoPartner } from "@/lib/types"
 
 const inputCls =
@@ -45,6 +47,7 @@ const COMPLIANCE_RISKS: Array<"High" | "Medium" | "Low"> = ["High", "Medium", "L
 
 export function RtosPage() {
   const { user } = useAuth()
+  const { addToast } = useToast()
   const [rows, setRows] = useState<Rto[] | null>(null)
   const [viewing, setViewing] = useState<Rto | null>(null)
   const [editing, setEditing] = useState<Rto | null>(null)
@@ -64,6 +67,9 @@ export function RtosPage() {
   const [enrolmentLink, setEnrolmentLink] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingRtoId, setDeletingRtoId] = useState<string | null>(null)
+  const [deleteRtoTarget, setDeleteRtoTarget] = useState<Rto | null>(null)
+  const [deleteScopeId, setDeleteScopeId] = useState<string | null>(null)
 
   const [allScopes, setAllScopes] = useState<RtoQualificationScope[] | null>(null)
   const [tagFilter, setTagFilter] = useState<TrainingPackageTag | "">("")
@@ -118,18 +124,25 @@ const visible = useMemo(() => {
     return cleanList
       .filter((r) => {
         if (q) {
-          const name = `${r.tradingName ?? ""} ${r.legalName ?? ""}`.toLowerCase()
+          const name = `${safeString(r.tradingName, "")} ${safeString(r.legalName, "")}`.toLowerCase()
           const contactsText = Array.isArray(r.contacts)
-            ? r.contacts.map((c) => `${c.name ?? ""} ${c.email ?? ""} ${c.phone ?? ""}`).join(" ").toLowerCase()
+            ? r.contacts
+                .map((c) =>
+                  `${safeString(c.name, "")} ${unobject(c.email, "")} ${unobject(c.phone, "")}`,
+                )
+                .join(" ")
+                .toLowerCase()
             : ""
           const haystack = [
             name,
-            r.rtoCode,
-            r.cricosCode ?? "",
-            r.complianceRisk ?? "",
+            safeString(r.rtoCode, ""),
+            safeString(r.cricosCode, ""),
+            safeString(r.complianceRisk, ""),
             contactsText,
-            r.enrolmentLink ?? "",
-          ].join(" ").toLowerCase()
+            unobject(r.enrolmentLink, ""),
+          ]
+            .join(" ")
+            .toLowerCase()
           if (!haystack.includes(q)) return false
         }
         if (complianceRiskFilter && r.complianceRisk !== complianceRiskFilter) return false
@@ -139,12 +152,12 @@ const visible = useMemo(() => {
         if (!sort) return 0
         const get = (r: Rto) => {
           switch (sort.key) {
-            case "rtoName": return r.tradingName ?? ""
-            case "rtoCode": return r.rtoCode
-            case "cricosCode": return r.cricosCode ?? ""
-            case "complianceRisk": return r.complianceRisk ?? ""
+            case "rtoName": return safeString(r.tradingName ?? r.legalName, "")
+            case "rtoCode": return safeString(r.rtoCode, "")
+            case "cricosCode": return safeString(r.cricosCode, "")
+            case "complianceRisk": return safeString(r.complianceRisk, "")
             case "contacts": return Array.isArray(r.contacts) ? r.contacts.length : 0
-            case "enrolmentLink": return r.enrolmentLink ?? ""
+            case "enrolmentLink": return unobject(r.enrolmentLink, "")
             default: return ""
           }
         }
@@ -191,8 +204,10 @@ const visible = useMemo(() => {
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
       resetForm()
+      addToast({ title: "RTO created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create RTO. The code may already exist.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -234,8 +249,10 @@ const visible = useMemo(() => {
         prev?.map((r_) => (r_.id === updated.id ? updated : r_)) ?? null,
       )
       setEditing(null)
+      addToast({ title: "RTO updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update RTO. The code may already exist.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -252,10 +269,36 @@ const visible = useMemo(() => {
         prev?.map((r_) => (r_.id === updated.id ? updated : r_)) ?? null,
       )
       if (viewing?.id === r.id) setViewing(updated)
+      addToast({ title: "RTO status updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update RTO status.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteRtoRecord(r: Rto) {
+    setDeleteRtoTarget(r)
+  }
+
+  async function confirmDeleteRto() {
+    const r = deleteRtoTarget
+    if (!r) return
+    setDeletingRtoId(r.id)
+    setError(null)
+    try {
+      await deleteRto(r.id)
+      setRows((prev) => prev?.filter((x) => x.id !== r.id) ?? null)
+      if (viewing?.id === r.id) setViewing(null)
+      setDeleteRtoTarget(null)
+      addToast({ title: "RTO deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete RTO.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingRtoId(null)
     }
   }
 
@@ -314,6 +357,7 @@ const visible = useMemo(() => {
         approvedInternalCost: "",
         status: "active",
       })
+      addToast({ title: "Scope created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create scope.")
     } finally {
@@ -346,6 +390,7 @@ const visible = useMemo(() => {
         approvedInternalCost: "",
         status: "active",
       })
+      addToast({ title: "Scope updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update scope.")
     } finally {
@@ -353,8 +398,14 @@ const visible = useMemo(() => {
     }
   }
 
-  async function onDeleteScope(scopeId: string) {
-    if (!window.confirm("Delete this scope? This cannot be undone.")) return
+  function onDeleteScope(scopeId: string) {
+    setDeleteScopeId(scopeId)
+  }
+
+  async function confirmDeleteScope() {
+    const scopeId = deleteScopeId
+    if (!scopeId) return
+    setDeleteScopeId(null)
     setError(null)
     setSaving(true)
     try {
@@ -363,8 +414,11 @@ const visible = useMemo(() => {
         const scopes = await listScopes({ issuingRtoId: viewing.id })
         setViewScopes(scopes)
       }
+      addToast({ title: "Qualification scope deleted", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to delete scope.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
     } finally {
       setSaving(false)
     }
@@ -481,7 +535,8 @@ const visible = useMemo(() => {
             render: (r) => {
               const cs = Array.isArray(r.contacts) ? r.contacts : []
               if (cs.length === 0) return <span className="text-muted-foreground">—</span>
-              return <span className="text-muted-foreground truncate" title={cs.map((c) => c.name).join(", ")}>{cs.map((c) => c.name).join(", ")}</span>
+              const names = cs.map((c) => unobject(c.name, "—")).join(", ")
+              return <span className="text-muted-foreground truncate" title={names}>{names}</span>
             },
           },
           {
@@ -507,12 +562,12 @@ const visible = useMemo(() => {
                   variant="outline"
                   size="sm"
                   onClick={() => {
-                    setLegalName(r.legalName)
-                    setRtoName(r.tradingName)
-                    setRtoCode(r.rtoCode)
-                    setCricosCode(r.cricosCode ?? "")
+                    setLegalName(safeString(r.legalName, ""))
+                    setRtoName(safeString(r.tradingName, ""))
+                    setRtoCode(safeString(r.rtoCode, ""))
+                    setCricosCode(safeString((r as any).cricosCode, ""))
                     setContacts(Array.isArray(r.contacts) && r.contacts.length > 0
-                      ? r.contacts.map((c: any) => `${c.name || ""} ${c.email || ""} ${c.phone || ""}`).join("; ")
+                      ? r.contacts.map((c: any) => [unobject(c.name, ""), unobject(c.email, ""), unobject(c.phone, "")].filter(Boolean).join(" ")).join("; ")
                       : "")
                     setComplianceRisk(r.complianceRisk ?? "")
                     setWebsite(r.website ?? "")
@@ -535,6 +590,14 @@ const visible = useMemo(() => {
                   onClick={() => setViewing(r)}
                 >
                   View
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteRtoRecord(r)}
+                  disabled={deletingRtoId === r.id}
+                >
+                  {deletingRtoId === r.id ? "Deleting…" : "Delete"}
                 </Button>
               </div>
             ),
@@ -661,7 +724,7 @@ const visible = useMemo(() => {
         open={editing !== null}
         onClose={() => setEditing(null)}
         title="Edit RTO"
-        description={editing ? `Code: ${editing.rtoCode}` : undefined}
+        description={editing ? `Code: ${safeString(editing.rtoCode, "—")}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="space-y-1.5">
@@ -775,13 +838,13 @@ const visible = useMemo(() => {
         open={viewing !== null}
         onClose={() => setViewing(null)}
         title={viewing ? rtoLabel(viewing) : "RTO"}
-        description={viewing?.legalName}
+        description={viewing ? safeString(viewing.legalName, "—") : undefined}
       >
         {viewing && (
           <div className="space-y-3 text-sm">
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Website</span>
-              <span className="font-medium">{viewing.website ?? "—"}</span>
+              <span className="font-medium">{unobject(viewing.website, "—")}</span>
             </div>
             <div className="flex justify-between text-sm">
               <span className="text-muted-foreground">Enrolment Link</span>
@@ -815,8 +878,8 @@ const visible = useMemo(() => {
               <ul className="space-y-2">
                 {viewing.contacts.map((c, i) => (
                   <li key={i} className="rounded-lg border p-3">
-                    <p className="font-medium">{c.name} · {c.role}</p>
-                    <p className="text-muted-foreground">{c.email} · {c.phone}</p>
+                    <p className="font-medium">{unobject(c.name, "—")} · {unobject(c.role, "—")}</p>
+                    <p className="text-muted-foreground">{unobject(c.email, "—")} · {unobject(c.phone, "—")}</p>
                   </li>
                 ))}
               </ul>
@@ -921,7 +984,12 @@ placeholder="Select a qualification"
                     return (
                       <tr key={s.id} className="border-t hover:bg-muted/40">
                         <td className="px-3 py-2 font-medium">{qual ? `${qual.code} — ${qual.title}` : s.qualificationId}</td>
-                        <td className="px-3 py-2 text-muted-foreground">{s.intermediaryPartnerId ?? "Direct"}</td>
+                        <td className="px-3 py-2 text-muted-foreground">
+                          {s.intermediaryPartnerId
+                            ? allRtoPartners.find((p) => p.id === s.intermediaryPartnerId)?.companyName ??
+                              safeString(s.intermediaryPartnerId, "Unknown RTO Partner")
+                            : "Direct"}
+                        </td>
                         <td className="px-3 py-2">
                           <Badge variant="secondary">{s.deliveryMode}</Badge>
                         </td>
@@ -1087,6 +1155,38 @@ placeholder="Select a qualification"
           </div>
         )}
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteRtoTarget !== null}
+        onClose={() => {
+          if (deletingRtoId) return
+          setDeleteRtoTarget(null)
+        }}
+        onConfirm={confirmDeleteRto}
+        title="Delete RTO"
+        description={
+          deleteRtoTarget
+            ? `Delete RTO "${safeString(deleteRtoTarget.tradingName ?? deleteRtoTarget.legalName, "—")}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete RTO"
+        variant="destructive"
+        loading={deletingRtoId !== null}
+      />
+
+      <ConfirmDialog
+        open={deleteScopeId !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteScopeId(null)
+        }}
+        onConfirm={confirmDeleteScope}
+        title="Delete qualification scope"
+        description="Delete this scope? This cannot be undone."
+        confirmLabel="Delete scope"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

@@ -144,6 +144,57 @@ export function unobject(value: unknown, fallback = "—"): string {
 }
 
 /**
+ * Try to recover a real person's name from a contact string that was
+ * mistakenly stored in a name field. Contact strings look like:
+ *   "(02) 9061 5331 | joseph@careerskills.edu.au | https://careerskills.edu.au"
+ *   "0432 670 327 | admin@ata.education | Unit 1 194 Military Rd GUILDFORD NSW 2161"
+ *
+ * Splits on " | " or "|" and returns the first part that looks like a name
+ * (not a phone, email, or URL). Returns fallback when no name-like part exists.
+ */
+const EMAIL_PART_RE = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;
+const URL_PART_RE = /^https?:\/\//i;
+const PLACEHOLDER_PART_RE = /^\[(?:link removed|object object|object|redacted|removed)\]$/i;
+const ADDRESS_PART_RE =
+  /(?:^|\s)\d+\s*[A-Za-z]|\b(?:unit|suite|level|shop|office|po box|gpo box)\s+\d|\b(?:rd|road|street|st|avenue|ave|drive|dr|lane|ln|highway|hwy|boulevard|blvd|court|ct|place|pl|terrace|tce)\b|\b(?:nsw|vic|qld|wa|sa|tas|act|nt)\b/i;
+
+function isNameLikePart(part: string): boolean {
+  if (!part) return false;
+  if (LITERAL_OBJECT_RE.test(part)) return false;
+  if (PLACEHOLDER_PART_RE.test(part)) return false;
+  if (URL_PART_RE.test(part)) return false;
+  if (EMAIL_PART_RE.test(part)) return false;
+  if (/^[+\d\s\-()]{7,}$/.test(part)) return false;
+  if (/\[link removed\]/i.test(part)) return false;
+  if (/[<>]/.test(part)) return false;
+  if (ADDRESS_PART_RE.test(part)) return false;
+  if (!/[A-Za-z]/.test(part)) return false;
+  if (part.length > 100) return false;
+  return true;
+}
+
+/**
+ * Recover a real display name from a name field that may have been polluted
+ * with a contact string, an address, a placeholder or a literal
+ * "[object Object]". Returns the first name-like segment (split on "|") or
+ * the fallback when every segment is contact/address/placeholder content.
+ */
+export function recoverNameFromContact(value: unknown, fallback = "—"): string {
+  if (typeof value !== "string") return fallback
+  const trimmed = value.trim()
+  if (!trimmed) return fallback
+  if (LITERAL_OBJECT_RE.test(trimmed)) return fallback
+  // Contact strings may be pipe-separated; names containing a pipe are rare.
+  const parts = trimmed.split(/\s*\|\s*/)
+  for (const raw of parts) {
+    const p = raw.trim()
+    if (isNameLikePart(p)) return p
+  }
+  // Single non-pipe string that is a contact / address / placeholder -> fallback.
+  return fallback
+}
+
+/**
  * Resolve a display label for an id joined against a name map.
  * - null / missing id  -> `unassignedLabel` (record exists but not assigned)
  * - present id, no match in map -> `unknownLabel` (dangling reference)

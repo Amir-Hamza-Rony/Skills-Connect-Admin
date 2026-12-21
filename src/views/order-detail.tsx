@@ -17,6 +17,7 @@ import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
 import { hasPermission } from "@/lib/permissions"
 import {
+  clientDisplayName,
   getClient,
   getOrder,
   grossMargin,
@@ -295,10 +296,10 @@ export function OrderDetailPage() {
         <div>
           <p className="text-xs text-muted-foreground">
             <Link href="/enrolments" className="underline-offset-4 hover:underline">Enrolments</Link>
-            {" / "}{order.enrollmentCode ?? order.id}
+            {" / "}{order.enrollmentCode ?? `Enrolment ${order.id.slice(-8)}`}
             {" · Applicant: "}
             <Link href={`/clients/${order.clientId}`} className="text-primary underline-offset-4 hover:underline">
-              {client?.legalName ?? "Unknown applicant"}
+              {clientDisplayName(client)}
             </Link>
           </p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">

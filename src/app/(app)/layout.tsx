@@ -3,6 +3,7 @@ import type { ReactNode } from "react"
 
 import { AppShell } from "@/components/layout/app-shell"
 import { RequireAuth } from "@/components/require-auth"
+import { ToastProvider } from "@/components/toast"
 import { useAuth } from "@/lib/auth"
 
 /**
@@ -18,7 +19,9 @@ export default function AppLayout({ children }: { children: ReactNode }) {
   if (authLoading) return <AppShell>{null}</AppShell>
   return (
     <RequireAuth>
-      <AppShell>{children}</AppShell>
+      <ToastProvider>
+        <AppShell>{children}</AppShell>
+      </ToastProvider>
     </RequireAuth>
   )
 }

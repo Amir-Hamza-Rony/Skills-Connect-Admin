@@ -4,8 +4,11 @@ import { cn } from "@/lib/utils"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
+import { useToast } from "@/components/toast"
+import { safeString } from "@/lib/format"
 import { Label } from "@/components/ui/label"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
@@ -22,6 +25,7 @@ import {
   createScope,
   updateScope,
   deleteScope,
+  deleteQualification,
 } from "@/lib/store"
 import type {
   Qualification,
@@ -52,6 +56,7 @@ const COMPLAINT_OPTIONS: ComplaintRating[] = ["Good", "Moderate", "Average"]
 
 export function QualificationsPage() {
   const { user } = useAuth()
+  const { addToast } = useToast()
   const [rows, setRows] = useState<Qualification[] | null>(null)
   const [viewing, setViewing] = useState<Qualification | null>(null)
   const [editing, setEditing] = useState<Qualification | null>(null)
@@ -62,12 +67,10 @@ export function QualificationsPage() {
   const [code, setCode] = useState("")
   const [title, setTitle] = useState("")
   const [pkg, setPkg] = useState("")
-  const [licensingRefs, setLicensingRefs] = useState("")
   const [status, setStatus] = useState<QualificationStatus>("current")
   const [isBundle, setIsBundle] = useState(false)
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([])
   const [notes, setNotes] = useState("")
-  const [complaint, setComplaint] = useState<ComplaintRating | "">("")
   const [entryRequirement, setEntryRequirement] = useState("")
   const [bundledCodes, setBundledCodes] = useState<string[]>([])
   // Section 4: price entries state
@@ -76,6 +79,9 @@ export function QualificationsPage() {
   const [viewKits, setViewKits] = useState<EnrolmentKit[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleteQualTarget, setDeleteQualTarget] = useState<Qualification | null>(null)
+  const [deleteScopeId, setDeleteScopeId] = useState<string | null>(null)
+  const [providerDetail, setProviderDetail] = useState<QualificationPriceEntry | null>(null)
   // Reference data
   const [allRtos, setAllRtos] = useState<{ id: string; tradingName: string; legalName: string; rtoCode: string }[]>([])
   const [allRtoPartners, setAllRtoPartners] = useState<{ id: string; companyName: string; tradingName: string | null }[]>([])
@@ -110,6 +116,7 @@ export function QualificationsPage() {
         standardPrice: 0,
         b2bAgentPrice: null,
         rtoPartnerPrice: null,
+        compliance: null,
         currency: "AUD",
         effectiveFrom: new Date().toISOString(),
         effectiveTo: null,
@@ -144,8 +151,8 @@ export function QualificationsPage() {
       } else {
         const providerType = entry.providerType === "RTO" ? "RTO" : "RTO Partner"
         const providerName = entry.providerType === "RTO"
-          ? `${entry.providerName?.split("(")[0] ?? "RTO"} (${entry.providerId?.substring(0, 6) ?? "—"})`
-          : `${entry.providerName?.split("(")[0] ?? "RTO Partner"} (${entry.providerId?.substring(0, 6) ?? "—"})`
+          ? `${safeString(entry.providerName?.split("(")[0], "RTO")} (${safeString(entry.providerId?.substring(0, 6), "—")})`
+          : `${safeString(entry.providerName?.split("(")[0], "RTO Partner")} (${safeString(entry.providerId?.substring(0, 6), "—")})`
         groups.set(key, { providerType, providerId: entry.providerId, providerName, entries: [entry] })
       }
     })
@@ -196,7 +203,7 @@ export function QualificationsPage() {
             qual.trainingPackage,
             qual.industry,
             qual.notes ?? "",
-            qual.complaint ?? "",
+            qual.compliance ?? qual.complaint ?? "",
             qual.entryRequirement ?? "",
           ]
             .join(" ")
@@ -214,7 +221,7 @@ export function QualificationsPage() {
             case "title": return r.title
             case "trainingPackage": return r.trainingPackage
             case "industry": return r.industry
-            case "complaint": return r.complaint ?? ""
+            case "compliance": return r.compliance ?? r.complaint ?? ""
             case "notes": return r.notes ?? ""
             case "entryRequirement": return r.entryRequirement ?? ""
             case "deliveryModes": return (r.deliveryModes ?? []).join(", ")
@@ -248,11 +255,8 @@ export function QualificationsPage() {
         bundledCourseCodes: bundledCodes,
         deliveryModes,
         notes: notes.trim() || null,
-        complaint: complaint || null,
         entryRequirement: entryRequirement.trim() || null,
-        licensingRefs: licensingRefs.trim()
-          ? JSON.parse(licensingRefs.trim())
-          : [],
+        licensingRefs: [],
         priceEntries,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
@@ -260,17 +264,17 @@ export function QualificationsPage() {
       setCode("")
       setTitle("")
       setPkg("")
-      setLicensingRefs("")
       setStatus("current")
       setIsBundle(false)
       setBundledCodes([])
       setDeliveryModes([])
       setNotes("")
-      setComplaint("")
       setEntryRequirement("")
       setPriceEntries([])
+      addToast({ title: "Qualification created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create qualification. The code may already exist.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -295,7 +299,6 @@ export function QualificationsPage() {
         bundledCourseCodes: bundledCodes,
         deliveryModes,
         notes: notes.trim() || null,
-        complaint: complaint || null,
         entryRequirement: entryRequirement.trim() || null,
         trainingPackageTags: [],
         priceEntries,
@@ -304,8 +307,10 @@ export function QualificationsPage() {
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
       setEditing(null)
+      addToast({ title: "Qualification updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update qualification. The code may already exist.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -324,6 +329,29 @@ export function QualificationsPage() {
       if (viewing?.id === q.id) setViewing(updated)
     } catch (err: any) {
       setError(err?.message ?? "Failed to update qualification status.")
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function deleteQual(q: Qualification) {
+    setDeleteQualTarget(q)
+  }
+
+  async function confirmDeleteQual() {
+    const q = deleteQualTarget
+    if (!q) return
+    setSaving(true)
+    try {
+      await deleteQualification(q.id)
+      setRows((prev) => prev?.filter((r) => r.id !== q.id) ?? null)
+      if (viewing?.id === q.id) setViewing(null)
+      setDeleteQualTarget(null)
+      addToast({ title: "Qualification deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete qualification.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
     } finally {
       setSaving(false)
     }
@@ -391,8 +419,10 @@ export function QualificationsPage() {
         approvedInternalCost: "",
         status: "active",
       })
+      addToast({ title: "Scope created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create scope.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
@@ -424,15 +454,23 @@ export function QualificationsPage() {
         approvedInternalCost: "",
         status: "active",
       })
+      addToast({ title: "Scope updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update scope.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
     }
   }
 
-  async function onDeleteScope(scopeId: string) {
-    if (!window.confirm("Delete this scope? This cannot be undone.")) return
+  function onDeleteScope(scopeId: string) {
+    setDeleteScopeId(scopeId)
+  }
+
+  async function confirmDeleteScope() {
+    const scopeId = deleteScopeId
+    if (!scopeId) return
+    setDeleteScopeId(null)
     setError(null)
     setSaving(true)
     try {
@@ -441,8 +479,11 @@ export function QualificationsPage() {
         const scopes = await listScopesForQualification(viewing.id)
         setViewScopes(scopes)
       }
+      addToast({ title: "Qualification scope deleted", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to delete scope.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
     } finally {
       setSaving(false)
     }
@@ -542,7 +583,12 @@ export function QualificationsPage() {
               </span>
             ),
           },
-          { key: "complaint", label: "Complaint", sortable: true },
+          {
+            key: "compliance",
+            label: "Compliance",
+            sortable: true,
+            render: (q) => <span className="text-muted-foreground text-sm">{q.compliance ?? q.complaint ?? "—"}</span>,
+          },
           {
             key: "notes",
             label: "Notes",
@@ -591,7 +637,6 @@ export function QualificationsPage() {
                         setBundledCodes(q.bundledCourseCodes ?? [])
                         setDeliveryModes(q.deliveryModes ?? [])
                         setNotes(q.notes ?? "")
-                        setComplaint(q.complaint ?? "")
                         setEntryRequirement(q.entryRequirement ?? "")
                         setPriceEntries(q.priceEntries ?? [])
                         setEditing(q)
@@ -614,6 +659,15 @@ export function QualificationsPage() {
                 >
                   View
                 </Button>
+                {canManageQualifications() && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => deleteQual(q)}
+                  >
+                    Delete
+                  </Button>
+                )}
               </div>
             ),
           },
@@ -637,7 +691,7 @@ export function QualificationsPage() {
                 id="q-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="AUR32120"
+                placeholder="Enter course code"
                 className={inputCls}
               />
             </div>
@@ -690,22 +744,6 @@ export function QualificationsPage() {
                 className={inputCls}
               />
             </div>
-            <div className="space-y-1.5 pb-4">
-              <label htmlFor="q-complaint" className="text-sm font-medium">Complaint</label>
-              <select
-                id="q-complaint"
-                value={complaint}
-                onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
-                className={inputCls}
-              >
-                <option value="">Select...</option>
-                {COMPLAINT_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="space-y-1.5">
               <label htmlFor="q-entryRequirement" className="text-sm font-medium">
                 Entry Requirement
@@ -726,7 +764,7 @@ export function QualificationsPage() {
               </label>
               <p className="text-xs text-muted-foreground mb-2">
                 Each entry belongs to one provider (RTO or RTO Partner) and holds
-                four prices: Base, Standard, B2B Agent, RTO Partner (wholesale).
+                four prices: Base, Standard, B2B Agent, RTO Partner.
               </p>
               <div className="border rounded-lg p-3 space-y-3">
               {priceEntries.map((entry, idx) => (
@@ -766,7 +804,7 @@ export function QualificationsPage() {
                           updatePriceEntry(idx, "providerId", pid)
                           if (entry.providerType === "RTO") {
                             const r = allRtos.find((x) => x.id === pid)
-                            if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
+                            if (r) updatePriceEntry(idx, "providerName", `${safeString(r.tradingName, "—")} (${safeString(r.rtoCode, "—")})`)
                           } else {
                             const p = allRtoPartners.find((x) => x.id === pid)
                             if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
@@ -778,7 +816,7 @@ export function QualificationsPage() {
                         {entry.providerType === "RTO"
                           ? allRtos.map((r) => (
                               <option key={r.id} value={r.id}>
-                                {r.tradingName} ({r.rtoCode})
+                                {safeString(r.tradingName, "—")} ({safeString(r.rtoCode, "—")})
                               </option>
                             ))
                           : allRtoPartners.map((p) => (
@@ -845,28 +883,25 @@ export function QualificationsPage() {
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <label className="text-xs font-medium">Effective From</label>
-                      <input
-                        type="datetime-local"
-                        value={entry.effectiveFrom}
-                        onChange={(e) => updatePriceEntry(idx, "effectiveFrom", e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium">Effective To</label>
-                      <input
-                        type="datetime-local"
-                        value={entry.effectiveTo ?? ""}
+                      <label className="text-xs font-medium">Compliance</label>
+                      <select
+                        value={entry.compliance ?? ""}
                         onChange={(e) =>
                           updatePriceEntry(
                             idx,
-                            "effectiveTo",
+                            "compliance",
                             e.target.value === "" ? null : e.target.value,
                           )
                         }
                         className={inputCls}
-                      />
+                      >
+                        <option value="">Select...</option>
+                        {COMPLAINT_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 </div>
@@ -937,21 +972,6 @@ export function QualificationsPage() {
               </p>
             </div>
           )}
-          <div className="space-y-1.5">
-            <label htmlFor="q-licensing" className="text-sm font-medium">Licensing Refs (JSON array)</label>
-            <textarea
-              id="q-licensing"
-              value={licensingRefs}
-              onChange={(e) => setLicensingRefs(e.target.value)}
-              placeholder="JSON array of licensing refs"
-              rows={2}
-              className={inputCls}
-            />
-            <p className="text-xs text-muted-foreground">
-              Optional. Example JSON array of licensing refs with authority,
-              industry, prerequisites and outcome fields.
-            </p>
-          </div>
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
           )}
@@ -1040,22 +1060,6 @@ export function QualificationsPage() {
                 className={inputCls}
               />
             </div>
-            <div className="space-y-1.5 pb-4">
-              <label htmlFor="eq-complaint" className="text-sm font-medium">Complaint</label>
-<select
-                id="q-complaint"
-                value={complaint}
-                onChange={(e) => setComplaint(e.target.value as ComplaintRating | "")}
-                className={inputCls}
-              >
-                <option value="">Select...</option>
-                {COMPLAINT_OPTIONS.map((c) => (
-                  <option key={c} value={c}>
-                    {c}
-                  </option>
-                ))}
-              </select>
-            </div>
             <div className="space-y-1.5">
               <label htmlFor="eq-entryRequirement" className="text-sm font-medium">
                 Entry Requirement
@@ -1076,7 +1080,7 @@ export function QualificationsPage() {
               </label>
             <p className="text-xs text-muted-foreground mb-2">
               Each entry belongs to one provider (RTO or RTO Partner) and holds
-              four prices: Base, Standard, B2B Agent, RTO Partner (wholesale).
+              four prices: Base, Standard, B2B Agent, RTO Partner.
             </p>
             <div className="border rounded-lg p-3 space-y-3">
               {priceEntries.map((entry, idx) => (
@@ -1116,7 +1120,7 @@ export function QualificationsPage() {
                           updatePriceEntry(idx, "providerId", pid)
                           if (entry.providerType === "RTO") {
                             const r = allRtos.find((x) => x.id === pid)
-                            if (r) updatePriceEntry(idx, "providerName", `${r.tradingName} (${r.rtoCode})`)
+                            if (r) updatePriceEntry(idx, "providerName", `${safeString(r.tradingName, "—")} (${safeString(r.rtoCode, "—")})`)
                           } else {
                             const p = allRtoPartners.find((x) => x.id === pid)
                             if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
@@ -1128,7 +1132,7 @@ export function QualificationsPage() {
                         {entry.providerType === "RTO"
                           ? allRtos.map((r) => (
                               <option key={r.id} value={r.id}>
-                                {r.tradingName} ({r.rtoCode})
+                                {safeString(r.tradingName, "—")} ({safeString(r.rtoCode, "—")})
                               </option>
                             ))
                           : allRtoPartners.map((p) => (
@@ -1195,28 +1199,25 @@ export function QualificationsPage() {
                   </div>
                   <div className="grid gap-2 sm:grid-cols-2">
                     <div className="space-y-1">
-                      <label className="text-xs font-medium">Effective From</label>
-                      <input
-                        type="datetime-local"
-                        value={entry.effectiveFrom}
-                        onChange={(e) => updatePriceEntry(idx, "effectiveFrom", e.target.value)}
-                        className={inputCls}
-                      />
-                    </div>
-                    <div className="space-y-1">
-                      <label className="text-xs font-medium">Effective To</label>
-                      <input
-                        type="datetime-local"
-                        value={entry.effectiveTo ?? ""}
+                      <label className="text-xs font-medium">Compliance</label>
+                      <select
+                        value={entry.compliance ?? ""}
                         onChange={(e) =>
                           updatePriceEntry(
                             idx,
-                            "effectiveTo",
+                            "compliance",
                             e.target.value === "" ? null : e.target.value,
                           )
                         }
                         className={inputCls}
-                      />
+                      >
+                        <option value="">Select...</option>
+                        {COMPLAINT_OPTIONS.map((c) => (
+                          <option key={c} value={c}>
+                            {c}
+                          </option>
+                        ))}
+                      </select>
                     </div>
                   </div>
                 </div>
@@ -1315,9 +1316,11 @@ export function QualificationsPage() {
             {(viewing?.deliveryModes ?? []).map((m) => (
               <Badge key={m} variant="secondary">{m.charAt(0) + m.slice(1).toLowerCase()}</Badge>
             ))}
-            {viewing?.complaint && (
-              <Badge key="complaint" variant="outline">Complaint: {viewing.complaint}</Badge>
-            )}
+            {viewing?.compliance ?? viewing?.complaint ? (
+              <Badge key="compliance" variant="outline">
+                Compliance: {viewing.compliance ?? viewing.complaint}
+              </Badge>
+            ) : null}
           </div>
 
           <div className="rounded-lg border p-3">
@@ -1435,13 +1438,7 @@ export function QualificationsPage() {
                   size="sm"
                   variant="outline"
                   onClick={() => {
-                    window.alert(
-                      `${e.providerName} (${e.providerType}):\n` +
-                        `Base Price: AUD ${e.basePrice.toLocaleString()}\n` +
-                        `Standard Price: AUD ${e.standardPrice.toLocaleString()}\n` +
-                        `B2B Agent Price: ${e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}\n` +
-                        `RTO Partner Prices: ${e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}`,
-                    )
+                    setProviderDetail(e)
                   }}
                 >
                   {e.providerName}
@@ -1469,7 +1466,7 @@ export function QualificationsPage() {
                     value={scopeForm.issuingRtoId ?? ""}
                     options={allRtos.map((r) => ({
                       id: r.id,
-                      label: `${r.tradingName ?? r.legalName} (${r.rtoCode})`,
+                      label: `${safeString(r.tradingName ?? r.legalName, "—")} (${safeString(r.rtoCode, "—")})`,
                     }))}
                     onChange={(v) =>
                       setScopeForm((p) => ({
@@ -1553,7 +1550,7 @@ export function QualificationsPage() {
                   )
                   return (
                     <tr key={s.id} className="border-t hover:bg-muted/40">
-                      <td className="px-3 py-2 font-medium">{rto ? `${rto.tradingName ?? rto.legalName} (${rto.rtoCode})` : s.issuingRtoId}</td>
+                      <td className="px-3 py-2 font-medium">{rto ? `${safeString(rto.tradingName ?? rto.legalName, "—")} (${safeString(rto.rtoCode, "—")})` : "Unknown RTO"}</td>
                       <td className="px-3 py-2 text-muted-foreground">{s.intermediaryPartnerId ?? "Direct"}</td>
                       <td className="px-3 py-2">
                         <Badge variant="secondary">{s.deliveryMode}</Badge>
@@ -1612,6 +1609,80 @@ export function QualificationsPage() {
           )}
         </div>
       </Dialog>
+
+      <Dialog
+        open={providerDetail !== null}
+        onClose={() => setProviderDetail(null)}
+        title={providerDetail ? safeString(providerDetail.providerName, "Provider pricing") : "Provider pricing"}
+        description={
+          providerDetail
+            ? providerDetail.providerType === "RTO"
+              ? "RTO price entry"
+              : "RTO Partner price entry"
+            : undefined
+        }
+      >
+        {providerDetail && (
+          <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
+            <div className="rounded-lg border p-3">
+              <dt className="text-xs text-muted-foreground">Base Price</dt>
+              <dd className="font-mono">AUD {providerDetail.basePrice.toLocaleString()}</dd>
+            </div>
+            <div className="rounded-lg border p-3">
+              <dt className="text-xs text-muted-foreground">Standard Price</dt>
+              <dd className="font-mono">AUD {providerDetail.standardPrice.toLocaleString()}</dd>
+            </div>
+            <div className="rounded-lg border p-3">
+              <dt className="text-xs text-muted-foreground">B2B Agent Price</dt>
+              <dd className="font-mono">
+                {providerDetail.b2bAgentPrice !== null
+                  ? `AUD ${providerDetail.b2bAgentPrice.toLocaleString()}`
+                  : "—"}
+              </dd>
+            </div>
+            <div className="rounded-lg border p-3">
+              <dt className="text-xs text-muted-foreground">RTO Partner Price</dt>
+              <dd className="font-mono">
+                {providerDetail.rtoPartnerPrice !== null
+                  ? `AUD ${providerDetail.rtoPartnerPrice.toLocaleString()}`
+                  : "—"}
+              </dd>
+            </div>
+          </dl>
+        )}
+      </Dialog>
+
+      <ConfirmDialog
+        open={deleteQualTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteQualTarget(null)
+        }}
+        onConfirm={confirmDeleteQual}
+        title="Delete qualification"
+        description={
+          deleteQualTarget
+            ? `Delete qualification "${safeString(deleteQualTarget.code, "—")}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete qualification"
+        variant="destructive"
+        loading={saving}
+      />
+
+      <ConfirmDialog
+        open={deleteScopeId !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteScopeId(null)
+        }}
+        onConfirm={confirmDeleteScope}
+        title="Delete qualification scope"
+        description="Delete this scope? This cannot be undone."
+        confirmLabel="Delete scope"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

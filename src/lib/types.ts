@@ -61,7 +61,7 @@ export interface Agent {
   contact: string
   commissionRule: string
   active: boolean
-  /** Fixed wholesale tier assigned to external brokers. */
+  /** Fixed agent tier assigned to external brokers. */
   b2b_tier?: "SILVER" | "GOLD" | "PLATINUM" | null
 }
 
@@ -102,6 +102,8 @@ export interface Qualification {
   notes?: string | null
   /** Complaint rating: Good | Moderate | Average. */
   complaint?: ComplaintRating | null
+  /** Compliance rating: Good | Moderate | Average. */
+  compliance?: ComplaintRating | null
   /** Free-text entry requirement. */
   entryRequirement?: string | null
   /** Price entries maintained inside the Qualification (Section 4). One qualification
@@ -126,6 +128,8 @@ export interface QualificationPriceEntry {
   b2bAgentPrice: number | null
   /** RTO Partner Price — the wholesale price owed to the RTO / RTO Partner. */
   rtoPartnerPrice: number | null
+  /** Compliance rating for this price entry (Good | Moderate | Average). */
+  compliance: ComplaintRating | null
   currency: Currency
   effectiveFrom: string
   effectiveTo: string | null
