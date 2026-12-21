@@ -131,11 +131,13 @@ export const POST = withAuth(
 
     const now = new Date();
     const coll = await collection("price_categories");
+    const channel = body.channel === "B2B" || body.channel === "B2C" ? body.channel : null;
     const result = await coll.insertOne({
       code,
       name: String(body.name).trim(),
       description: body.description ? String(body.description).trim() : null,
       status,
+      channel,
       createdAt: now,
       updatedAt: now,
     });

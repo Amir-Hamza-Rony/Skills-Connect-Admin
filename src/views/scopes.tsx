@@ -3,27 +3,49 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
-import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
-import { Separator } from "@/components/ui/separator"
 import { Skeleton } from "@/components/ui/skeleton"
+import { SearchableSelect } from "@/components/ui/searchable-select"
+import { formatDate } from "@/lib/format"
+import { formatMoney } from "@/lib/money-format"
 import {
   createScope,
   deleteScope,
+  listRtoPartners,
+  listQualifications,
+  listRtos,
   listScopes,
+  qualificationLabel,
+  rtoLabel,
+  rtoPartnerLabel,
   updateScope,
 } from "@/lib/store"
-import type { DeliveryMode, RtoQualificationScope } from "@/lib/types"
+import type {
+  DeliveryMode,
+  Qualification,
+  Rto,
+  RtoPartner,
+  RtoQualificationScope,
+} from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
 const DELIVERY_MODES: DeliveryMode[] = ["RPL", "ONLINE", "CLASSROOM"]
 
+const selectOne = (v: string | string[] | null | undefined) =>
+  Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
+
 export function ScopesPage() {
   const [rows, setRows] = useState<RtoQualificationScope[] | null>(null)
+  const [quals, setQuals] = useState<Qualification[]>([])
+  const [rtos, setRtos] = useState<Rto[]>([])
+  const [partners, setPartners] = useState<RtoPartner[]>([])
+  const [loadError, setLoadError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<RtoQualificationScope | null>(null)
   const [search, setSearch] = useState("")
@@ -37,39 +59,106 @@ export function ScopesPage() {
   const [trueRtoCost, setTrueRtoCost] = useState("")
   const [effectiveFrom, setEffectiveFrom] = useState("")
   const [effectiveTo, setEffectiveTo] = useState("")
+  const [editStatus, setEditStatus] = useState<"active" | "inactive">("active")
 
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deleteScopeTarget, setDeleteScopeTarget] = useState<RtoQualificationScope | null>(null)
 
   useEffect(() => {
-    void (async () => setRows(await listScopes()))()
-  }, [])
+    let cancelled = false
+    setLoadError(null)
+    void (async () => {
+      try {
+        const [s, q, r, p] = await Promise.all([
+          listScopes(),
+          listQualifications(),
+          listRtos(),
+          listRtoPartners().catch(() => [] as RtoPartner[]),
+        ])
+        if (cancelled) return
+        setRows(s)
+        setQuals(q)
+        setRtos(r)
+        setPartners(p)
+      } catch (err) {
+        if (cancelled) return
+        setRows([])
+        setLoadError(err instanceof Error ? err.message : "Scopes could not be loaded.")
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [reloadKey])
+
+  const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
+  const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
+  const partnerById = useMemo(() => new Map(partners.map((p) => [p.id, p])), [partners])
+
+  const qualDisplay = (id: string) => {
+    const q = qualById.get(id)
+    return q ? qualificationLabel(q) : "Unknown qualification"
+  }
+  const rtoDisplay = (id: string) => {
+    const r = rtoById.get(id)
+    return r ? rtoLabel(r) : "Unknown RTO"
+  }
+  const partnerDisplay = (id: string | null) => {
+    if (!id) return "—"
+    const p = partnerById.get(id)
+    return p ? rtoPartnerLabel(p) : "Unknown partner"
+  }
 
   const visible = useMemo(() => {
     const list = rows ?? []
+    const q = search.trim().toLowerCase()
     return list.filter((s) => {
-      if (search && !s.qualificationId.toLowerCase().includes(search.toLowerCase())) return false
+      if (q) {
+        const hay = `${qualDisplay(s.qualificationId)} ${rtoDisplay(s.issuingRtoId)} ${partnerDisplay(
+          s.intermediaryPartnerId,
+        )}`.toLowerCase()
+        if (!hay.includes(q)) return false
+      }
       if (modeFilter && s.deliveryMode !== modeFilter) return false
       if (statusFilter && s.status !== statusFilter) return false
       return true
     })
-  }, [rows, search, modeFilter, statusFilter])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rows, search, modeFilter, statusFilter, qualById, rtoById, partnerById])
+
+  function resetForm() {
+    setQualId("")
+    setPartnerId("")
+    setRtoId("")
+    setDeliveryMode("RPL")
+    setTrueRtoCost("")
+    setEffectiveFrom("")
+    setEffectiveTo("")
+    setEditStatus("active")
+    setError(null)
+  }
 
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
-    if (!qualId.trim() || !rtoId.trim() || !trueRtoCost.trim()) {
-      setError("Qualification ID, RTO ID, and True RTO cost are required.")
+    if (!qualId || !rtoId || !trueRtoCost.trim()) {
+      setError("Qualification, issuing RTO, and True RTO cost are required.")
+      return
+    }
+    const cost = Number(trueRtoCost)
+    if (!Number.isFinite(cost) || cost < 0) {
+      setError("True RTO cost must be a non-negative number.")
       return
     }
     setSaving(true)
     try {
       const created = await createScope({
-        qualificationId: qualId.trim(),
-        intermediaryPartnerId: partnerId.trim() || null,
-        issuingRtoId: rtoId.trim(),
+        qualificationId: qualId,
+        intermediaryPartnerId: partnerId || null,
+        issuingRtoId: rtoId,
         deliveryMode,
-        trueRtoCost: Number(trueRtoCost),
+        trueRtoCost: cost,
         approvedInternalCost: null,
         currency: "AUD",
         effectiveFrom: effectiveFrom || undefined,
@@ -78,15 +167,9 @@ export function ScopesPage() {
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setQualId("")
-      setPartnerId("")
-      setRtoId("")
-      setDeliveryMode("RPL")
-      setTrueRtoCost("")
-      setEffectiveFrom("")
-      setEffectiveTo("")
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to create scope.")
+      resetForm()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to create scope.")
     } finally {
       setSaving(false)
     }
@@ -95,36 +178,53 @@ export function ScopesPage() {
   async function onUpdate(e: FormEvent, s: RtoQualificationScope) {
     e.preventDefault()
     setError(null)
+    if (!rtoId || !trueRtoCost.trim()) {
+      setError("Issuing RTO and True RTO cost are required.")
+      return
+    }
+    const cost = Number(trueRtoCost)
+    if (!Number.isFinite(cost) || cost < 0) {
+      setError("True RTO cost must be a non-negative number.")
+      return
+    }
     setSaving(true)
     try {
       const updated = await updateScope(s.id, {
-        intermediaryPartnerId: partnerId.trim() || null,
-        issuingRtoId: rtoId.trim() || s.issuingRtoId,
+        intermediaryPartnerId: partnerId || null,
+        issuingRtoId: rtoId || s.issuingRtoId,
         deliveryMode,
-        trueRtoCost: Number(trueRtoCost),
+        trueRtoCost: cost,
         effectiveFrom: effectiveFrom || undefined,
         effectiveTo: effectiveTo || null,
-        status: statusFilter || s.status,
+        status: editStatus,
       })
-      setRows((prev) =>
-        prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
-      )
+      setRows((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null)
       setEditing(null)
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to update scope.")
+      resetForm()
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to update scope.")
     } finally {
       setSaving(false)
     }
   }
 
-  async function onDelete(id: string) {
-    if (!window.confirm("Delete this scope?")) return
+  function onDelete(id: string) {
+    const scope = rows?.find((r) => r.id === id) ?? null
+    if (scope) setDeleteScopeTarget(scope)
+  }
+
+  async function confirmDeleteScope() {
+    const scope = deleteScopeTarget
+    if (!scope) return
     setSaving(true)
+    setError(null)
     try {
-      await deleteScope(id)
-      setRows((prev) => (prev ? prev.filter((r) => r.id !== id) : prev))
-    } catch (err: any) {
-      setError(err?.message ?? "Failed to delete scope.")
+      await deleteScope(scope.id)
+      setRows((prev) => (prev ? prev.filter((r) => r.id !== scope.id) : prev))
+      setDeleteScopeTarget(null)
+    } catch (err) {
+      setError(err instanceof Error ? err.message : "Failed to delete scope.")
+      throw err
     } finally {
       setSaving(false)
     }
@@ -151,24 +251,44 @@ export function ScopesPage() {
           </p>
         </div>
         <div className="flex flex-wrap items-center gap-2">
-          <Badge variant="success">Phase 4</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Badge variant="success">Live data</Badge>
+          <Button
+            size="sm"
+            onClick={() => {
+              resetForm()
+              setCreating(true)
+            }}
+          >
             Add scope
           </Button>
         </div>
       </div>
 
+      {loadError && (
+        <div
+          role="alert"
+          className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm"
+        >
+          <span className="text-destructive">{loadError}</span>
+          <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
+
       <div className="flex flex-wrap items-center gap-3 mb-3">
         <div className="relative w-full md:w-64">
           <input
             type="search"
-            placeholder="Search qualification…"
+            aria-label="Search scopes"
+            placeholder="Search qualification, RTO or partner…"
             value={search}
             onChange={(e) => setSearch(e.target.value)}
             className={inputCls}
           />
         </div>
         <select
+          aria-label="Filter by delivery mode"
           value={modeFilter}
           onChange={(e) => setModeFilter(e.target.value as DeliveryMode | "")}
           className={inputCls}
@@ -181,6 +301,7 @@ export function ScopesPage() {
           ))}
         </select>
         <select
+          aria-label="Filter by status"
           value={statusFilter}
           onChange={(e) => setStatusFilter(e.target.value as "active" | "inactive" | "")}
           className={inputCls}
@@ -194,44 +315,57 @@ export function ScopesPage() {
       <DataTable<RtoQualificationScope>
         rows={visible}
         emptyMessage="No scopes match the current filters."
+        rowLabel={(s) => `${qualDisplay(s.qualificationId)} · ${rtoDisplay(s.issuingRtoId)}`}
         columns={[
           {
             key: "qualificationId",
             label: "Qualification",
-            render: (s) => <span className="font-medium">{s.qualificationId}</span>,
+            render: (s) => <span className="font-medium">{qualDisplay(s.qualificationId)}</span>,
           },
           {
             key: "partnerId",
             label: "Partner",
             render: (s) => (
               <span className="text-muted-foreground">
-                {s.intermediaryPartnerId || "—"}
+                {partnerDisplay(s.intermediaryPartnerId)}
               </span>
             ),
           },
           {
             key: "rtoId",
             label: "Issuing RTO",
-            render: (s) => <span className="font-medium">{s.issuingRtoId}</span>,
+            render: (s) => <span className="font-medium">{rtoDisplay(s.issuingRtoId)}</span>,
           },
           {
             key: "deliveryMode",
             label: "Delivery Mode",
-            render: (s) => (
-              <Badge variant="secondary">{s.deliveryMode}</Badge>
-            ),
+            render: (s) => <Badge variant="secondary">{s.deliveryMode}</Badge>,
           },
           {
             key: "trueRtoCost",
             label: "True RTO Cost",
-            render: (s) => `AUD ${s.trueRtoCost.toLocaleString()}`,
+            render: (s) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {formatMoney(s.trueRtoCost, s.currency)}
+              </span>
+            ),
+          },
+          {
+            key: "effective",
+            label: "Effective",
+            render: (s) => (
+              <span className="whitespace-nowrap tabular-nums">
+                {s.effectiveFrom ? formatDate(s.effectiveFrom) : "—"} →{" "}
+                {s.effectiveTo ? formatDate(s.effectiveTo) : "present"}
+              </span>
+            ),
           },
           {
             key: "status",
             label: "Status",
             render: (s) => (
               <Badge variant={s.status === "active" ? "success" : "secondary"}>
-                {s.status}
+                {s.status === "active" ? "Active" : "Inactive"}
               </Badge>
             ),
           },
@@ -244,6 +378,7 @@ export function ScopesPage() {
                   size="sm"
                   variant="outline"
                   onClick={() => {
+                    setError(null)
                     setQualId(s.qualificationId)
                     setPartnerId(s.intermediaryPartnerId ?? "")
                     setRtoId(s.issuingRtoId)
@@ -251,7 +386,7 @@ export function ScopesPage() {
                     setTrueRtoCost(String(s.trueRtoCost))
                     setEffectiveFrom(s.effectiveFrom ?? "")
                     setEffectiveTo(s.effectiveTo ?? "")
-                    setStatusFilter(s.status)
+                    setEditStatus(s.status)
                     setEditing(s)
                   }}
                 >
@@ -260,7 +395,7 @@ export function ScopesPage() {
                 <Button
                   size="sm"
                   variant="destructive"
-                  onClick={() => onDelete(s.id)}
+                  onClick={() => void onDelete(s.id)}
                 >
                   Delete
                 </Button>
@@ -279,35 +414,38 @@ export function ScopesPage() {
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="scope-qual">Qualification ID</Label>
-              <Input
+              <Label htmlFor="scope-qual">Qualification</Label>
+              <SearchableSelect
                 id="scope-qual"
+                aria-label="Qualification"
                 value={qualId}
-                onChange={(e) => setQualId(e.target.value)}
-                placeholder="e.g. 64f…"
-                className={inputCls}
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualId(selectOne(v))}
+                placeholder="Select qualification…"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="scope-partner">RTO Partner ID</Label>
-              <Input
+              <Label htmlFor="scope-partner">RTO Partner (optional)</Label>
+              <SearchableSelect
                 id="scope-partner"
+                aria-label="RTO Partner"
                 value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                placeholder="optional partner id"
-                className={inputCls}
+                options={partners.map((p) => ({ id: p.id, label: rtoPartnerLabel(p) }))}
+                onChange={(v) => setPartnerId(selectOne(v))}
+                placeholder="No partner…"
               />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="scope-rto">Issuing RTO ID</Label>
-              <Input
+              <Label htmlFor="scope-rto">Issuing RTO</Label>
+              <SearchableSelect
                 id="scope-rto"
+                aria-label="Issuing RTO"
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                placeholder="e.g. 64f…"
-                className={inputCls}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(selectOne(v))}
+                placeholder="Select RTO…"
               />
             </div>
             <div className="space-y-1.5">
@@ -329,9 +467,11 @@ export function ScopesPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="scope-cost">True RTO Cost (AUD)</Label>
-              <Input
+              <input
                 id="scope-cost"
                 type="number"
+                min="0"
+                step="0.01"
                 value={trueRtoCost}
                 onChange={(e) => setTrueRtoCost(e.target.value)}
                 placeholder="0.00"
@@ -340,7 +480,7 @@ export function ScopesPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="scope-from">Effective From</Label>
-              <Input
+              <input
                 id="scope-from"
                 type="date"
                 value={effectiveFrom}
@@ -351,7 +491,7 @@ export function ScopesPage() {
           </div>
           <div className="space-y-1.5">
             <Label htmlFor="scope-to">Effective To (optional)</Label>
-            <Input
+            <input
               id="scope-to"
               type="date"
               value={effectiveTo}
@@ -359,15 +499,9 @@ export function ScopesPage() {
               className={inputCls}
             />
           </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">{error}</p>
-          )}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setCreating(false)}
-            >
+            <Button type="button" variant="outline" onClick={() => setCreating(false)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
@@ -381,37 +515,43 @@ export function ScopesPage() {
         open={editing !== null}
         onClose={() => setEditing(null)}
         title="Edit qualification scope"
-        description={editing ? `Qualification: ${editing.qualificationId}` : undefined}
+        description={editing ? `Qualification: ${qualDisplay(editing.qualificationId)}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="eq-qual">Qualification ID</Label>
-              <Input
+              <Label htmlFor="eq-qual">Qualification</Label>
+              <SearchableSelect
                 id="eq-qual"
+                aria-label="Qualification"
                 value={qualId}
-                onChange={(e) => setQualId(e.target.value)}
-                className={inputCls}
+                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                onChange={(v) => setQualId(selectOne(v))}
+                placeholder="Select qualification…"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="eq-partner">RTO Partner ID</Label>
-              <Input
+              <Label htmlFor="eq-partner">RTO Partner (optional)</Label>
+              <SearchableSelect
                 id="eq-partner"
+                aria-label="RTO Partner"
                 value={partnerId}
-                onChange={(e) => setPartnerId(e.target.value)}
-                className={inputCls}
+                options={partners.map((p) => ({ id: p.id, label: rtoPartnerLabel(p) }))}
+                onChange={(v) => setPartnerId(selectOne(v))}
+                placeholder="No partner…"
               />
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="eq-rto">Issuing RTO ID</Label>
-              <Input
+              <Label htmlFor="eq-rto">Issuing RTO</Label>
+              <SearchableSelect
                 id="eq-rto"
+                aria-label="Issuing RTO"
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                className={inputCls}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(selectOne(v))}
+                placeholder="Select RTO…"
               />
             </div>
             <div className="space-y-1.5">
@@ -433,9 +573,11 @@ export function ScopesPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <Label htmlFor="eq-cost">True RTO Cost (AUD)</Label>
-              <Input
+              <input
                 id="eq-cost"
                 type="number"
+                min="0"
+                step="0.01"
                 value={trueRtoCost}
                 onChange={(e) => setTrueRtoCost(e.target.value)}
                 className={inputCls}
@@ -443,7 +585,7 @@ export function ScopesPage() {
             </div>
             <div className="space-y-1.5">
               <Label htmlFor="eq-from">Effective From</Label>
-              <Input
+              <input
                 id="eq-from"
                 type="date"
                 value={effectiveFrom}
@@ -452,37 +594,33 @@ export function ScopesPage() {
               />
             </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="eq-to">Effective To (optional)</Label>
-            <Input
-              id="eq-to"
-              type="date"
-              value={effectiveTo}
-              onChange={(e) => setEffectiveTo(e.target.value)}
-              className={inputCls}
-            />
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <Label htmlFor="eq-to">Effective To (optional)</Label>
+              <input
+                id="eq-to"
+                type="date"
+                value={effectiveTo}
+                onChange={(e) => setEffectiveTo(e.target.value)}
+                className={inputCls}
+              />
+            </div>
+            <div className="space-y-1.5">
+              <Label htmlFor="eq-status">Status</Label>
+              <select
+                id="eq-status"
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value as "active" | "inactive")}
+                className={inputCls}
+              >
+                <option value="active">Active</option>
+                <option value="inactive">Inactive</option>
+              </select>
+            </div>
           </div>
-          <div className="space-y-1.5">
-            <Label htmlFor="eq-status">Status</Label>
-            <select
-              id="eq-status"
-              value={statusFilter}
-              onChange={(e) => setStatusFilter(e.target.value as "active" | "inactive" | "")}
-              className={inputCls}
-            >
-              <option value="active">Active</option>
-              <option value="inactive">Inactive</option>
-            </select>
-          </div>
-          {error && (
-            <p role="alert" className="text-sm text-destructive">{error}</p>
-          )}
+          {error && <p role="alert" className="text-sm text-destructive">{error}</p>}
           <div className="flex justify-end gap-2">
-            <Button
-              type="button"
-              variant="outline"
-              onClick={() => setEditing(null)}
-            >
+            <Button type="button" variant="outline" onClick={() => setEditing(null)}>
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
@@ -491,6 +629,20 @@ export function ScopesPage() {
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteScopeTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setDeleteScopeTarget(null)
+        }}
+        onConfirm={confirmDeleteScope}
+        title="Delete scope"
+        description="Delete this scope? This cannot be undone."
+        confirmLabel="Delete scope"
+        variant="destructive"
+        loading={saving}
+      />
     </div>
   )
 }

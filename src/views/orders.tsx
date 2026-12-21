@@ -1,19 +1,23 @@
 "use client"
-import { useEffect, useMemo, useState, type FormEvent } from "react"
+import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
+import { ApiError } from "@/lib/api"
+import { useToast } from "@/components/toast"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
-import { createOrder, grossMargin, listAllDocuments, listClients, listOrders } from "@/lib/ops-store"
+import { createOrder, deleteOrder, grossMargin, listAllDocuments, listClients, listOrdersPage } from "@/lib/ops-store"
+import { channelLabel, safeString, humanizeEnum, unobject } from "@/lib/format"
 import {
   agentLabel,
   listAgents,
@@ -47,11 +51,19 @@ const QUEUE_PRESETS: PresetView[] = [
  */
 export function OrdersPage() {
   const { user: me } = useAuth()
+  const { addToast } = useToast()
   const actor = me?.id ?? "preview-user"
   const searchParams = useSearchParams()
   const router = useRouter()
   const pathname = usePathname()
   const [orders, setOrders] = useState<Order[] | null>(null)
+  const [total, setTotal] = useState(0)
+  const [page, setPage] = useState(1)
+  const [pages, setPages] = useState(1)
+  const [listLoading, setListLoading] = useState(false)
+  const [listError, setListError] = useState<string | null>(null)
+  const [reloadKey, setReloadKey] = useState(0)
+  const PAGE_SIZE = 50
   const [clients, setClients] = useState<Client[]>([])
   const [quals, setQuals] = useState<Qualification[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
@@ -72,89 +84,145 @@ export function OrdersPage() {
   const [qualificationId, setQualificationId] = useState("")
   const [salesAgentId, setSalesAgentId] = useState("")
   const [sourceAgentId, setSourceAgentId] = useState("")
+  const [agentGroup, setAgentGroup] = useState<"inhouse" | "external">("inhouse")
   const [rtoId, setRtoId] = useState("")
   const [price, setPrice] = useState("")
   const [otherCost, setOtherCost] = useState("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null)
+  const [deleteOrderTarget, setDeleteOrderTarget] = useState<Order | null>(null)
 
   // Section 4A candidate drawer (staff Applications list).
   const [drawerOrder, setDrawerOrder] = useState<Order | null>(null)
   const [drawerDocs, setDrawerDocs] = useState<OrderDocument[] | null>(null)
   const [drawerDocsError, setDrawerDocsError] = useState<string | null>(null)
 
+  // Reference data for selectors (loaded in full from the API).
   useEffect(() => {
+    let cancelled = false
     void (async () => {
-      const [o, c, q, a, r] = await Promise.all([
-        listOrders(),
+      const results = await Promise.allSettled([
         listClients(),
         listQualifications(),
         listAgents(),
         listRtos(),
       ])
-      setOrders(o)
-      setClients(c)
-      setQuals(q)
-      setAgents(a)
-      setRtos(r)
+      if (cancelled) return
+      if (results[0].status === "fulfilled") setClients(results[0].value ?? [])
+      if (results[1].status === "fulfilled") setQuals(results[1].value ?? [])
+      if (results[2].status === "fulfilled") setAgents(results[2].value ?? [])
+      if (results[3].status === "fulfilled") setRtos(results[3].value ?? [])
     })()
+    return () => {
+      cancelled = true
+    }
   }, [])
+
+  // Server-side search, filtering and pagination for the Applications table.
+  const [debouncedSearch, setDebouncedSearch] = useState("")
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
+    return () => clearTimeout(t)
+  }, [search])
+
+  const filterKey = [debouncedSearch, fStatus, fQual, fAgent, fRto, fPay, fChannel].join("|")
+  const lastFilterKey = useRef(filterKey)
+
+  useEffect(() => {
+    let cancelled = false
+    const filterChanged = lastFilterKey.current !== filterKey
+    lastFilterKey.current = filterKey
+    const effectivePage = filterChanged ? 1 : page
+    if (filterChanged && page !== 1) setPage(1)
+    setListLoading(true)
+    setListError(null)
+    void (async () => {
+      try {
+        const res = await listOrdersPage({
+          search: debouncedSearch || undefined,
+          status: fStatus || undefined,
+          qualificationId: fQual || undefined,
+          agentId: fAgent || undefined,
+          rtoId: fRto || undefined,
+          paymentStatus: fPay || undefined,
+          channelType: fChannel || undefined,
+          page: effectivePage,
+          pageSize: PAGE_SIZE,
+        })
+        if (cancelled) return
+        setOrders(res.items)
+        setTotal(res.total)
+        setPages(res.pages)
+      } catch (err: any) {
+        if (cancelled) return
+        setOrders([])
+        setTotal(0)
+        setPages(1)
+        setListError(err instanceof ApiError ? err.message : "Applications could not be loaded.")
+      } finally {
+        if (!cancelled) setListLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [filterKey, page, reloadKey])
 
   const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
   const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
 
-  const salesAgents = useMemo(() => agents.filter((a) => a.type === "sales_closing" && a.active), [agents])
+  const salesAgents = useMemo(() => agents.filter((a) => a.active), [agents])
   const sources = useMemo(() => agents.filter((a) => a.type === "certificate_source" && a.active), [agents])
+
+  // Grouped agent options for the Sales Agent dropdown (A2). The source data
+  // has no reliable In-House vs External marker (all agents share one type and
+  // no tier), so both groups list every active agent rather than fabricating a
+  // classification. The form shows a note explaining this.
+  const inhouseAgents = salesAgents
+  const externalAgents = salesAgents
+  const groupedSalesAgents = agentGroup === "external" ? externalAgents : inhouseAgents
+
+  useEffect(() => {
+    setSalesAgentId("")
+  }, [agentGroup])
 
   const visible = useMemo(
     () =>
-      (orders ?? [])
-        .filter(
-          (o) =>
-            (!fStatus || o.status === fStatus) &&
-            (!fQual || o.qualificationId === fQual) &&
-            (!fAgent || o.salesAgentId === fAgent || o.sourceAgentId === fAgent) &&
-            (!fRto || o.rtoId === fRto) &&
-            (!fPay || o.paymentStatus === fPay) &&
-            (!fChannel || (o.channelType ?? "") === fChannel) &&
-            (!search ||
-              o.id.toLowerCase().includes(search) ||
-              clientById.get(o.clientId)?.legalName?.toLowerCase().includes(search) ||
-              qualById.get(o.qualificationId)?.code?.toLowerCase().includes(search)),
-        )
-        .sort((a, b) => {
-          if (!sort) return 0
-          const get = (o: Order) => {
-            switch (sort.key) {
-              case "client":
-                return clientById.get(o.clientId)?.legalName ?? ""
-              case "qual":
-                return qualById.get(o.qualificationId)?.code ?? ""
-              case "route":
-                return agentById.get(o.salesAgentId)?.name ?? ""
-              case "channel":
-                return o.channelType ?? ""
-              case "money":
-                return o.sellingPrice
-              case "payment":
-                return o.paymentStatus
-              case "status":
-                return o.status
-              default:
-                return ""
-            }
+      [...(orders ?? [])].sort((a, b) => {
+        if (!sort) return 0
+        const get = (o: Order) => {
+          switch (sort.key) {
+            case "client":
+              return applicantName(clientById.get(o.clientId))
+            case "qual":
+              return safeString(qualById.get(o.qualificationId)?.code) || ""
+            case "route":
+              return safeString(agentById.get(o.salesAgentId)?.name) || ""
+            case "channel":
+              return o.channelType ?? ""
+            case "money":
+              return o.sellingPrice
+            case "payment":
+              return o.paymentStatus
+            case "status":
+              return o.status
+            default:
+              return ""
           }
-          const av = get(a)
-          const bv = get(b)
-          if (typeof av === "number" && typeof bv === "number") {
-            return sort.dir === "asc" ? av - bv : bv - av
-          }
-          const cmp = String(av).localeCompare(String(bv))
-          return sort.dir === "asc" ? cmp : -cmp
-        }),
-    [orders, fStatus, fQual, fAgent, fRto, fPay, fChannel, search, sort, clients, quals, agents],
+        }
+        const av = get(a)
+        const bv = get(b)
+        if (typeof av === "number" && typeof bv === "number") {
+          return sort.dir === "asc" ? av - bv : bv - av
+        }
+        const cmp = String(av).localeCompare(String(bv))
+        return sort.dir === "asc" ? cmp : -cmp
+      }),
+    [orders, sort, clientById, qualById, agentById],
   )
 
   const currentFilter = useMemo(
@@ -211,7 +279,7 @@ export function OrdersPage() {
     setError(null)
     const amount = Number(price)
     if (!clientId || !qualificationId || !salesAgentId || !sourceAgentId || !rtoId) {
-      setError("Applicant, qualification, sales agent, source agent, and RTO are all required.")
+      setError("Applicant, qualification, sales agent, RTO partner, and RTO are all required.")
       return
     }
     if (!Number.isFinite(amount) || amount < 0) {
@@ -220,7 +288,7 @@ export function OrdersPage() {
     }
     setSaving(true)
     try {
-      const created = await createOrder({
+      await createOrder({
         clientId,
         qualificationId,
         salesAgentId,
@@ -229,10 +297,37 @@ export function OrdersPage() {
         sellingPrice: amount,
         otherCost: Number(otherCost) || 0,
       }, actor)
-      setOrders((prev) => (prev ? [created, ...prev] : [created]))
+      setReloadKey((k) => k + 1)
       closeCreate()
+      addToast({ title: "Application created", variant: "success" })
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : "Failed to create application.")
+      addToast({ title: "Create failed", description: err instanceof ApiError ? err.message : "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteApplication(o: Order) {
+    setDeleteOrderTarget(o)
+  }
+
+  async function confirmDeleteApplication() {
+    const o = deleteOrderTarget
+    if (!o) return
+    setDeletingOrderId(o.id)
+    setError(null)
+    try {
+      await deleteOrder(o.id)
+      setReloadKey((k) => k + 1)
+      setDeleteOrderTarget(null)
+      addToast({ title: "Application deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete application.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingOrderId(null)
     }
   }
 
@@ -251,7 +346,8 @@ export function OrdersPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Applications</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Certificate / application records · {visible.length} of {orders.length} shown
+            Certificate / application records · {visible.length} of {total} shown
+            {listLoading ? " · updating…" : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
@@ -277,7 +373,7 @@ export function OrdersPage() {
           {ORDER_STATUS_GROUPS.map((g) => (
             <optgroup key={g.group} label={g.group}>
               {g.statuses.map((s) => (
-                <option key={s} value={s}>{s}</option>
+                <option key={s} value={s}>{humanizeEnum(s)}</option>
               ))}
             </optgroup>
           ))}
@@ -311,8 +407,8 @@ export function OrdersPage() {
         </select>
         <select aria-label="Filter by channel" value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={inputCls}>
           <option value="">All channels</option>
-          <option value="IN_HOUSE_B2C">IN_HOUSE_B2C</option>
-          <option value="EXTERNAL_B2B">EXTERNAL_B2B</option>
+          <option value="IN_HOUSE_B2C">In-house (B2C)</option>
+          <option value="EXTERNAL_B2B">External broker (B2B)</option>
         </select>
       </div>
 
@@ -324,10 +420,18 @@ export function OrdersPage() {
         className="pb-4"
       />
 
+      {listError && (
+        <div role="alert" className="mb-4 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+          <span className="text-destructive">{listError}</span>
+          <Button size="sm" variant="outline" onClick={() => setReloadKey((k) => k + 1)}>
+            Retry
+          </Button>
+        </div>
+      )}
       <DataTable<Order>
         rows={visible}
         emptyMessage="No applications match these filters."
-        rowLabel={(o) => `${clientById.get(o.clientId)?.legalName ?? o.id} — ${qualById.get(o.qualificationId)?.code ?? ""}`}
+        rowLabel={(o) => `${applicantName(clientById.get(o.clientId))} — ${safeString(qualById.get(o.qualificationId)?.code) || ""}`}
         onRowClick={openDrawer}
         sortConfig={sort}
         onSortChange={(key) => {
@@ -344,7 +448,7 @@ export function OrdersPage() {
             sortable: true,
             render: (o) => (
               <Link href={`/clients/${o.clientId}`} className="font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
-                {clientById.get(o.clientId)?.legalName ?? o.clientId}
+                {applicantName(clientById.get(o.clientId))}
               </Link>
             ),
           },
@@ -354,7 +458,7 @@ export function OrdersPage() {
             sortable: true,
             render: (o) => (
               <Link href={`/orders/${o.id}`} className="text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
-                {qualById.get(o.qualificationId)?.code ?? "—"}
+                {safeString(qualById.get(o.qualificationId)?.code, "—")}
               </Link>
             ),
           },
@@ -363,11 +467,11 @@ export function OrdersPage() {
             label: "Sales / Source / RTO",
             render: (o) => (
               <span className="text-xs text-muted-foreground">
-                {agentById.get(o.salesAgentId)?.name ?? "—"}
+                {safeString(agentById.get(o.salesAgentId)?.name, "—")}
                 {" / "}
-                {agentById.get(o.sourceAgentId)?.name ?? "—"}
+                {safeString(agentById.get(o.sourceAgentId)?.name, "—")}
                 {" / "}
-                {rtoById.get(o.rtoId)?.tradingName ?? "—"}
+                {safeString(rtoById.get(o.rtoId)?.tradingName ?? rtoById.get(o.rtoId)?.legalName, "—")}
               </span>
             ),
           },
@@ -375,15 +479,18 @@ export function OrdersPage() {
             key: "channel",
             label: "Channel",
             sortable: true,
-            render: (o) => <Badge variant="secondary">{o.channelType ?? "—"}</Badge>,
+            render: (o) => <Badge variant="secondary">{channelLabel(o.channelType)}</Badge>,
           },
           {
             key: "money",
-            label: "PRICE",
+            label: "Price",
             sortable: true,
-            render: (o) => (
-              <span className="tabular-nums">{aud(o.sellingPrice)} <span className="text-muted-foreground">/ {aud(grossMargin(o))}</span></span>
-            ),
+            render: (o) => {
+              const margin = grossMargin(o)
+              const price = Number.isFinite(o.sellingPrice) ? aud(o.sellingPrice) : "—"
+              const marginText = Number.isFinite(margin) ? ` / ${aud(margin)}` : ""
+              return <span className="tabular-nums" title="Selling price / gross margin">{price}<span className="text-muted-foreground">{marginText}</span></span>
+            },
           },
           {
             key: "payment",
@@ -401,7 +508,7 @@ export function OrdersPage() {
                         : "warning"
                 }
               >
-                {o.paymentStatus}
+                {humanizeEnum(o.paymentStatus) || "—"}
               </Badge>
             ),
           },
@@ -423,8 +530,40 @@ export function OrdersPage() {
             sortable: true,
             render: (o) => <span className="text-muted-foreground">{o.leadSource ?? "—"}</span>,
           },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (o) => (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteApplication(o)}
+                  disabled={deletingOrderId === o.id}
+                >
+                  {deletingOrderId === o.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            ),
+          },
         ]}
       />
+
+      {pages > 1 && (
+        <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+          <span className="text-muted-foreground">
+            Page {page} of {pages} · {total} applications
+          </span>
+          <div className="flex items-center gap-2">
+            <Button size="sm" variant="outline" disabled={page <= 1 || listLoading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
+              Previous
+            </Button>
+            <Button size="sm" variant="outline" disabled={page >= pages || listLoading} onClick={() => setPage((p) => Math.min(pages, p + 1))}>
+              Next
+            </Button>
+          </div>
+        </div>
+      )}
 
       <Dialog
         open={creating}
@@ -441,7 +580,7 @@ export function OrdersPage() {
                 options={clients.map((c) => ({
                   id: c.id,
                   label: applicantName(c),
-                  secondaryText: c.email,
+                  secondaryText: unobject(c.email, "—"),
                 }))}
                 onChange={(v) => setClientId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                 placeholder="Select applicant…"
@@ -458,17 +597,50 @@ export function OrdersPage() {
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-3">
+            <div className="space-y-1.5 sm:col-span-2">
+              <label htmlFor="o-agent-group" className="text-sm font-medium">Agent group</label>
+              <div className="flex gap-2">
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="o-agent-group"
+                    value="inhouse"
+                    checked={agentGroup === "inhouse"}
+                    onChange={() => setAgentGroup("inhouse")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">In-House Sales Team</span>
+                </label>
+                <label className="inline-flex items-center gap-2 border rounded-md px-3 py-2 cursor-pointer">
+                  <input
+                    type="radio"
+                    name="o-agent-group"
+                    value="external"
+                    checked={agentGroup === "external"}
+                    onChange={() => setAgentGroup("external")}
+                    className="form-radio"
+                  />
+                  <span className="text-xs font-medium">External Agents</span>
+                </label>
+              </div>
+              <p className="mt-1 text-xs text-muted-foreground">
+                Agent classification (In-House vs External) is not stored on
+                current records — both groups list all active agents.
+              </p>
+            </div>
             <div className="space-y-1.5">
               <label htmlFor="o-sales" className="text-sm font-medium">Sales agent</label>
               <SearchableSelect
+                id="o-sales"
                 value={salesAgentId}
-                options={salesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                options={groupedSalesAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
                 onChange={(v) => setSalesAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
-                placeholder="Select…"
+                placeholder={agentGroup === "external" ? "Select external agent…" : "Select sales agent…"}
+                emptyMessage="No agents match your search"
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="o-src" className="text-sm font-medium">Source agent</label>
+              <label htmlFor="o-src" className="text-sm font-medium">RTO Partner</label>
               <SearchableSelect
                 value={sourceAgentId}
                 options={sources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
@@ -528,7 +700,7 @@ export function OrdersPage() {
               <div>
                 <h2 className="text-base font-semibold leading-tight">Candidate Drawer</h2>
                 <p className="mt-0.5 text-sm text-muted-foreground">
-                  {drawerClient?.legalName ?? drawerOrder.clientId} · {drawerClient?.email ?? "—"}
+                  {applicantName(drawerClient)} · {drawerClient?.email ?? "—"}
                 </p>
               </div>
               <button
@@ -569,7 +741,7 @@ export function OrdersPage() {
                     </div>
                     <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">Qualification</dt>
-                      <dd>{qualById.get(drawerOrder.qualificationId)?.code ?? "—"}</dd>
+                      <dd>{safeString(qualById.get(drawerOrder.qualificationId)?.code, "—")}</dd>
                     </div>
                   </dl>
                 </CardContent>
@@ -632,6 +804,24 @@ export function OrdersPage() {
           </aside>
         </div>
       )}
+
+      <ConfirmDialog
+        open={deleteOrderTarget !== null}
+        onClose={() => {
+          if (deletingOrderId) return
+          setDeleteOrderTarget(null)
+        }}
+        onConfirm={confirmDeleteApplication}
+        title="Delete application"
+        description={
+          deleteOrderTarget
+            ? `Delete application ${safeString(deleteOrderTarget.enrollmentCode ?? deleteOrderTarget.id.slice(-8), "—")}? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete application"
+        variant="destructive"
+        loading={deletingOrderId !== null}
+      />
     </div>
   )
 }

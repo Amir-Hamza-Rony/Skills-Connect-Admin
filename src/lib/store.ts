@@ -1,4 +1,5 @@
 import { apiFetch, uploadFile } from "@/lib/api"
+import { recoverNameFromContact, safeString, unobject } from "@/lib/format"
 import type {
   Agent,
   EnrolmentKit,
@@ -107,21 +108,60 @@ export async function createUser(input: {
   return data.user
 }
 
+export async function deleteUser(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/users/${id}`, { method: "DELETE" })
+}
+
+/* ---------- Master list helper (walks every server page) ---------- */
+
+interface PagedMaster<T> {
+  items: T[]
+  total?: number
+  page?: number
+  pageSize?: number
+  pages?: number
+}
+
+/**
+ * Master list endpoints default to 50 rows per page. Walk all pages so
+ * selectors (New Application, filters, pricing) never silently truncate.
+ */
+async function fetchAllMasterPages<T>(path: string): Promise<T[]> {
+  const out: T[] = []
+  const seen = new Set<string>()
+  for (let page = 1; page <= 100; page++) {
+    const sep = path.includes("?") ? "&" : "?"
+    const data = await apiFetch<PagedMaster<T>>(`${path}${sep}page=${page}&pageSize=200`)
+    const items = Array.isArray(data.items) ? data.items : []
+    for (const item of items) {
+      const key = String((item as { id?: unknown }).id ?? JSON.stringify(item))
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(item)
+    }
+    const pages = data.pages ?? 1
+    if (page >= pages || items.length === 0) break
+  }
+  return out
+}
+
 /* ---------- Qualifications ---------- */
 
 export async function listQualifications(): Promise<Qualification[]> {
-  const data = await apiFetch<{ items: Qualification[] }>("/masters/qualifications")
-  return data.items
+  return fetchAllMasterPages<Qualification>("/masters/qualifications")
 }
 
 export async function createQualification(
   q: Omit<Qualification, "id">,
 ): Promise<Qualification> {
-  const data = await apiFetch<{ qualification: Qualification }>("/masters/qualifications", {
-    method: "POST",
-    body: q,
-  })
-  return data.qualification
+  const data = await apiFetch<{ qualification?: Qualification } & Partial<Qualification>>(
+    "/masters/qualifications",
+    {
+      method: "POST",
+      body: q,
+    },
+  )
+  return (data.qualification ?? data) as Qualification
 }
 
 export async function updateQualification(
@@ -153,16 +193,19 @@ export async function updateQualification(
   return data.item
 }
 
+export async function deleteQualification(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/qualifications/${id}`, { method: "DELETE" })
+}
+
 /* ---------- RTOs ---------- */
 
 export async function listRtos(): Promise<Rto[]> {
-  const data = await apiFetch<{ items: Rto[] }>("/masters/rtos")
-  return data.items
+  return fetchAllMasterPages<Rto>("/masters/rtos")
 }
 
 export async function createRto(r: Omit<Rto, "id">): Promise<Rto> {
-  const data = await apiFetch<{ rto: Rto }>("/masters/rtos", { method: "POST", body: r })
-  return data.rto
+  const data = await apiFetch<{ rto?: Rto } & Partial<Rto>>("/masters/rtos", { method: "POST", body: r })
+  return (data.rto ?? data) as Rto
 }
 
 export async function updateRto(
@@ -179,13 +222,12 @@ export async function updateRto(
 /* ---------- Agents ---------- */
 
 export async function listAgents(): Promise<Agent[]> {
-  const data = await apiFetch<{ items: Agent[] }>("/masters/agents")
-  return data.items
+  return fetchAllMasterPages<Agent>("/masters/agents")
 }
 
 export async function createAgent(a: Omit<Agent, "id">): Promise<Agent> {
-  const data = await apiFetch<{ agent: Agent }>("/masters/agents", { method: "POST", body: a })
-  return data.agent
+  const data = await apiFetch<{ agent?: Agent } & Partial<Agent>>("/masters/agents", { method: "POST", body: a })
+  return (data.agent ?? data) as Agent
 }
 
 export async function updateAgent(
@@ -199,6 +241,10 @@ export async function updateAgent(
     body: patch,
   })
   return data.item
+}
+
+export async function deleteAgent(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/agents/${id}`, { method: "DELETE" })
 }
 
 /* ---------- Qualification–RTO mappings ---------- */
@@ -302,11 +348,11 @@ export async function listScopesForQualification(
 export async function createScope(
   s: Omit<RtoQualificationScope, "id" | "createdAt" | "updatedAt">,
 ): Promise<RtoQualificationScope> {
-  const data = await apiFetch<{ scope: RtoQualificationScope }>("/scopes", {
+  const data = await apiFetch<{ scope?: RtoQualificationScope } & Partial<RtoQualificationScope>>("/scopes", {
     method: "POST",
     body: s,
   })
-  return data.scope
+  return (data.scope ?? data) as RtoQualificationScope
 }
 
 export async function updateScope(
@@ -363,11 +409,11 @@ export async function listEnrolmentKits({
 export async function createEnrolmentKit(
   k: Omit<EnrolmentKit, "id" | "createdAt" | "updatedAt">,
 ): Promise<EnrolmentKit> {
-  const data = await apiFetch<{ kit: EnrolmentKit }>("/enrolment-kits", {
+  const data = await apiFetch<{ kit?: EnrolmentKit } & Partial<EnrolmentKit>>("/enrolment-kits", {
     method: "POST",
     body: k,
   })
-  return data.kit
+  return (data.kit ?? data) as EnrolmentKit
 }
 
 export async function updateEnrolmentKit(
@@ -401,8 +447,7 @@ export async function deleteEnrolmentKit(id: string): Promise<void> {
 /* ---------- Supplier routes / pricing ---------- */
 
 export async function listRoutes(): Promise<SupplierRoute[]> {
-  const data = await apiFetch<{ items: SupplierRoute[] }>("/masters/supplier-routes")
-  return data.items
+  return fetchAllMasterPages<SupplierRoute>("/masters/supplier-routes")
 }
 
 /**
@@ -410,11 +455,11 @@ export async function listRoutes(): Promise<SupplierRoute[]> {
  * Orders already created keep their own snapshot either way.
  */
 export async function createRoute(r: Omit<SupplierRoute, "id">): Promise<SupplierRoute> {
-  const data = await apiFetch<{ route: SupplierRoute }>("/masters/supplier-routes", {
+  const data = await apiFetch<{ route?: SupplierRoute } & Partial<SupplierRoute>>("/masters/supplier-routes", {
     method: "POST",
     body: r,
   })
-  return data.route
+  return (data.route ?? data) as SupplierRoute
 }
 
 /** History is preserved: expiring sets status + effectiveTo on the server, never deletes. */
@@ -426,27 +471,90 @@ export async function expireRoute(id: string): Promise<SupplierRoute> {
   return data.route
 }
 
-/* ---------- Display helpers ---------- */
-
-export function qualificationLabel(q: Qualification): string {
-  return `${q.code} — ${q.title}`
+export async function updateRoute(
+  id: string,
+  patch: Partial<
+    Pick<
+      SupplierRoute,
+      | "qualificationId"
+      | "sourceAgentId"
+      | "rtoId"
+      | "wholesaleCost"
+      | "currency"
+      | "effectiveFrom"
+      | "effectiveTo"
+      | "status"
+    >
+  >,
+): Promise<SupplierRoute> {
+  const data = await apiFetch<{ item?: SupplierRoute } & Partial<SupplierRoute>>(
+    `/masters/supplier-routes/${id}`,
+    { method: "PATCH", body: patch },
+  )
+  return (data.item ?? data) as SupplierRoute
 }
 
-export function agentLabel(a: Agent): string {
-  return a.name
+export async function deleteRoute(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/supplier-routes/${id}`, { method: "DELETE" })
+}
+
+/* ---------- Display helpers ---------- */
+
+export function qualificationLabel(q: Qualification | null | undefined): string {
+  if (!q) return "—"
+  const code = safeString(q.code)
+  const title = safeString(q.title)
+  if (code === "—" && title === "—") return "—"
+  return code !== "—" ? (title !== "—" ? `${code} — ${title}` : code) : title
+}
+
+export function agentLabel(a: Agent | null | undefined): string {
+  if (!a) return "—"
+  const name = recoverNameFromContact(a.name, "—")
+  if (name !== "—") return name
+  // Fall back to the contact (email / phone) so entries remain distinguishable.
+  // Never invents a name or a classification; the id suffix is the record's own id.
+  const contact = unobject(a.contact, "—")
+  if (contact !== "—") return contact
+  return `Unnamed agent ${String(a.id).slice(-4)}`
 }
 
 export function rtoLabel(r: Rto | null | undefined): string {
   if (!r) return "—"
-  return `${r.tradingName} (${r.rtoCode})`
+  const tradingName = safeString(r.tradingName)
+  const legalName = safeString(r.legalName)
+  const rtoCode = safeString(r.rtoCode)
+  const name = tradingName !== "—" ? tradingName : legalName !== "—" ? legalName : "—"
+  return rtoCode !== "—" ? `${name} (${rtoCode})` : name
 }
 
 export function orderLabel(o: Order): string {
-  return `Enrolment ${o.id}`
+  const id = String(o?.id ?? "")
+  return id ? `Enrolment ${id.slice(-8)}` : "Enrolment —"
 }
 
-export function priceListLabel(p: PriceList): string {
-  return `${p.amount} ${p.currency}`
+export function priceListLabel(p: PriceList | null | undefined): string {
+  if (!p) return "—"
+  const amount = Number.isFinite(Number(p.amount)) ? Number(p.amount) : 0
+  const currency = safeString(p.currency, "AUD")
+  return `${amount} ${currency}`
+}
+
+export function roleDisplayName(role: string | null | undefined): string {
+  if (!role) return "—"
+  const labels: Record<string, string> = {
+    SUPER_ADMIN: "Super Admin",
+    ADMIN: "Super Admin",
+    OPS_ADMIN: "Operations Admin",
+    ACCOUNTS: "Accounts",
+    SALES_BDC: "Sales BDC",
+    BDC: "Sales BDC",
+    B2B_AGENT: "B2B Agent",
+    EXTERNAL_BROKER: "External Broker",
+    EMPLOYEE: "Employee",
+    CANDIDATE: "Candidate",
+  }
+  return labels[role] ?? role
 }
 
 /* ---------- Price categories ---------- */
@@ -476,7 +584,7 @@ export async function createPriceCategory(
 
 export async function updatePriceCategory(
   id: string,
-  patch: Partial<Pick<PriceCategory, "code" | "name" | "description" | "status">>,
+  patch: Partial<Pick<PriceCategory, "code" | "name" | "description" | "status" | "channel">>,
 ): Promise<PriceCategory> {
   const data = await apiFetch<{ priceCategory: PriceCategory }>(
     `/masters/price-categories/${id}`,
@@ -577,6 +685,33 @@ export async function createAdditionalFee(
     { method: "POST", body: f },
   )
   return data.additionalFee
+}
+
+export async function updateAdditionalFee(
+  id: string,
+  patch: Partial<
+    Pick<
+      AdditionalFee,
+      | "applicability"
+      | "referenceId"
+      | "amount"
+      | "currency"
+      | "description"
+      | "effectiveFrom"
+      | "effectiveTo"
+      | "isOptional"
+      | "status"
+    >
+  >,
+): Promise<AdditionalFee> {
+  return apiFetch<AdditionalFee>(`/masters/additional-fees/${id}`, {
+    method: "PATCH",
+    body: patch,
+  })
+}
+
+export async function deleteAdditionalFee(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/additional-fees/${id}`, { method: "DELETE" })
 }
 
 /* ---------- Commission rules ---------- */
@@ -818,6 +953,10 @@ export async function updateRtoPartner(
     { method: "PATCH", body: patch },
   )
   return data.rplPartner
+}
+
+export async function deleteRto(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(`/masters/rtos/${id}`, { method: "DELETE" })
 }
 
 export async function deleteRtoPartner(id: string): Promise<void> {

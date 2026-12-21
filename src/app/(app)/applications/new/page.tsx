@@ -12,6 +12,8 @@ import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
+import { api, ApiError } from "@/lib/api"
+import { safeString } from "@/lib/format"
 import { listQualifications, listRtos, listScopes } from "@/lib/store"
 import type { Qualification, Rto } from "@/lib/types"
 
@@ -138,10 +140,9 @@ export default function Level1IntakePage() {
     }
     setSubmitting(true)
     try {
-      const res = await fetch("/api/applications/level-1", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
+      const data = await api.post<{ application: { id: string; enrollmentCode: string; channelType: string } }>(
+        "/applications/level-1",
+        {
           legalGivenNames: legalGivenNames.trim(),
           familyName: familyName.trim(),
           email: email.trim(),
@@ -152,16 +153,11 @@ export default function Level1IntakePage() {
           intermediaryPartnerId: intermediaryPartnerId || undefined,
           countryOfOrigin: countryOfOrigin.trim() || undefined,
           leadSource: leadSource.trim() || undefined,
-        }),
-      })
-      const data = await res.json()
-      if (!res.ok) {
-        setError(data.error?.message ?? "Failed to create application.")
-        return
-      }
+        },
+      )
       setSuccess(data.application)
-    } catch {
-      setError("Could not reach the server.")
+    } catch (err: any) {
+      setError(err instanceof ApiError ? err.message : err?.message ?? "Failed to create application.")
     } finally {
       setSubmitting(false)
     }
@@ -327,7 +323,7 @@ export default function Level1IntakePage() {
                         value={interestedQualification}
                         options={quals.map((q) => ({
                           id: q.id,
-                          label: `${q.code} — ${q.title}`,
+                          label: `${safeString(q.code)} — ${safeString(q.title)}`,
                         }))}
                         onChange={(v) => {
                           const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
@@ -364,7 +360,7 @@ export default function Level1IntakePage() {
                         value={issuingRtoId}
                         options={filteredRtos.map((r) => ({
                           id: r.id,
-                          label: `${r.tradingName ?? r.legalName} (${r.rtoCode})`,
+                          label: `${safeString(r.tradingName ?? r.legalName)} (${safeString(r.rtoCode)})`,
                         }))}
                         onChange={(v) => setIssuingRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                         placeholder="Select an RTO…"
@@ -376,7 +372,7 @@ export default function Level1IntakePage() {
                         value={intermediaryPartnerId ?? ""}
                         options={filteredPartners.map((p) => ({
                           id: p.id ?? "",
-                          label: p.name,
+                          label: safeString(p.name),
                         }))}
                         onChange={(v) =>
                           setIntermediaryPartnerId(

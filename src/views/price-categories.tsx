@@ -33,6 +33,7 @@ export function PriceCategoriesPage() {
   const [name, setName] = useState("")
   const [description, setDescription] = useState("")
   const [status, setStatus] = useState<"active" | "inactive">("active")
+  const [channel, setChannel] = useState<"B2B" | "B2C" | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState<string | null>(null)
@@ -63,6 +64,7 @@ export function PriceCategoriesPage() {
         name: name.trim(),
         description: description.trim() || null,
         status,
+        channel,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
@@ -70,6 +72,7 @@ export function PriceCategoriesPage() {
       setName("")
       setDescription("")
       setStatus("active")
+      setChannel(null)
     } catch (err: any) {
       setError(
         err?.message ?? "Failed to create price category. The code may already exist.",
@@ -93,11 +96,13 @@ export function PriceCategoriesPage() {
         name: name.trim(),
         description: description.trim() || null,
         status,
+        channel,
       })
       setRows((prev) =>
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
       setEditing(null)
+      setChannel(null)
     } catch (err: any) {
       setError(
         err?.message ?? "Failed to update price category. The code may already exist.",
@@ -273,6 +278,19 @@ export function PriceCategoriesPage() {
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="pc-channel" className="text-sm font-medium">Channel</label>
+              <select
+                id="pc-channel"
+                value={channel ?? ""}
+                onChange={(e) => setChannel((e.target.value as "B2B" | "B2C") || null)}
+                className={inputCls}
+              >
+                <option value="">Unassigned (both)</option>
+                <option value="B2B">B2B (External Broker)</option>
+                <option value="B2C">B2C (In-House Retail)</option>
               </select>
             </div>
           </div>

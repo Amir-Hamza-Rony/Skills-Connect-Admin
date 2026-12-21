@@ -3,14 +3,17 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Label } from "@/components/ui/label"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
+import { useToast } from "@/components/toast"
 import {
   createQualification,
+  deleteQualification,
   listQualifications,
   qualificationLabel,
 } from "@/lib/store"
@@ -21,6 +24,7 @@ const inputCls =
 
 export function BundlesPage() {
   const { user } = useAuth()
+  const { addToast } = useToast()
   const [rows, setRows] = useState<Qualification[] | null>(null)
   const [creating, setCreating] = useState(false)
   const [search, setSearch] = useState("")
@@ -31,6 +35,8 @@ export function BundlesPage() {
   const [deliveryModes, setDeliveryModes] = useState<DeliveryMode[]>([])
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingBundleId, setDeletingBundleId] = useState<string | null>(null)
+  const [deleteBundleTarget, setDeleteBundleTarget] = useState<Qualification | null>(null)
   const [bundledCodes, setBundledCodes] = useState<string[]>([])
 
   const handleDeliveryModesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
@@ -76,10 +82,35 @@ export function BundlesPage() {
       setPkg("")
       setIndustry("")
       setDeliveryModes([])
+      addToast({ title: "Bundle created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create bundle. The code may already exist.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  function deleteBundle(q: Qualification) {
+    setDeleteBundleTarget(q)
+  }
+
+  async function confirmDeleteBundle() {
+    const q = deleteBundleTarget
+    if (!q) return
+    setDeletingBundleId(q.id)
+    setError(null)
+    try {
+      await deleteQualification(q.id)
+      setRows((prev) => prev?.filter((r) => r.id !== q.id) ?? null)
+      setDeleteBundleTarget(null)
+      addToast({ title: "Bundle deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete bundle.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingBundleId(null)
     }
   }
 
@@ -167,6 +198,24 @@ export function BundlesPage() {
               <Badge variant={q.status === "current" ? "success" : "warning"}>
                 {q.status === "current" ? "Current" : "Superseded"}
               </Badge>
+            ),
+          },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (q) => (
+              <div className="flex items-center gap-2">
+                {canManage() && (
+                  <Button
+                    size="sm"
+                    variant="destructive"
+                    onClick={() => deleteBundle(q)}
+                    disabled={deletingBundleId === q.id}
+                  >
+                    {deletingBundleId === q.id ? "Deleting…" : "Delete"}
+                  </Button>
+                )}
+              </div>
             ),
           },
         ]}
@@ -296,6 +345,24 @@ export function BundlesPage() {
           </form>
         </Dialog>
       )}
+
+      <ConfirmDialog
+        open={deleteBundleTarget !== null}
+        onClose={() => {
+          if (deletingBundleId) return
+          setDeleteBundleTarget(null)
+        }}
+        onConfirm={confirmDeleteBundle}
+        title="Delete bundle"
+        description={
+          deleteBundleTarget
+            ? `Delete bundle "${qualificationLabel(deleteBundleTarget)}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete bundle"
+        variant="destructive"
+        loading={deletingBundleId !== null}
+      />
     </div>
   )
 }

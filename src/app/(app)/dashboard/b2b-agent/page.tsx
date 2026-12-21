@@ -1,31 +1,55 @@
 "use client"
 
 import { useCallback, useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
-import { LayoutDashboard, GraduationCap, Tags, Building2, Wallet, ClipboardList, Users } from "lucide-react"
+import { api } from "@/lib/api"
+import { ROLE_PORTAL, resolvePrimaryRole } from "@/lib/permissions"
+import { roleDisplayName } from "@/lib/store"
+import { Tags, Building2, Wallet, ClipboardList, Users } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
-import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card"
 import { Separator } from "@/components/ui/separator"
 
+interface ApiRoute {
+  rtoName: string
+  wholesaleCost: number
+  cost?: number
+}
+
+interface ApiQual {
+  id: string
+  code: string
+  title: string
+  status: string
+  supplierRoutes?: ApiRoute[]
+  routes?: ApiRoute[]
+}
+
+interface QualRow {
+  id: string
+  code: string
+  title: string
+  status: string
+  routes: Array<{ rtoName: string; cost: number }>
+}
+
 export default function B2BAgentDashboard() {
   const { user, authLoading } = useAuth()
   const router = useRouter()
-  const [quals, setQuals] = useState<Array<{ id: string; code: string; title: string; status: string; routes: Array<{ rtoName: string; cost: number }> }>>([])
+  const [quals, setQuals] = useState<QualRow[]>([])
   const [loading, setLoading] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [portalRole, setPortalRole] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!authLoading && user) {
-      const roleNames = user.roleNames ?? []
-      if (!roleNames.includes("B2B_AGENT") && !roleNames.includes("SUPER_ADMIN") && !roleNames.includes("ADMIN")) {
-        const target = roleNames.includes("BDC")
-          ? "/dashboard/bdc-agent"
-          : "/dashboard/employee"
-        router.replace(target)
-      }
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    setPortalRole(role ?? null)
+    if (role !== "EXTERNAL_BROKER" && role !== "SUPER_ADMIN") {
+      router.replace((role && ROLE_PORTAL[role]) || "/dashboard")
     }
   }, [authLoading, user, router])
 
@@ -33,23 +57,33 @@ export default function B2BAgentDashboard() {
     setLoading(true)
     setError(null)
     try {
-      const res = await fetch("/api/b2b/qualifications-prices")
-      if (!res.ok) {
-        setError(`Failed to load qualifications (${res.status}).`)
-        return
-      }
-      const data = await res.json()
-      setQuals(data.items ?? [])
-    } catch {
-      setError("Could not load qualifications and prices.")
+      const data = await api.get<{ items?: ApiQual[] }>("/b2b/qualifications-prices")
+      const rows = (data.items ?? []).map((q) => {
+        const rawRoutes = q.supplierRoutes ?? q.routes ?? []
+        return {
+          id: q.id,
+          code: q.code ?? "—",
+          title: q.title ?? "—",
+          status: q.status ?? "",
+          routes: rawRoutes.map((r) => ({
+            rtoName: r.rtoName ?? "Unknown RTO",
+            cost: Number(r.wholesaleCost ?? r.cost ?? 0),
+          })),
+        }
+      })
+      setQuals(rows)
+    } catch (err: any) {
+      setError(err?.message ? `Could not load qualifications and prices: ${err.message}` : "Could not load qualifications and prices.")
     } finally {
       setLoading(false)
     }
   }, [])
 
   useEffect(() => {
-    void load()
-  }, [load])
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    if (role === "EXTERNAL_BROKER" || role === "SUPER_ADMIN") void load()
+  }, [authLoading, user, load])
 
   if (authLoading) {
     return (
@@ -66,11 +100,11 @@ export default function B2BAgentDashboard() {
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Partner Overview</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            All qualifications available to you with wholesale prices from supplier routes · B2B Agent
+            All qualifications available to you with wholesale prices from supplier routes · External Broker
           </p>
         </div>
         <div className="flex items-center gap-2">
-          <Badge variant="success">B2B_AGENT</Badge>
+          <Badge variant="success">{portalRole ? roleDisplayName(portalRole) : "—"}</Badge>
           <span className="text-sm text-muted-foreground">{user.name} · {user.email}</span>
         </div>
       </div>
@@ -156,12 +190,12 @@ export default function B2BAgentDashboard() {
 
 function NavLinkItem({ icon: Icon, label, href }: { icon: any; label: string; href: string }) {
   return (
-    <a
+    <Link
       href={href}
       className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {label}
-    </a>
+    </Link>
   )
 }

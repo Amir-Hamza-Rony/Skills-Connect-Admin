@@ -10,6 +10,13 @@ import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { filterOrdersByRole } from "@/middleware/auth";
 import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import {
+  collectedAmount,
+  isExcludedPayment,
+  isInvoiceCollectedPayment,
+  isUnallocatedReceipt,
+  voidInvoiceIdSet,
+} from "@/lib/finance-classification";
 
 export const GET = withAuth("reports.view",
   async (req: AuthedRequest) => {
@@ -60,11 +67,17 @@ export const GET = withAuth("reports.view",
 
     const orders = filterOrdersByRole(auth, allOrders);
 
-    const clientMap = new Map(clients.map((c: any) => [String(c._id), c.legalName]));
-    const qualMap = new Map(qualifications.map((q: any) => [String(q._id), q.code]));
-    const rtoMap = new Map(rtos.map((r: any) => [String(r._id), r.tradingName]));
+    const clientMap = new Map(clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unknown client"]));
+    const qualMap = new Map(qualifications.map((q: any) => [String(q._id), q.code ?? q.title ?? q.name ?? "Unqualified"]));
+    const rtoMap = new Map(rtos.map((r: any) => [String(r._id), r.legalName ?? r.tradingName ?? r.rtoCode ?? "Unassigned RTO"]));
 
-    // Per-order invoice totals and payment allocations.
+    // Per-order invoice totals and payment allocations using the shared
+    // finance classification (void invoices/payments excluded, unallocated
+    // receipts not counted as collected).
+    const voidInvoiceIds = voidInvoiceIdSet(invoices);
+    const invOrderById = new Map<string, string>(
+      invoices.map((i: any) => [String(i._id), String(i.orderId)]),
+    );
     const invByOrder = new Map<string, { invoiced: number; paid: number }>();
     for (const inv of invoices) {
       if (inv.status === "Void") continue;
@@ -73,10 +86,14 @@ export const GET = withAuth("reports.view",
       invByOrder.set(String(inv.orderId), m);
     }
     for (const p of payments) {
-      if (p.status === "Void" || p.status === "Refunded") continue;
-      const m = invByOrder.get(String(p.orderId)) || { invoiced: 0, paid: 0 };
-      m.paid += Number(p.allocatedAmount ?? 0);
-      invByOrder.set(String(p.orderId), m);
+      if (isExcludedPayment(p) || isUnallocatedReceipt(p)) continue;
+      if (!isInvoiceCollectedPayment(p, voidInvoiceIds)) continue;
+      const orderId: string | undefined =
+        p.orderId != null ? String(p.orderId) : invOrderById.get(String(p.invoiceId));
+      if (!orderId) continue;
+      const m = invByOrder.get(orderId) || { invoiced: 0, paid: 0 };
+      m.paid += collectedAmount(p);
+      invByOrder.set(orderId, m);
     }
 
     // Document count per order.
@@ -100,9 +117,9 @@ export const GET = withAuth("reports.view",
       const margin = Number(o.sellingPrice ?? 0) - Number(o.supplierCostSnapshot ?? 0) - Number(o.otherCost ?? 0);
       return {
         id: String(o._id),
-        clientName: clientMap.get(String(o.clientId)) ?? String(o.clientId),
-        qualificationCode: qualMap.get(String(o.qualificationId)) ?? String(o.qualificationId),
-        rtoName: rtoMap.get(String(o.rtoId)) ?? String(o.rtoId),
+        clientName: clientMap.get(String(o.clientId)) ?? "Unknown client",
+        qualificationCode: qualMap.get(String(o.qualificationId)) ?? "Unqualified",
+        rtoName: rtoMap.get(String(o.rtoId)) ?? "Unassigned RTO",
         status: o.status,
         evidenceStatus: o.evidenceStatus,
         rtoSubmissionStatus: o.rtoSubmissionStatus,
@@ -122,8 +139,10 @@ export const GET = withAuth("reports.view",
       };
     });
 
+    const start = (page - 1) * pageSize;
+    const pagedRows = rows.slice(start, start + pageSize);
     const result = {
-      orders: rows,
+      orders: pagedRows,
       total: rows.length,
       page,
       pageSize,

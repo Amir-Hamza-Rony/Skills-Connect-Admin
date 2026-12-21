@@ -9,6 +9,7 @@ import { collection, safeObjectId } from "@/lib/db"
 import { isValidDate } from "@/lib/master-validation"
 import type { DeliveryMode, RtoQualificationScope } from "@/lib/types"
 import { applyFinancialVisibility } from "@/lib/financial-visibility"
+import { writeAudit } from "@/lib/audit"
 
 const DELIVERY_MODES = new Set<DeliveryMode>(["RPL", "ONLINE", "CLASSROOM"])
 
@@ -181,7 +182,7 @@ export const POST = withAuth(
     const effectiveFrom = new Date(String(body.effectiveFrom))
     const effectiveTo = body.effectiveTo ? new Date(String(body.effectiveTo)) : null
 
-    const result = await coll.insertOne({
+    const scopeDoc = {
       qualificationId,
       intermediaryPartnerId,
       issuingRtoId,
@@ -194,10 +195,28 @@ export const POST = withAuth(
       status: "active",
       createdAt: now,
       updatedAt: now,
-    } as any)
+    }
+    const result = await coll.insertOne(scopeDoc as any)
+    const id = String(result.insertedId)
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType: "qualification-scope",
+      entityId: id,
+      action: "create",
+      after: {
+        id,
+        ...scopeDoc,
+        qualificationId: String(qualificationId),
+        issuingRtoId: String(issuingRtoId),
+        intermediaryPartnerId: intermediaryPartnerId ? String(intermediaryPartnerId) : null,
+        createdAt: now.toISOString(),
+        updatedAt: now.toISOString(),
+      },
+    })
 
     return NextResponse.json(
-      { id: String(result.insertedId) },
+      { id },
       { status: 201 },
     )
   },

@@ -10,6 +10,7 @@ import { collection, safeObjectId } from "@/lib/db"
 import { isValidDate } from "@/lib/master-validation"
 import type { DeliveryMode, RtoQualificationScope } from "@/lib/types"
 import { applyFinancialVisibility } from "@/lib/financial-visibility"
+import { writeAudit } from "@/lib/audit"
 
 const DELIVERY_MODES = new Set<DeliveryMode>(["RPL", "ONLINE", "CLASSROOM"])
 
@@ -18,6 +19,12 @@ function invalidId() {
     { error: { code: "INVALID_ID", message: "Invalid scope id." } },
     { status: 400 },
   )
+}
+
+function stripId(doc: Record<string, any> | null): Record<string, unknown> {
+  if (!doc) return {}
+  const { _id, ...rest } = doc
+  return rest
 }
 
 export const GET = withAuth(
@@ -122,9 +129,74 @@ export const PATCH = withAuth(
       }
       update.approvedInternalCost = cost
     }
+    if (body.status !== undefined) {
+      const status = String(body.status)
+      if (status !== "active" && status !== "inactive") {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Invalid scope status." } },
+          { status: 400 },
+        )
+      }
+      update.status = status
+    }
+    if (body.effectiveFrom !== undefined) {
+      const from = body.effectiveFrom === null || body.effectiveFrom === "" ? null : String(body.effectiveFrom)
+      if (from === null || !isValidDate(from)) {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Invalid effective-from date." } },
+          { status: 400 },
+        )
+      }
+      update.effectiveFrom = new Date(from).toISOString()
+    }
+    if (body.effectiveTo !== undefined) {
+      const to = body.effectiveTo === null || body.effectiveTo === "" ? null : String(body.effectiveTo)
+      if (to !== null && !isValidDate(to)) {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Invalid effective-to date." } },
+          { status: 400 },
+        )
+      }
+      update.effectiveTo = to ? new Date(to).toISOString() : null
+    }
+    if (body.intermediaryPartnerId !== undefined) {
+      if (body.intermediaryPartnerId === null || body.intermediaryPartnerId === "") {
+        update.intermediaryPartnerId = null
+      } else {
+        const partnerOid = safeObjectId(body.intermediaryPartnerId)
+        if (!partnerOid) {
+          return NextResponse.json(
+            { error: { code: "INVALID_ID", message: "Invalid intermediary partner id." } },
+            { status: 400 },
+          )
+        }
+        update.intermediaryPartnerId = partnerOid
+      }
+    }
+    if (body.issuingRtoId !== undefined) {
+      const rtoOid = safeObjectId(body.issuingRtoId)
+      const rtos = await collection("rtos")
+      const rto = rtoOid ? await rtos.findOne({ _id: rtoOid }) : null
+      if (!rto) {
+        return NextResponse.json(
+          { error: { code: "NOT_FOUND", message: "Issuing RTO not found." } },
+          { status: 404 },
+        )
+      }
+      update.issuingRtoId = rtoOid
+    }
 
     await coll.updateOne({ _id: scopeId }, { $set: update })
     const updated = await coll.findOne({ _id: scopeId })
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType: "qualification-scope",
+      entityId: String(scopeId),
+      action: "update",
+      before: stripId(existing as Record<string, any>),
+      after: stripId(updated as Record<string, any>),
+    })
     return NextResponse.json({ scope: applyFinancialVisibility(auth as any, { id: String(updated?._id), ...updated }) })
   },
 )
@@ -156,6 +228,14 @@ export const DELETE = withAuth(
     }
 
     await coll.deleteOne({ _id: scopeId })
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType: "qualification-scope",
+      entityId: String(scopeId),
+      action: "delete",
+      before: stripId(existing as Record<string, any>),
+    })
     return NextResponse.json({ ok: true })
   },
 )

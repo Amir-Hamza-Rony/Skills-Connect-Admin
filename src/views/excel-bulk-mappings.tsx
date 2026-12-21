@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ToastItem, useToast } from "@/components/toast"
+import { uploadFile } from "@/lib/api"
 
 export function ExcelBulkMappingsPage() {
   const [uploading, setUploading] = useState(false)
@@ -25,21 +26,17 @@ export function ExcelBulkMappingsPage() {
       try {
         const formData = new FormData()
         formData.append("file", file)
-        const res = await fetch("/api/excel/bulk-mappings", {
-          method: "POST",
-          body: formData,
+        const data = await uploadFile<{
+          created: number
+          skipped: number
+          errors: Array<{ row: number; message: string }>
+        }>("/excel/bulk-mappings", formData)
+        setResult(data)
+        addToast({
+          title: "Mapping bulk import complete",
+          description: `${data.created} qualification↔RTO mappings created. ${data.skipped} skipped.`,
+          variant: "success",
         })
-        const data = await res.json()
-        if (!res.ok) {
-          setError(data?.error?.message ?? "Bulk mapping import failed.")
-        } else {
-          setResult(data)
-          addToast({
-            title: "Mapping bulk import complete",
-            description: `${data.created} qualification↔RTO mappings created. ${data.skipped} skipped.`,
-            variant: "success",
-          })
-        }
       } catch (err: any) {
         setError(err?.message ?? "Bulk mapping import failed.")
       } finally {

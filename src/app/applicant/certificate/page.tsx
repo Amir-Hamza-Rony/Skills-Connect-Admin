@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Download, FileText, AlertCircle, CheckCircle2, Clock } from "lucide-react"
 import { useAuth } from "@/lib/auth"
-import { api } from "@/lib/api"
+import { api, downloadFile } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -67,7 +67,7 @@ export default function CertificatePage() {
       try {
         setLoading(true)
         const data = await api.get<{ items: any[] }>(`/certificates?clientId=${user?.id}`)
-        const cert = (data.items ?? [])[0] ?? null
+        const cert = (data?.items ?? [])[0] ?? null
         if (!cancelled) setCertificate(cert)
       } catch {
         if (!cancelled) setError("Unable to load certificate.")
@@ -82,11 +82,9 @@ export default function CertificatePage() {
     if (!certificate?.storageKey) return
     setDownloading(true)
     try {
-      const res = await fetch(`/api/certificates/${certificate.storageKey}/download`, {
-        headers: { Authorization: `Bearer ${localStorage.getItem("sc-access-token") ?? ""}` },
-      })
-      if (!res.ok) throw new Error("Download failed.")
-      const blob = await res.blob()
+      const blob = await downloadFile(
+        `/certificates/${encodeURIComponent(certificate.storageKey)}/download`,
+      )
       const url = URL.createObjectURL(blob)
       const a = document.createElement("a")
       a.href = url

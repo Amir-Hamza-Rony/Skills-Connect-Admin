@@ -1,8 +1,12 @@
 "use client"
 
 import { useEffect, useState } from "react"
+import Link from "next/link"
 import { useRouter } from "next/navigation"
 import { useAuth } from "@/lib/auth"
+import { api } from "@/lib/api"
+import { ROLE_PORTAL, resolvePrimaryRole } from "@/lib/permissions"
+import { roleDisplayName } from "@/lib/store"
 import { RequirePortal } from "@/components/require-auth"
 import { LayoutDashboard, Users, ClipboardList, FileText, Wallet, Calendar, RefreshCw, Bell, ScrollText, UserRound, GraduationCap, Building2, Briefcase, Tags, UserCog, ShieldCheck, Settings, Cloud, Target } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
@@ -13,55 +17,43 @@ export default function AdminPortal() {
   const { user, authLoading } = useAuth()
   const router = useRouter()
   const [stats, setStats] = useState<Array<{ label: string; value: string }>>([])
+  const [portalRole, setPortalRole] = useState<string | null>(null)
 
   useEffect(() => {
-    if (!authLoading && user) {
-      const roleNames = user.roleNames ?? []
-      // Super Admin only — redirect others to their permitted portal
-      if (!roleNames.includes("SUPER_ADMIN")) {
-        const target = roleNames.includes("ADMIN")
-          ? "/dashboard/admin"
-          : roleNames.includes("B2B_AGENT")
-            ? "/dashboard/b2b-agent"
-            : roleNames.includes("BDC")
-              ? "/dashboard/bdc-agent"
-              : roleNames.includes("CANDIDATE")
-                ? "/applicant"
-                : "/dashboard/employee"
-        router.replace(target)
-      }
+    if (authLoading || !user) return
+    const role = resolvePrimaryRole({ role: user.role, roleNames: user.roleNames })
+    setPortalRole(role ?? null)
+    if (role !== "SUPER_ADMIN") {
+      router.replace((role && ROLE_PORTAL[role]) || "/dashboard")
     }
   }, [authLoading, user, router])
 
   useEffect(() => {
+    if (authLoading || !user) return
+    let cancelled = false
     void (async () => {
       try {
-        const [qRes, rRes, aRes, uRes, oRes] = await Promise.all([
-          fetch("/api/masters/qualifications"),
-          fetch("/api/masters/rtos"),
-          fetch("/api/masters/agents"),
-          fetch("/api/users"),
-          fetch("/api/orders"),
-        ])
         const [q, r, a, u, o] = await Promise.all([
-          qRes.json(),
-          rRes.json(),
-          aRes.json(),
-          uRes.json(),
-          oRes.json(),
+          api.get<{ total?: number; items?: unknown[] }>("/masters/qualifications"),
+          api.get<{ total?: number; items?: unknown[] }>("/masters/rtos"),
+          api.get<{ total?: number; items?: unknown[] }>("/masters/agents"),
+          api.get<{ total?: number; users?: unknown[] }>("/users"),
+          api.get<{ total?: number; orders?: unknown[] }>("/orders"),
         ])
+        if (cancelled) return
         setStats([
-          { label: "Qualifications", value: String(q?.items?.length ?? q?.length ?? 0) },
-          { label: "RTO / RTO Partners", value: String(r?.items?.length ?? r?.length ?? 0) },
-          { label: "In-House Sales Team", value: String(a?.items?.length ?? a?.length ?? 0) },
-          { label: "Staff / Users", value: String(u?.users?.length ?? u?.length ?? 0) },
-          { label: "Applications", value: String(o?.orders?.length ?? o?.length ?? 0) },
+          { label: "Qualifications", value: String(q?.total ?? q?.items?.length ?? 0) },
+          { label: "RTOs & Partners", value: String(r?.total ?? r?.items?.length ?? 0) },
+          { label: "In-House Sales Team", value: String(a?.total ?? a?.items?.length ?? 0) },
+          { label: "Staff / Users", value: String(u?.total ?? u?.users?.length ?? 0) },
+          { label: "Applications", value: String(o?.total ?? o?.orders?.length ?? 0) },
         ])
       } catch {
-        /* stats optional */
+        /* stats optional — cards stay at 0 until the API responds */
       }
     })()
-  }, [])
+    return () => { cancelled = true }
+  }, [authLoading, user])
 
   if (authLoading) {
     return (
@@ -83,7 +75,7 @@ export default function AdminPortal() {
             </p>
           </div>
           <div className="flex items-center gap-2">
-            <Badge variant="destructive">SUPER_ADMIN</Badge>
+            <Badge variant="destructive">{portalRole ? roleDisplayName(portalRole) : "—"}</Badge>
             <span className="text-sm text-muted-foreground">{user.name} · {user.email}</span>
           </div>
         </div>
@@ -112,7 +104,7 @@ export default function AdminPortal() {
               <NavLinkItem icon={Users} label="Applicants" href="/candidates" />
               <NavLinkItem icon={ClipboardList} label="Applications" href="/enrolments" />
               <NavLinkItem icon={GraduationCap} label="Qualifications" href="/provider/qualifications" />
-              <NavLinkItem icon={Building2} label="RTO / RTO Partners" href="/provider/rtos" />
+              <NavLinkItem icon={Building2} label="RTOs & Partners" href="/provider/rtos" />
               <NavLinkItem icon={Briefcase} label="In-House Sales Team" href="/sales/agents" />
               <NavLinkItem icon={Tags} label="Pricing" href="/pricing/pricing" />
             </CardContent>
@@ -152,12 +144,12 @@ export default function AdminPortal() {
 
 function NavLinkItem({ icon: Icon, label, href }: { icon: any; label: string; href: string }) {
   return (
-    <a
+    <Link
       href={href}
       className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-muted-foreground hover:bg-accent/60 hover:text-foreground transition-colors"
     >
       <Icon className="size-4 shrink-0" aria-hidden />
       {label}
-    </a>
+    </Link>
   )
 }

@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ToastItem, useToast } from "@/components/toast"
+import { uploadFile } from "@/lib/api"
 
 export function ExcelBulkStudentsPage() {
   const [uploading, setUploading] = useState(false)
@@ -28,21 +29,20 @@ export function ExcelBulkStudentsPage() {
       try {
         const formData = new FormData()
         formData.append("file", file)
-        const res = await fetch("/api/excel/bulk-students", {
-          method: "POST",
-          body: formData,
+        const data = await uploadFile<{
+          clientsCreated: number
+          ordersCreated: number
+          invoicesCreated: number
+          paymentsCreated: number
+          skipped: number
+          errors: Array<{ row: number; message: string }>
+        }>("/excel/bulk-students", formData)
+        setResult(data)
+        addToast({
+          title: "Bulk import complete",
+          description: `${data.clientsCreated} clients, ${data.ordersCreated} orders, ${data.invoicesCreated} invoices, ${data.paymentsCreated} payments created. ${data.skipped} skipped.`,
+          variant: "success",
         })
-        const data = await res.json()
-        if (!res.ok) {
-          setError(data?.error?.message ?? "Bulk import failed.")
-        } else {
-          setResult(data)
-          addToast({
-            title: "Bulk import complete",
-            description: `${data.clientsCreated} clients, ${data.ordersCreated} orders, ${data.invoicesCreated} invoices, ${data.paymentsCreated} payments created. ${data.skipped} skipped.`,
-            variant: "success",
-          })
-        }
       } catch (err: any) {
         setError(err?.message ?? "Bulk import failed.")
       } finally {

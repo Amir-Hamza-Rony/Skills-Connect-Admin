@@ -22,6 +22,7 @@ function mapDoc(d: any) {
     name: d.name,
     description: d.description,
     status: d.status,
+    channel: d.channel ?? null,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -98,6 +99,15 @@ export const PATCH = withAuth(
         );
       }
       update.status = String(body.status);
+    }
+    if (body.channel !== undefined) {
+      if (body.channel !== null && body.channel !== "B2B" && body.channel !== "B2C") {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Invalid channel." } },
+          { status: 400 },
+        );
+      }
+      update.channel = body.channel;
     }
 
     await coll.updateOne({ _id: oid }, { $set: update });

@@ -3,7 +3,7 @@
 import { useCallback, useEffect, useState } from "react"
 import { Upload, FileText, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react"
 import { useAuth } from "@/lib/auth"
-import { api } from "@/lib/api"
+import { api, uploadFile } from "@/lib/api"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -113,15 +113,18 @@ export default function EvidencePage() {
     let cancelled = false
     void (async () => {
       try {
-        const data = await api.get<{ items: any[] }>(`/documents?clientId=${user?.id}`)
+        const data = await api.get<{ documents: any[] }>(`/documents?clientId=${user?.id}`)
         const byId: Record<string, any> = {}
-        for (const d of data.items ?? []) {
-          byId[d.type] = {
+        for (const d of data?.documents ?? []) {
+          if (d.status === "Superseded") continue
+          const item = EVIDENCE_ITEMS.find((i) => i.type === d.type)
+          const key = item?.id ?? d.type
+          byId[key] = {
             status: d.status,
             receivedAt: d.receivedAt,
             reviewedAt: d.reviewedAt,
             rejectionReason: d.rejectionReason,
-            url: d.storageKey,
+            url: d.id,
           }
         }
         if (!cancelled) setDocuments(byId)
@@ -144,24 +147,21 @@ export default function EvidencePage() {
         formData.append("clientId", user?.id ?? "")
         formData.append("orderId", "")
         formData.append("type", item.type)
-        const res = await fetch("/api/documents/upload", {
-          method: "POST",
-          headers: { Authorization: `Bearer ${localStorage.getItem("sc-access-token") ?? ""}` },
-          body: formData,
-        })
-        if (!res.ok) {
-          const data = await res.json().catch(() => ({}))
-          setError(data.error?.message ?? "Upload failed.")
-          return
-        }
-        const data = await res.json()
+        const data = await uploadFile<{ id?: string; version?: number }>(
+          "/documents/upload",
+          formData,
+        )
         setDocuments((prev) => ({
           ...prev,
-          [item.id]: { status: "Received", url: data.storageKey, receivedAt: new Date().toISOString() },
+          [item.id]: {
+            status: "Received",
+            url: data?.id,
+            receivedAt: new Date().toISOString(),
+          },
         }))
         setSuccess(`${item.label} uploaded.`)
-      } catch {
-        setError("Upload failed. Try again.")
+      } catch (err) {
+        setError(err instanceof Error ? err.message : "Upload failed. Try again.")
       } finally {
         setUploading(null)
       }

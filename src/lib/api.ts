@@ -276,6 +276,41 @@ export async function uploadFile<T>(
   return payload as T
 }
 
+/**
+ * Downloads a binary payload with the same Bearer-token + one-shot refresh
+ * handling as `apiFetch`. Used for document and certificate downloads.
+ */
+export async function downloadFile(path: string): Promise<Blob> {
+  const request = (token: string | null) =>
+    fetch(`${BASE}${path}`, {
+      method: "GET",
+      headers: {
+        Accept: "*/*",
+        ...(token ? { Authorization: `Bearer ${token}` } : {}),
+      },
+      credentials: "include",
+    })
+
+  let res = await request(accessToken)
+  if (res.status === 401 && !NO_REFRESH.includes(path)) {
+    const token = await refreshAccessToken()
+    if (token) {
+      res = await request(token)
+    } else {
+      clearSession()
+    }
+  }
+  if (!res.ok) {
+    const text = await res.text().catch(() => "")
+    throw new ApiError(
+      res.status,
+      "DOWNLOAD_FAILED",
+      text || `Download failed with status ${res.status}.`,
+    )
+  }
+  return res.blob()
+}
+
 /** Human-readable message for anything thrown by `apiFetch`. */
 export function messageFor(err: unknown, fallback = "Something went wrong."): string {
   if (err instanceof ApiError) return err.message

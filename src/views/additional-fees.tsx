@@ -3,18 +3,22 @@ import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import {
   createAdditionalFee,
+  deleteAdditionalFee,
   listAdditionalFees,
   listPriceCategories,
   listQualifications,
   qualificationLabel,
+  updateAdditionalFee,
 } from "@/lib/store"
 import type { AdditionalFee, PriceCategory, Qualification } from "@/lib/types"
+import { useToast } from "@/components/toast"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -25,10 +29,12 @@ const STATUS_VARIANT: Record<string, "success" | "outline"> = {
 }
 
 export function AdditionalFeesPage() {
+  const { addToast } = useToast()
   const [rows, setRows] = useState<AdditionalFee[] | null>(null)
   const [quals, setQuals] = useState<Qualification[]>([])
   const [cats, setCats] = useState<PriceCategory[]>([])
   const [creating, setCreating] = useState(false)
+  const [editing, setEditing] = useState<AdditionalFee | null>(null)
   const [search, setSearch] = useState("")
   const [applicabilityFilter, setApplicabilityFilter] = useState<
     "qualification" | "priceCategory" | ""
@@ -47,6 +53,8 @@ export function AdditionalFeesPage() {
   const [status, setStatus] = useState<"active" | "inactive">("active")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [deletingFeeId, setDeletingFeeId] = useState<string | null>(null)
+  const [deleteFeeTarget, setDeleteFeeTarget] = useState<AdditionalFee | null>(null)
 
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats])
@@ -73,45 +81,122 @@ export function AdditionalFeesPage() {
     })
   }, [rows, applicabilityFilter, statusFilter])
 
-  async function onCreate(e: FormEvent) {
-    e.preventDefault()
+  function resetForm() {
+    setApplicability("qualification")
+    setReferenceId("")
+    setAmount("")
+    setCurrency("AUD")
+    setDescription("")
+    setEffectiveFrom("")
+    setEffectiveTo("")
+    setIsOptional(true)
+    setStatus("active")
+    setError(null)
+  }
+
+  function closeForm() {
+    setCreating(false)
+    setEditing(null)
+    resetForm()
+  }
+
+  function startEdit(f: AdditionalFee) {
+    setCreating(false)
+    setEditing(f)
+    setError(null)
+    setApplicability(f.applicability)
+    setReferenceId(f.referenceId)
+    setAmount(String(f.amount))
+    setCurrency("AUD")
+    setDescription(f.description ?? "")
+    setEffectiveFrom(f.effectiveFrom ? String(f.effectiveFrom).slice(0, 10) : "")
+    setEffectiveTo(f.effectiveTo ? String(f.effectiveTo).slice(0, 10) : "")
+    setIsOptional(f.isOptional)
+    setStatus(f.status)
+  }
+
+  function readForm() {
     setError(null)
     if (!referenceId || !amount || !effectiveFrom) {
       setError("Reference, amount, and effective date are required.")
-      return
+      return null
     }
     const amt = Number(amount)
     if (!Number.isFinite(amt) || amt < 0) {
       setError("Amount must be a non-negative number.")
-      return
+      return null
     }
+    return {
+      applicability,
+      referenceId,
+      amount: amt,
+      currency,
+      description: description.trim() || null,
+      effectiveFrom,
+      effectiveTo: effectiveTo || null,
+      isOptional,
+      status,
+    }
+  }
+
+  async function onCreate(e: FormEvent) {
+    e.preventDefault()
+    const payload = readForm()
+    if (!payload) return
     setSaving(true)
     try {
-      const created = await createAdditionalFee({
-        applicability,
-        referenceId,
-        amount: amt,
-        currency,
-        description: description.trim() || null,
-        effectiveFrom,
-        effectiveTo: effectiveTo || null,
-        isOptional,
-        status,
-      })
+      const created = await createAdditionalFee(payload)
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setReferenceId("")
-      setAmount("")
-      setCurrency("AUD")
-      setDescription("")
-      setEffectiveFrom("")
-      setEffectiveTo("")
-      setIsOptional(true)
-      setStatus("active")
+      resetForm()
+      addToast({ title: "Additional fee created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create additional fee.")
+      addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
     } finally {
       setSaving(false)
+    }
+  }
+
+  async function onUpdate(e: FormEvent) {
+    e.preventDefault()
+    if (!editing) return
+    const payload = readForm()
+    if (!payload) return
+    setSaving(true)
+    try {
+      const updated = await updateAdditionalFee(editing.id, payload)
+      setRows((prev) => prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null)
+      closeForm()
+      addToast({ title: "Additional fee updated", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to update additional fee.")
+      addToast({ title: "Update failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  function deleteAdditionalFeeRecord(f: AdditionalFee) {
+    setDeleteFeeTarget(f)
+  }
+
+  async function confirmDeleteAdditionalFee() {
+    const f = deleteFeeTarget
+    if (!f) return
+    setDeletingFeeId(f.id)
+    setError(null)
+    try {
+      await deleteAdditionalFee(f.id)
+      setRows((prev) => prev?.filter((r) => r.id !== f.id) ?? null)
+      setDeleteFeeTarget(null)
+      addToast({ title: "Additional fee deleted", variant: "success" })
+    } catch (err: any) {
+      setError(err?.message ?? "Failed to delete additional fee.")
+      addToast({ title: "Delete failed", description: err?.message ?? "Unknown error", variant: "destructive" })
+      throw err
+    } finally {
+      setDeletingFeeId(null)
     }
   }
 
@@ -141,7 +226,7 @@ export function AdditionalFeesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => { setEditing(null); resetForm(); setCreating(true) }}>
             Add fee
           </Button>
         </div>
@@ -180,6 +265,14 @@ export function AdditionalFeesPage() {
             label: "Applicability",
             render: (f) => f.applicability === "qualification" ? "Qualification" : "Price category",
           },
+          {
+            key: "reference",
+            label: "Reference",
+            render: (f) =>
+              f.applicability === "qualification"
+                ? qualificationLabel(qualById.get(f.referenceId))
+                : catById.get(f.referenceId)?.code ?? "—",
+          },
           { key: "amount", label: "Amount", render: (f) => `${f.amount} ${f.currency}` },
           { key: "description", label: "Description", render: (f) => f.description ?? "—" },
           {
@@ -196,16 +289,44 @@ export function AdditionalFeesPage() {
               </Badge>
             ),
           },
+          {
+            key: "actions",
+            label: "Actions",
+            render: (f) => (
+              <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => startEdit(f)}
+                  disabled={saving || deletingFeeId === f.id}
+                >
+                  Edit
+                </Button>
+                <Button
+                  size="sm"
+                  variant="destructive"
+                  onClick={() => deleteAdditionalFeeRecord(f)}
+                  disabled={deletingFeeId === f.id}
+                >
+                  {deletingFeeId === f.id ? "Deleting…" : "Delete"}
+                </Button>
+              </div>
+            ),
+          },
         ]}
       />
 
       <Dialog
-        open={creating}
-        onClose={() => setCreating(false)}
-        title="Add additional fee"
-        description="Optional fees are not automatically applied to every enrolment."
+        open={creating || editing !== null}
+        onClose={closeForm}
+        title={editing ? "Edit additional fee" : "Add additional fee"}
+        description={
+          editing
+            ? `Update additional fee ${editing.description ?? editing.referenceId}`
+            : "Optional fees are not automatically applied to every enrolment."
+        }
       >
-        <form onSubmit={onCreate} className="space-y-3">
+        <form onSubmit={editing ? onUpdate : onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="af-applicability" className="text-sm font-medium">Applies to</label>
@@ -324,16 +445,34 @@ export function AdditionalFeesPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setCreating(false)}
+              onClick={closeForm}
             >
               Cancel
             </Button>
             <Button type="submit" disabled={saving}>
-              {saving ? "Adding…" : "Add fee"}
+              {saving ? "Saving…" : editing ? "Save changes" : "Add fee"}
             </Button>
           </div>
         </form>
       </Dialog>
+
+      <ConfirmDialog
+        open={deleteFeeTarget !== null}
+        onClose={() => {
+          if (deletingFeeId) return
+          setDeleteFeeTarget(null)
+        }}
+        onConfirm={confirmDeleteAdditionalFee}
+        title="Delete additional fee"
+        description={
+          deleteFeeTarget
+            ? `Delete additional fee "${deleteFeeTarget.description ?? deleteFeeTarget.referenceId}"? This cannot be undone.`
+            : undefined
+        }
+        confirmLabel="Delete fee"
+        variant="destructive"
+        loading={deletingFeeId !== null}
+      />
     </div>
   )
 }

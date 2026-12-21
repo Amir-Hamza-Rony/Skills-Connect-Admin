@@ -3,6 +3,7 @@ import { useCallback, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ToastItem, useToast } from "@/components/toast"
+import { uploadFile } from "@/lib/api"
 
 export function ExcelBulkRtosPage() {
   const [uploading, setUploading] = useState(false)
@@ -28,21 +29,20 @@ export function ExcelBulkRtosPage() {
       try {
         const formData = new FormData()
         formData.append("file", file)
-        const res = await fetch("/api/excel/bulk-rtos", {
-          method: "POST",
-          body: formData,
+        const data = await uploadFile<{
+          rtosCreated: number
+          qualificationsCreated: number
+          routesCreated: number
+          mappingsCreated: number
+          skipped: number
+          errors: Array<{ row: number; message: string }>
+        }>("/excel/bulk-rtos", formData)
+        setResult(data)
+        addToast({
+          title: "RTO bulk import complete",
+          description: `${data.rtosCreated} RTOs, ${data.qualificationsCreated} qualifications, ${data.routesCreated} routes, ${data.mappingsCreated} mappings created. ${data.skipped} skipped.`,
+          variant: "success",
         })
-        const data = await res.json()
-        if (!res.ok) {
-          setError(data?.error?.message ?? "Bulk RTO import failed.")
-        } else {
-          setResult(data)
-          addToast({
-            title: "RTO bulk import complete",
-            description: `${data.rtosCreated} RTOs, ${data.qualificationsCreated} qualifications, ${data.routesCreated} routes, ${data.mappingsCreated} mappings created. ${data.skipped} skipped.`,
-            variant: "success",
-          })
-        }
       } catch (err: any) {
         setError(err?.message ?? "Bulk RTO import failed.")
       } finally {

@@ -7,9 +7,15 @@
 
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
-import { collection, safeObjectId } from "@/lib/db";
+import { collection } from "@/lib/db";
 import { filterOrdersByRole } from "@/middleware/auth";
 import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import {
+  collectedAmount,
+  isExcludedPayment,
+  isInvoiceCollectedPayment,
+  voidInvoiceIdSet,
+} from "@/lib/finance-classification";
 
 export const GET = withAuth("reports.view",
   async (req: AuthedRequest) => {
@@ -42,24 +48,30 @@ export const GET = withAuth("reports.view",
       invoiceFilter.orderId = { $in: [...accessibleOrderIds] };
     }
 
-    const [invoices, clients, allOrderDocs] = await Promise.all([
+    const [invoices, clients, allOrderDocs, payments] = await Promise.all([
       (await collection("invoices")).find(invoiceFilter).toArray(),
       (await collection("clients")).find({}).toArray(),
       (await collection("orders")).find({}).toArray(),
+      (await collection("payments")).find({}).toArray(),
     ]);
 
-    const clientMap = new Map(clients.map((c: any) => [String(c._id), c.legalName]));
-    const orderMap = new Map(allOrderDocs.map((o: any) => [String(o._id), String(o.clientId)]));
+    const clientMap = new Map<string, string>(
+      clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unknown client"]),
+    );
+    const orderMap = new Map<string, string>(
+      allOrderDocs.map((o: any) => [String(o._id), String(o.clientId)]),
+    );
 
-    // Outstanding per invoice.
-    const payments = await (await collection("payments")).find({}).toArray();
+    // Outstanding per invoice using the shared payment classification.
+    const voidInvoiceIds = voidInvoiceIdSet(invoices);
     const paidByInvoice = new Map<string, number>();
     for (const p of payments) {
-      if (p.status === "Void" || p.status === "Refunded") continue;
+      if (isExcludedPayment(p)) continue;
+      if (!isInvoiceCollectedPayment(p, voidInvoiceIds)) continue;
       const invId = String(p.invoiceId);
       if (!invId) continue;
       const m = paidByInvoice.get(invId) || 0;
-      paidByInvoice.set(invId, m + Number(p.allocatedAmount ?? 0));
+      paidByInvoice.set(invId, m + collectedAmount(p));
     }
 
     const now = new Date();
@@ -78,21 +90,25 @@ export const GET = withAuth("reports.view",
     for (const inv of invoices) {
       const orderClientId = orderMap.get(String(inv.orderId));
       if (!orderClientId) continue;
-      const clientObj = clients.find((c: any) => String(c._id) === orderClientId);
-      const clientName = clientObj ? clientObj.legalName : "Unknown";
-      const cur = inv.currency || "AUD";
-      currenciesSeen.add(cur);
+      const cur = String(inv.currency || "AUD");
       const paid = paidByInvoice.get(String(inv._id)) || 0;
       const outstanding = Math.max(0, Number(inv.total ?? 0) - paid);
       if (outstanding <= 0) continue;
+      currenciesSeen.add(cur);
+      const clientName = clientMap.get(orderClientId) ?? "Unknown client";
 
-      let entry = customerMap.get(orderClientId as string) as { name: string; byCurrency: Record<string, { outstanding: number; overdue: number }> } | undefined;
-      if (!entry) {
-        entry = { name: clientName, byCurrency: {} };
-        customerMap.set(orderClientId as string, entry);
-      }
-      if (!entry!.byCurrency[cur]) entry!.byCurrency[cur] = { outstanding: 0, overdue: 0 };
-      entry!.byCurrency[cur].outstanding += outstanding;
+      const entry = (() => {
+        const existing = customerMap.get(orderClientId);
+        if (existing) return existing;
+        const created: {
+          name: string;
+          byCurrency: Record<string, { outstanding: number; overdue: number }>;
+        } = { name: clientName, byCurrency: {} };
+        customerMap.set(orderClientId, created);
+        return created;
+      })();
+      if (!entry.byCurrency[cur]) entry.byCurrency[cur] = { outstanding: 0, overdue: 0 };
+      entry.byCurrency[cur].outstanding += outstanding;
 
       // Ageing.
       const due = inv.dueDate ? new Date(inv.dueDate) : null;

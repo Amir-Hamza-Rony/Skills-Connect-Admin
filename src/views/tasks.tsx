@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import {
+  clientDisplayName,
   listClients,
   listOrders,
   listTasks,
@@ -15,6 +16,7 @@ import {
 import { listUserDirectory } from "@/lib/store"
 import type { Client, Order, TaskStatus, UserRef, WorkflowTask } from "@/lib/types"
 import { applicantName } from "@/views/clients"
+import { formatDate } from "@/lib/format"
 
 const STATUS_VARIANT: Record<TaskStatus, "secondary" | "info" | "success" | "destructive"> = {
   Todo: "secondary",
@@ -89,8 +91,8 @@ export function TasksPage() {
                 <span className="font-medium">{t.title}</span>
                 <span className="block text-xs text-muted-foreground">
                   {t.stage}
-                  {t.dueDate ? ` · due ${t.dueDate}` : ""}
-                  {t.assigneeId ? ` · ${userById.get(t.assigneeId)?.name ?? t.assigneeId}` : " · unassigned"}
+                  {t.dueDate ? ` · due ${formatDate(t.dueDate)}` : ""}
+                  {t.assigneeId ? ` · ${userById.get(t.assigneeId)?.name ?? "Unassigned"}` : " · unassigned"}
                 </span>
               </span>
             ),
@@ -100,7 +102,11 @@ export function TasksPage() {
             label: "Enrolment",
             render: (t) => (
               <Link href={`/orders/${t.orderId}`} className="text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded text-xs">
-                {clientById.get(orderById.get(t.orderId)?.clientId ?? "") ? applicantName(clientById.get(orderById.get(t.orderId)?.clientId ?? "")) : t.orderId}
+                {(() => {
+                  const ord = orderById.get(t.orderId)
+                  const name = clientDisplayName(clientById.get(ord?.clientId ?? ""))
+                  return name !== "—" ? name : `Enrolment ${t.orderId.slice(-8)}`
+                })()}
               </Link>
             ),
           },

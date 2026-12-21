@@ -21,28 +21,56 @@ const CONN_VARIANT: Record<string, "success" | "warning" | "outline" | "destruct
 export function QuickBooksPage() {
   const [status, setStatus] = useState<any | null>(null)
   const [syncs, setSyncs] = useState<any[] | null>(null)
+  const [invoiceLabels, setInvoiceLabels] = useState<Record<string, string>>({})
+  const [paymentLabels, setPaymentLabels] = useState<Record<string, string>>({})
   const [connecting, setConnecting] = useState(false)
   const [connectUrl, setConnectUrl] = useState<string | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [connectDialog, setConnectDialog] = useState(false)
+  const [loadKey, setLoadKey] = useState(0)
+  const [loading, setLoading] = useState(true)
 
   useEffect(() => {
+    let cancelled = false
+    setLoading(true)
     void (async () => {
       try {
-        const [st, sy] = await Promise.all([
+        const [st, sy, inv, pay] = await Promise.all([
           api.get<any>("/integrations/quickbooks/status"),
           api.get<{ records?: any[] }>("/integrations/quickbooks/sync"),
+          api
+            .get<{ invoices?: Array<{ id: string; invoiceNumber: string }> }>("/invoices?pageSize=200")
+            .catch(() => ({ invoices: [] })),
+          api
+            .get<{ payments?: Array<{ id: string; reference: string }> }>("/payments?pageSize=200")
+            .catch(() => ({ payments: [] })),
         ])
+        if (cancelled) return
         setStatus(st)
         setSyncs(sy.records ?? [])
-      } catch {
+        setInvoiceLabels(
+          Object.fromEntries((inv.invoices ?? []).map((i) => [i.id, i.invoiceNumber])),
+        )
+        setPaymentLabels(
+          Object.fromEntries(
+            (pay.payments ?? []).map((p) => [p.id, p.reference || "No reference"]),
+          ),
+        )
+        setError(null)
+      } catch (err: any) {
+        if (cancelled) return
         setStatus(null)
         setSyncs([])
-        setError("QuickBooks status is unavailable.")
+        setError(err?.message ?? "QuickBooks status is unavailable.")
+      } finally {
+        if (!cancelled) setLoading(false)
       }
     })()
-  }, [])
+    return () => {
+      cancelled = true
+    }
+  }, [loadKey])
 
   async function connect() {
     setError(null)
@@ -72,6 +100,19 @@ export function QuickBooksPage() {
   }
 
   if (!status) {
+    if (!loading && error) {
+      return (
+        <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
+          <div className="rounded-xl border border-destructive/40 bg-destructive/5 p-8 text-center">
+            <h1 className="text-lg font-bold">Could not load QuickBooks</h1>
+            <p role="alert" className="mt-1 text-sm text-muted-foreground">{error}</p>
+            <Button onClick={() => setLoadKey((k) => k + 1)} className="mt-3">
+              Retry
+            </Button>
+          </div>
+        </div>
+      )
+    }
     return (
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
         <Skeleton className="h-10 w-56" aria-label="Loading QuickBooks" />
@@ -141,8 +182,8 @@ export function QuickBooksPage() {
         )}
         {!status.configured && (
           <p className="pt-3 text-xs text-muted-foreground text-destructive">
-            QuickBooks is not configured. Set QB_CLIENT_ID, QB_CLIENT_SECRET, and
-            QB_ENCRYPTION_KEY in the server environment.
+            QuickBooks is not configured. Ask your administrator to configure the
+            QuickBooks integration in the server environment.
           </p>
         )}
       </div>
@@ -154,13 +195,36 @@ export function QuickBooksPage() {
           emptyMessage="No sync records."
           rowLabel={(r) => `${r.entityType} ${r.entityId}`}
           columns={[
-            { key: "entityType", label: "Type", render: (r: any) => r.entityType },
+            {
+              key: "entityType",
+              label: "Type",
+              render: (r: any) => {
+                const t = String(r.entityType ?? "")
+                return t ? t[0].toUpperCase() + t.slice(1) : "—"
+              },
+            },
             {
               key: "direction",
               label: "Direction",
-              render: (r: any) => r.direction ?? "—",
+              render: () => "Local → QuickBooks",
             },
-            { key: "entityId", label: "Entity id", render: (r: any) => r.entityId },
+            {
+              key: "entityId",
+              label: "Record",
+              render: (r: any) => {
+                if (r.entityType === "invoice") {
+                  return invoiceLabels[r.entityId]
+                    ? `Invoice ${invoiceLabels[r.entityId]}`
+                    : "Unknown invoice"
+                }
+                if (r.entityType === "payment") {
+                  return paymentLabels[r.entityId]
+                    ? `Payment ${paymentLabels[r.entityId]}`
+                    : "Unknown payment"
+                }
+                return r.entityType === "customer" ? "Customer" : "Unknown record"
+              },
+            },
             {
               key: "status",
               label: "Status",
@@ -209,9 +273,9 @@ export function QuickBooksPage() {
       </Dialog>
 
       {error && (
-        <Dialog open={true} onClose={() => setError(null)} title="Error">
-          <p role="alert" className="text-sm text-destructive">{error}</p>
-        </Dialog>
+        <div role="alert" className="mt-4 rounded-md border border-destructive/40 bg-destructive/5 px-3 py-2 text-sm text-destructive">
+          {error}
+        </div>
       )}
     </div>
   )

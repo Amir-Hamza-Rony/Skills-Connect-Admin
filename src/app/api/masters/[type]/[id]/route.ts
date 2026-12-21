@@ -15,6 +15,7 @@ import {
   isValidDate,
 } from "@/lib/master-validation";
 import { generateDemoContact } from "@/lib/demo-contact";
+import { writeAudit } from "@/lib/audit";
 
 const PERMISSION_MAP: Record<string, string> = {
   qualifications: "qualifications.manage",
@@ -226,7 +227,7 @@ export const PATCH = withAuth(
         const tier = body.b2b_tier === null || body.b2b_tier === "" ? null : String(body.b2b_tier)
         if (tier !== null && !["SILVER", "GOLD", "PLATINUM"].includes(tier)) {
           return NextResponse.json(
-            { error: { code: "BAD_REQUEST", message: "Invalid wholesale tier." } },
+            { error: { code: "BAD_REQUEST", message: "Invalid agent tier." } },
             { status: 400 },
           );
         }
@@ -337,6 +338,72 @@ export const PATCH = withAuth(
 
     await coll.updateOne({ _id: masterId }, { $set: update });
     const updated = await coll.findOne({ _id: masterId });
+    const entityType =
+      type === "qualifications" ? "qualification"
+      : type === "rtos" ? "rto"
+      : type === "agents" ? "agent"
+      : type === "supplier-routes" ? "supplier-route"
+      : String(type).replace(/s$/, "");
+    const { _id: _beforeId, ...before } = existing as Record<string, unknown>;
+    const { _id: _afterId, ...after } = (updated ?? {}) as Record<string, unknown>;
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType,
+      entityId: String(masterId),
+      action: "update",
+      before,
+      after,
+    });
     return NextResponse.json({ item: { id: String(updated?._id), ...updated } });
+  },
+);
+
+export const DELETE = withAuth(
+  async (
+    req: AuthedRequest,
+    { params }: { params?: Promise<{ type?: string; id?: string }> | { type?: string; id?: string } | undefined },
+  ) => {
+    const resolvedParams = await (params ?? {});
+    const { type, id } = resolvedParams;
+
+    const perm = PERMISSION_MAP[String(type)];
+    if (!perm) {
+      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Unknown master type." } }, { status: 404 });
+    }
+
+    const auth = req.auth as { roleNames?: string[]; permissions?: string[] };
+    if (!auth?.roleNames?.includes("SUPER_ADMIN") && !auth?.permissions?.includes(perm)) {
+      return NextResponse.json({ error: { code: "FORBIDDEN", message: `Missing permission: ${perm}` } }, { status: 403 });
+    }
+
+    const masterId = safeObjectId(id);
+    if (!masterId) return invalidId();
+
+    const coll = await collection(String(type));
+    const existing = await coll.findOne({ _id: masterId });
+    if (!existing) {
+      return NextResponse.json({ error: { code: "NOT_FOUND", message: "Master item not found." } }, { status: 404 });
+    }
+
+    const entityType =
+      type === "qualifications" ? "qualification"
+      : type === "rtos" ? "rto"
+      : type === "agents" ? "agent"
+      : type === "supplier-routes" ? "supplier-route"
+      : String(type).replace(/s$/, "");
+
+    await coll.deleteOne({ _id: masterId });
+
+    await writeAudit({
+      actorId: (req as AuthedRequest).auth?.userId ?? null,
+      actorEmail: (req as AuthedRequest).auth?.email ?? null,
+      entityType,
+      entityId: String(masterId),
+      action: "delete",
+      before: { _id: existing._id, ...existing },
+    });
+
+    return NextResponse.json({ ok: true });
   },
 );

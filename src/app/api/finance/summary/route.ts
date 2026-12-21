@@ -73,9 +73,9 @@ export const GET = withAuth("finance.view",
         const orders = await collection("orders");
         const allOrders = await orders.find({}).toArray();
         const accessibleOrders = filterOrdersByRole(auth, allOrders);
-        const accessibleOrderIds = new Set(accessibleOrders.map((o: any) => String(o._id)));
-        invoiceFilter.orderId = { $in: [...accessibleOrderIds] };
-        paymentFilter.orderId = { $in: [...accessibleOrderIds] };
+        const accessibleOrderIds = accessibleOrders.map((o: any) => o._id);
+        invoiceFilter.orderId = { $in: accessibleOrderIds };
+        paymentFilter.orderId = { $in: accessibleOrderIds };
       }
       // SUPER_ADMIN / ADMIN: no order filter (see all financial data).
     }
@@ -85,14 +85,8 @@ export const GET = withAuth("finance.view",
 
     const byCurrency: Record<string, Money> = {};
 
-    for (const inv of invoices) {
-      if (inv.status === "Void") continue;
-      const cur = inv.currency || "AUD";
-      if (!byCurrency[cur]) byCurrency[cur] = zero();
-      byCurrency[cur].invoiced += Number(inv.total ?? 0);
-    }
-
     const voidInvoiceIds = voidInvoiceIdSet(invoices);
+    const paidByInvoice = new Map<string, number>();
     for (const pay of payments) {
       if (isExcludedPayment(pay)) continue;
       const cur = paymentCurrency(pay);
@@ -102,8 +96,23 @@ export const GET = withAuth("finance.view",
       if (isUnallocatedReceipt(pay)) {
         byCurrency[cur].unallocated += unallocatedAmount(pay);
       } else if (isInvoiceCollectedPayment(pay, voidInvoiceIds)) {
-        byCurrency[cur].collected += collectedAmount(pay);
+        const amount = collectedAmount(pay);
+        byCurrency[cur].collected += amount;
+        const invoiceId = String(pay.invoiceId);
+        paidByInvoice.set(invoiceId, (paidByInvoice.get(invoiceId) ?? 0) + amount);
       }
+    }
+
+    // Outstanding is computed per live invoice (total − allocated payments,
+    // clamped at zero) so it matches /api/reports/finance exactly.
+    for (const inv of invoices) {
+      if (inv.status === "Void") continue;
+      const cur = inv.currency || "AUD";
+      if (!byCurrency[cur]) byCurrency[cur] = zero();
+      const total = Number(inv.total ?? 0);
+      const paid = paidByInvoice.get(String(inv._id)) ?? 0;
+      byCurrency[cur].invoiced += total;
+      byCurrency[cur].outstanding += Math.max(0, total - paid);
     }
 
     const currencyBreakdown: Array<{
@@ -115,9 +124,6 @@ export const GET = withAuth("finance.view",
     }> = [];
 
     for (const [cur, m] of Object.entries(byCurrency)) {
-      // Persist the computed balance on the bucket so the single-currency
-      // top-level total is the real balance, not the zero initialiser.
-      m.outstanding = Math.max(0, m.invoiced - m.collected);
       currencyBreakdown.push({
         currency: cur,
         invoiced: m.invoiced,

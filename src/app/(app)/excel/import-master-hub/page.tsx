@@ -4,6 +4,7 @@ import { useCallback, useRef, useState } from "react"
 
 import { Button } from "@/components/ui/button"
 import { ToastItem, useToast } from "@/components/toast"
+import { uploadFile } from "@/lib/api"
 
 export default function ImportMasterHubPage() {
   const [uploading, setUploading] = useState(false)
@@ -22,21 +23,20 @@ export default function ImportMasterHubPage() {
       try {
         const formData = new FormData()
         formData.append("file", file)
-        const res = await fetch("/api/excel/import-master-hub", {
-          method: "POST",
-          body: formData,
+        const data = await uploadFile<{
+          rtosCreated: number
+          qualificationsCreated: number
+          agentsCreated: number
+          routesCreated: number
+          mappingsCreated: number
+          skipped: number
+        }>("/excel/import-master-hub", formData)
+        setResult(data)
+        addToast({
+          title: "Master Hub import complete",
+          description: `${data.rtosCreated} RTOs, ${data.qualificationsCreated} qualifications, ${data.agentsCreated} agents, ${data.routesCreated} routes, ${data.mappingsCreated} mappings created. ${data.skipped} skipped.`,
+          variant: "success",
         })
-        const data = await res.json()
-        if (!res.ok) {
-          setError(data?.error?.message ?? "Master Hub import failed.")
-        } else {
-          setResult(data)
-          addToast({
-            title: "Master Hub import complete",
-            description: `${data.rtosCreated} RTOs, ${data.qualificationsCreated} qualifications, ${data.agentsCreated} agents, ${data.routesCreated} routes, ${data.mappingsCreated} mappings created. ${data.skipped} skipped.`,
-            variant: "success",
-          })
-        }
       } catch (err: any) {
         setError(err?.message ?? "Master Hub import failed.")
       } finally {

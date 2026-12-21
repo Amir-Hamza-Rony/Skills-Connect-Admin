@@ -89,6 +89,7 @@ export const GET = withAuth("reports.view",
     }
 
     let overdueCount = 0;
+    const now = new Date();
     for (const i of scopedInvoices) {
       if (i.status === "Void") continue;
       const cur = String(i.currency || "AUD");
@@ -98,7 +99,9 @@ export const GET = withAuth("reports.view",
       const bucket = bucketFor(cur);
       bucket.invoiced += total;
       bucket.outstanding += outstanding;
-      if (i.status === "Overdue") {
+      const due = i.dueDate ? new Date(i.dueDate) : null;
+      const pastDue = !!due && !Number.isNaN(due.getTime()) && due.getTime() < now.getTime();
+      if (outstanding > 0 && (i.status === "Overdue" || pastDue)) {
         overdueCount += 1;
         bucket.overdueAmount += outstanding;
       }

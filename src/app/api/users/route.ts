@@ -15,6 +15,7 @@ export const GET = withAuth("users.manage",
     const users = await collection("users");
     const docs = await users.find({}, { projection: { passwordHash: 0, passwordSalt: 0 } }).sort({ name: 1 }).toArray();
     return NextResponse.json({
+      total: docs.length,
       users: docs.map((u: any) => ({
         id: String(u._id),
         name: u.name,

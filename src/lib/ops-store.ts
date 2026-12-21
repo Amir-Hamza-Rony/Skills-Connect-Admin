@@ -1,4 +1,5 @@
-import { api, uploadFile, getAccessToken, ApiError } from "@/lib/api"
+import { api, uploadFile, downloadFile, ApiError } from "@/lib/api"
+import { safeString, safeStringChain } from "@/lib/format"
 import {
   DOC_CHECKLISTS,
   type Client,
@@ -31,6 +32,46 @@ export async function listClients(): Promise<Client[]> {
   return data.clients
 }
 
+export async function deleteClient(id: string): Promise<void> {
+  await api.delete<{ ok: boolean }>(`/clients/${id}`)
+}
+
+export interface PageResult<T> {
+  items: T[]
+  total: number
+  page: number
+  pageSize: number
+  pages: number
+}
+
+export interface ClientQuery {
+  search?: string
+  page?: number
+  pageSize?: number
+}
+
+/** Server-side search + pagination for the Applicants list. */
+export async function listClientsPage(q: ClientQuery = {}): Promise<PageResult<Client>> {
+  const params = new URLSearchParams()
+  if (q.search?.trim()) params.set("search", q.search.trim())
+  if (q.page) params.set("page", String(q.page))
+  if (q.pageSize) params.set("pageSize", String(q.pageSize))
+  const data = await api.get<{
+    clients: Client[]
+    total: number
+    page: number
+    pageSize: number
+    pages: number
+  }>(`/clients${params.toString() ? `?${params.toString()}` : ""}`)
+  return {
+    items: data.clients,
+    total: data.total ?? data.clients.length,
+    page: data.page ?? 1,
+    pageSize: data.pageSize ?? data.clients.length,
+    pages: data.pages ?? 1,
+  }
+}
+
 export async function getClient(id: string): Promise<Client | undefined> {
   try {
     const data = await api.get<{ client: Client }>(`/clients/${id}`)
@@ -54,6 +95,46 @@ export async function listOrders(clientId?: string): Promise<Order[]> {
   const query = clientId ? `?clientId=${encodeURIComponent(clientId)}` : ""
   const data = await api.get<{ orders: Order[] }>(`/orders${query}`)
   return data.orders
+}
+
+export async function deleteOrder(id: string): Promise<void> {
+  await api.delete<{ ok: boolean }>(`/orders/${id}`)
+}
+
+export interface OrderQuery {
+  search?: string
+  status?: string
+  qualificationId?: string
+  agentId?: string
+  rtoId?: string
+  paymentStatus?: string
+  channelType?: string
+  clientId?: string
+  page?: number
+  pageSize?: number
+}
+
+/** Server-side search, filtering and pagination for the Applications list. */
+export async function listOrdersPage(q: OrderQuery = {}): Promise<PageResult<Order>> {
+  const params = new URLSearchParams()
+  for (const [key, value] of Object.entries(q)) {
+    if (value === undefined || value === null || value === "") continue
+    params.set(key, String(value))
+  }
+  const data = await api.get<{
+    orders: Order[]
+    total: number
+    page: number
+    pageSize: number
+    pages: number
+  }>(`/orders${params.toString() ? `?${params.toString()}` : ""}`)
+  return {
+    items: data.orders,
+    total: data.total ?? data.orders.length,
+    page: data.page ?? 1,
+    pageSize: data.pageSize ?? data.orders.length,
+    pages: data.pages ?? 1,
+  }
 }
 
 /**
@@ -127,6 +208,18 @@ export const grossMargin = (o: Order) =>
 
 /* ---------- Client contact/address helpers (Spec §4B) ---------- */
 
+/**
+ * Display-safe applicant label from the canonical name fields, never a raw id
+ * or a contact-string / [object Object] leak. Returns "—" when unavailable.
+ */
+export function clientDisplayName(c: Client | null | undefined): string {
+  if (!c) return "—"
+  const given = safeString(c.givenNames, "")
+  const surname = safeString(c.surname, "")
+  const full = [given, surname].filter(Boolean).join(" ").trim()
+  return safeStringChain("—", full, c.legalName, c.preferredName)
+}
+
 /** The client's primary phone/whatsapp contact value ("" when none). */
 export function primaryPhone(c: Client): string {
   const phones = (c.contacts ?? []).filter((ct) => ct.type === "phone" || ct.type === "whatsapp")
@@ -198,19 +291,7 @@ export async function uploadDocument(
 export async function downloadDocument(
   documentId: string,
 ): Promise<Blob> {
-  const res = await fetch(`/documents/${documentId}/download`, {
-    method: "GET",
-    headers: {
-      Accept: "*/*",
-      ...(getAccessToken() ? { Authorization: `Bearer ${getAccessToken()}` } : {}),
-    },
-    credentials: "include",
-  })
-  if (!res.ok) {
-    const text = await res.text().catch(() => "")
-    throw new ApiError(res.status, "DOWNLOAD_FAILED", text || `Download failed with status ${res.status}.`)
-  }
-  return res.blob()
+  return downloadFile(`/documents/${encodeURIComponent(documentId)}/download`)
 }
 
 /**

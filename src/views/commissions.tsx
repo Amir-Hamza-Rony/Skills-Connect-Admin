@@ -5,9 +5,9 @@ import { Badge } from "@/components/ui/badge"
 import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
-import { listAgents, listCommissionPayouts, listCommissionRecords } from "@/lib/store"
-import { listOrders } from "@/lib/ops-store"
-import type { Agent, CommissionPayout, CommissionRecord, Order } from "@/lib/types"
+import { listAgents, agentLabel, listCommissionPayouts, listCommissionRecords } from "@/lib/store"
+import { listClients, listOrders, clientDisplayName } from "@/lib/ops-store"
+import type { Agent, Client, CommissionPayout, CommissionRecord, Order } from "@/lib/types"
 import { formatMoney } from "@/lib/money-format"
 
 const inputCls =
@@ -19,23 +19,27 @@ export function CommissionsPage() {
   const [commissionPayouts, setCommissionPayouts] = useState<CommissionPayout[]>([])
   const [orders, setOrders] = useState<Order[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
+  const [clients, setClients] = useState<Client[]>([])
 
   useEffect(() => {
     void (async () => {
-      const [cr, cp, o, ag] = await Promise.all([
+      const [cr, cp, o, ag, cl] = await Promise.all([
         listCommissionRecords(),
         listCommissionPayouts(),
         listOrders(),
         listAgents(),
+        listClients(),
       ])
       setCommissionRecords(cr)
       setCommissionPayouts(cp)
       setOrders(o)
       setAgents(ag)
+      setClients(cl)
     })()
   }, [])
 
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
+  const clientById = useMemo(() => new Map(clients.map((c) => [c.id, c])), [clients])
 
   const rn = user?.roleNames ?? []
   const role = user?.role
@@ -95,15 +99,25 @@ export function CommissionsPage() {
         <h2 className="pb-2 text-xs font-semibold uppercase tracking-wider">
           Commission records
         </h2>
+        {commissionRecords.length === 0 && orders.length > 0 && (
+          <div className="mb-3 rounded-md border border-info/20 bg-info/5 px-3 py-2 text-sm">
+            <p className="text-sm">
+              No commission records exist yet. Commission records are generated
+              separately from enrolments ({orders.length} BDC ledger orders are
+              present). Records appear here once commission calculations are
+              run; no amounts are inferred or invented.
+            </p>
+          </div>
+        )}
         <DataTable<CommissionRecord>
           rows={commissionRecords}
           emptyMessage="No commission records."
-          rowLabel={(r) => agentById.get(r.agentId)?.name ?? r.agentId}
+          rowLabel={(r) => agentLabel(agentById.get(r.agentId))}
           columns={[
             {
               key: "agent",
               label: "Agent",
-              render: (r) => agentById.get(r.agentId)?.name ?? "—",
+              render: (r) => agentLabel(agentById.get(r.agentId)),
             },
             { key: "period", label: "Period", render: (r) => `${r.periodMonth}/${r.periodYear}` },
             { key: "eligible", label: "Eligible deals", render: (r) => String(r.eligibleDealCount) },
@@ -132,7 +146,7 @@ export function CommissionsPage() {
         <DataTable<CommissionPayout>
           rows={commissionPayouts}
           emptyMessage="No commission payouts."
-          rowLabel={(p) => p.commissionRecordId}
+          rowLabel={(p) => `Payout ${p.id.slice(-8)}`}
           columns={[
             { key: "commissionRecordId", label: "Commission record" },
             { key: "amount", label: "Amount", render: (p) => `${p.amount} ${p.currency}` },
@@ -165,17 +179,21 @@ export function CommissionsPage() {
         <DataTable<Order>
           rows={orders}
           emptyMessage="No enrolments."
-          rowLabel={(o) => `Enrolment ${o.id}`}
+          rowLabel={(o) => o.enrollmentCode ?? `SC-${o.id.slice(-8)}`}
           columns={[
             {
               key: "id",
               label: "Enrolment",
-              render: (o) => <span className="font-medium">Enrolment {o.id}</span>,
+              render: (o) => <span className="font-medium">{o.enrollmentCode ?? `SC-${o.id.slice(-8)}`}</span>,
             },
             {
               key: "applicant",
               label: "Applicant",
-              render: (o) => <span className="text-muted-foreground">{o.clientId}</span>,
+              render: (o) => (
+                <span className="text-muted-foreground">
+                  {clientDisplayName(clientById.get(o.clientId ?? ""))}
+                </span>
+              ),
             },
             {
               key: "sellingPrice",

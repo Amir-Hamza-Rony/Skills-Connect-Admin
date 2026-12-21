@@ -61,7 +61,7 @@ export interface Agent {
   contact: string
   commissionRule: string
   active: boolean
-  /** Fixed wholesale tier assigned to external brokers. */
+  /** Fixed agent tier assigned to external brokers. */
   b2b_tier?: "SILVER" | "GOLD" | "PLATINUM" | null
 }
 
@@ -102,6 +102,8 @@ export interface Qualification {
   notes?: string | null
   /** Complaint rating: Good | Moderate | Average. */
   complaint?: ComplaintRating | null
+  /** Compliance rating: Good | Moderate | Average. */
+  compliance?: ComplaintRating | null
   /** Free-text entry requirement. */
   entryRequirement?: string | null
   /** Price entries maintained inside the Qualification (Section 4). One qualification
@@ -126,6 +128,8 @@ export interface QualificationPriceEntry {
   b2bAgentPrice: number | null
   /** RTO Partner Price — the wholesale price owed to the RTO / RTO Partner. */
   rtoPartnerPrice: number | null
+  /** Compliance rating for this price entry (Good | Moderate | Average). */
+  compliance: ComplaintRating | null
   currency: Currency
   effectiveFrom: string
   effectiveTo: string | null
@@ -271,6 +275,7 @@ export type Permission =
   | "rto.manage"
   | "agents.manage"
   | "qualifications.manage"
+  | "qualifications.view"
   | "pricing.manage"
   | "documents.view"
   | "documents.review"
@@ -562,6 +567,8 @@ export interface Order {
   commissionAmount?: number | null
   /** Status reason note mandatory for ON_HOLD / CANCELLED. */
   statusReasonNote?: string | null
+  /** Free-text enrolment notes (editable via PATCH /api/orders/[id]). */
+  notes?: string | null
   /** Additive M2 fields — optional so existing applications remain valid. */
   countryOfOrigin?: string | null
   leadSource?: string | null
@@ -767,6 +774,7 @@ export interface PriceCategory {
   name: string
   description: string | null
   status: PriceCategoryStatus
+  channel: "B2B" | "B2C" | null
   createdAt: string
   updatedAt: string
 }

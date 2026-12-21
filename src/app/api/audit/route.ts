@@ -10,13 +10,26 @@ export const GET = withAuth("audit.view",
   async (req) => {
     const { searchParams } = req.nextUrl;
     const entityType = searchParams.get("entityType");
+    const entityId = searchParams.get("entityId");
     const action = searchParams.get("action");
-    const page = Number(searchParams.get("page") ?? 1);
-    const pageSize = Math.min(Number(searchParams.get("pageSize") ?? 50), 200);
+    const search = (searchParams.get("search") ?? "").trim();
+    const page = Math.max(1, Math.floor(Number(searchParams.get("page") ?? 1)) || 1);
+    const pageSize = Math.min(Math.max(Math.floor(Number(searchParams.get("pageSize") ?? 50)) || 50, 1), 200);
 
     const filter: Record<string, unknown> = {};
     if (entityType) filter.entityType = entityType;
+    if (entityId) filter.entityId = entityId;
     if (action) filter.action = action;
+    if (search) {
+      const rx = { $regex: search.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"), $options: "i" };
+      filter.$or = [
+        { entityType: rx },
+        { entityId: rx },
+        { action: rx },
+        { actorEmail: rx },
+        { actorId: rx },
+      ];
+    }
 
     const auditLogs = await collection("audit_logs");
     const [docs, total] = await Promise.all([

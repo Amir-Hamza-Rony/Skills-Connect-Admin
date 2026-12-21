@@ -46,8 +46,8 @@ export const GET = withAuth("reports.view",
 
     const orders = filterOrdersByRole(auth, allOrders);
 
-    const qualMap = new Map(qualifications.map((q: any) => [String(q._id), q.code]));
-    const rtoMap = new Map(rtos.map((r: any) => [String(r._id), r.tradingName]));
+    const qualMap = new Map(qualifications.map((q: any) => [String(q._id), q.code ?? q.title ?? q.name ?? "Unqualified"]));
+    const rtoMap = new Map(rtos.map((r: any) => [String(r._id), r.legalName ?? r.tradingName ?? r.rtoCode ?? "Unassigned RTO"]));
 
     // Invoiced per order.
     const invoicedByOrder = new Map<string, { invoiced: number; currency: string }>();
@@ -74,9 +74,9 @@ export const GET = withAuth("reports.view",
       let entry = map.get(key) as { qualificationCode: string; qualificationId: string; rtoName: string; rtoId: string; currency: string; orders: number; supplierCost: number; clientInvoiced: number; margin: number } | undefined;
       if (!entry) {
         entry = {
-          qualificationCode: String(qualMap.get(String(o.qualificationId)) ?? o.qualificationId),
+          qualificationCode: String(qualMap.get(String(o.qualificationId)) ?? "Unqualified"),
           qualificationId: String(o.qualificationId),
-          rtoName: String(rtoMap.get(String(o.rtoId)) ?? o.rtoId),
+          rtoName: String(rtoMap.get(String(o.rtoId)) ?? "Unassigned RTO"),
           rtoId: String(o.rtoId),
           currency,
           orders: 0,
@@ -93,12 +93,16 @@ export const GET = withAuth("reports.view",
     }
 
     const rows = Array.from(map.values());
+    const page = Math.max(1, Number(searchParams.get("page") ?? 1));
+    const pageSize = Math.min(Math.max(1, Number(searchParams.get("pageSize") ?? 50)), 200);
+    const start = (page - 1) * pageSize;
+    const pagedRows = rows.slice(start, start + pageSize);
     const result = {
-      supplierCosts: rows,
+      supplierCosts: pagedRows,
       total: rows.length,
-      page: Math.max(1, Number(searchParams.get("page") ?? 1)),
-      pageSize: Math.min(Math.max(1, Number(searchParams.get("pageSize") ?? 50)), 200),
-      pages: Math.max(1, Math.ceil(rows.length / Math.min(Math.max(1, Number(searchParams.get("pageSize") ?? 50)), 200))),
+      page,
+      pageSize,
+      pages: Math.max(1, Math.ceil(rows.length / pageSize)),
       totals: {
         orders: rows.reduce((s, r) => s + r.orders, 0),
         supplierCost: rows.reduce((s, r) => s + r.supplierCost, 0),
