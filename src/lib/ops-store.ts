@@ -81,6 +81,14 @@ export async function getClient(id: string): Promise<Client | undefined> {
   }
 }
 
+export async function updateClient(
+  id: string,
+  patch: Partial<Omit<Client, "id" | "createdAt" | "updatedAt">> & Record<string, unknown>,
+): Promise<Client> {
+  const data = await api.patch<{ client: Client }>(`/clients/${id}`, patch)
+  return data.client
+}
+
 export async function createClient(
   c: Omit<Client, "id" | "createdAt">,
   _actorId = "preview-user",
@@ -99,6 +107,22 @@ export async function listOrders(clientId?: string): Promise<Order[]> {
 
 export async function deleteOrder(id: string): Promise<void> {
   await api.delete<{ ok: boolean }>(`/orders/${id}`)
+}
+
+export interface OrderEditPatch {
+  rtoContactId?: string | null
+  rtoContactName?: string | null
+  notes?: string | null
+}
+
+/** Update the non-financial application fields and reload the full order. */
+export async function updateOrder(id: string, patch: OrderEditPatch): Promise<Order> {
+  const data = await api.patch<{ order: Partial<Order> }>(`/orders/${id}`, patch)
+  try {
+    return await fetchOrder(id)
+  } catch {
+    return data.order as Order
+  }
 }
 
 export interface OrderQuery {
@@ -152,6 +176,16 @@ export async function getOrder(id: string): Promise<Order | undefined> {
   } catch {
     return undefined
   }
+}
+
+export interface OrderPrerequisites {
+  mappings: Array<{ qualificationId: string; rtoId: string }>
+  routes: Array<{ qualificationId: string; rtoId: string; sourceAgentId: string }>
+}
+
+/** Active mapping/route pairs allowed by POST /api/orders for the create dialog. */
+export async function listOrderPrerequisites(): Promise<OrderPrerequisites> {
+  return api.get<OrderPrerequisites>("/orders/options")
 }
 
 /**

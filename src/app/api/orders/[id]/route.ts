@@ -79,6 +79,8 @@ export const GET = withAuth("orders.view",
       enrollmentCode: order.enrollmentCode ?? null,
       channelType: order.channel_type ?? null,
       notes: order.notes ?? null,
+      rtoContactId: order.rtoContactId ? String(order.rtoContactId) : null,
+      rtoContactName: order.rtoContactName ?? null,
       statusReasonNote: order.statusReasonNote ?? null,
     };
     // --- Financial field masking ---

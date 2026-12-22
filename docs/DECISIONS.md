@@ -2,6 +2,40 @@
 
 Durable decisions, newest first. Update only when a decision changes.
 
+## D-016 — B2B price list channel validation (2026-12-22)
+
+- The External Broker (B2B) price list UI only offers price categories with
+  `channel === "B2B"`; a create guard rejects a selected non-B2B category.
+- `POST /api/masters/price-lists` accepts an optional `channel`
+  (`"B2B" | "B2C"`) expectation and returns 400 `VALIDATION_ERROR` when the
+  referenced category's channel does not match. Existing payloads without
+  `channel` are unaffected (category may be channel-less).
+
+## D-015 — Reports clients label reconciliation (Fix 8, 2026-12-21)
+
+- `GET /api/reports/clients` counts only clients with orders (orders-only
+  subset, e.g. 343) and is unchanged; `GET /api/clients` counts all applicants
+  (894).
+- Reports page header subtitle changed from "`…clients`" to
+  "`…clients with orders`" so the orders-only metric is not contradicted by the
+  Applicants directory total. No client data was altered; no real records
+  created or deleted.
+
+## D-014 — RTO Partner hard-delete (Fix 5, 2026-12-21)
+
+- `DELETE /api/rpl-partners/[id]` now hard-deletes via `deleteOne` and audits
+  action `"delete"` (returns `{ ok, id }`), instead of soft-setting `status:
+  inactive` with action `"deactivate"`.
+- Soft-deactivate/activate remains available via PATCH `status` toggle.
+- UI added Delete buttons in the partner row and View dialog, with a styled
+  `ConfirmDialog` ("Delete RTO Partner \"…\"? This cannot be undone."), warning
+  icon, destructive Delete button, Cancel, success/destructive toasts and
+  loading state.
+- Reason: the only leftover TEST partner was already inactive; soft-delete left
+  `/api/rpl-partners` total at 1, so hard-delete was required to prove Partners
+  count 0. Only the owner-approved TEST partner id `6b29509990131a47cdb096d4`
+  was deleted; baseline counts unchanged.
+
 ## D-013 — Documentation consolidation (2026-12-21)
 
 - Exactly 7 canonical docs: `AGENTS.md`, `docs/CURRENT_STATE.md`,

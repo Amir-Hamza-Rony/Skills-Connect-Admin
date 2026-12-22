@@ -14,6 +14,11 @@ import { cn } from "@/lib/utils"
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 py-1 text-sm shadow-sm transition-colors placeholder:text-muted-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:cursor-not-allowed disabled:opacity-50"
 
+const MARGIN = 8
+const GAP = 4
+const DESIRED_PANEL_HEIGHT = 380
+const MIN_BELOW_SPACE = 96
+
 interface SearchableSelectOption<T = string> {
   id: T
   label: string
@@ -50,13 +55,16 @@ export function SearchableSelect<T = string>({
 }: SearchableSelectProps<T>) {
   const [open, setOpen] = useState(false)
   const [filter, setFilter] = useState("")
-  const [panelRect, setPanelRect] = useState<{
-    top: number
+  const [panelPos, setPanelPos] = useState<{
+    top?: number
+    bottom?: number
     left: number
     width: number
+    maxHeight: number
   } | null>(null)
   const buttonRef = useRef<HTMLButtonElement>(null)
   const panelRef = useRef<HTMLDivElement>(null)
+  const spacerRef = useRef<{ el: HTMLElement; paddingBottom: string } | null>(null)
 
   const labelById = useMemo(
     () => new Map(options.map((o) => [String(o.id), o.label])),
@@ -138,65 +146,110 @@ const dedupedOptions = useMemo(() => {
 
   const toggle = useCallback(() => (open ? close() : openPanel()), [open, close, openPanel])
 
-  // Position the panel directly below (or above when there is no room below)
-  // the trigger element, with width exactly equal to the trigger width.
-  // The panel height is measured from the rendered panel and kept current with
-  // a ResizeObserver so a short filtered list never reserves 340px and the
-  // popover never jumps over preceding fields.
+  /** Closest vertically scrollable ancestor (e.g. a Dialog body). */
+  const findScrollParent = (node: HTMLElement | null): HTMLElement | null => {
+    let el = node?.parentElement ?? null
+    while (el && el !== document.body && el !== document.documentElement) {
+      const cs = window.getComputedStyle(el)
+      if (/(auto|scroll)/.test(cs.overflowY) && el.scrollHeight > el.clientHeight + 1) {
+        return el
+      }
+      el = el.parentElement
+    }
+    return null
+  }
+
+  const restoreSpacer = useCallback(() => {
+    const sp = spacerRef.current
+    if (sp) {
+      sp.el.style.paddingBottom = sp.paddingBottom
+      spacerRef.current = null
+    }
+  }, [])
+
+  /**
+   * The popover is portalled and fixed-positioned, so ancestor overflow never
+   * clips it. But when the trigger sits near the bottom of a scrollable dialog
+   * there may be almost no viewport space below it. Temporarily add bottom
+   * padding to the scroll container and scroll the trigger up, creating room
+   * for the full popover below the trigger (never flipping it over fields such
+   * as Services). Padding is restored on close.
+   */
+  const ensureSpaceBelow = useCallback(() => {
+    const btn = buttonRef.current
+    if (!btn) return
+    const desired = Math.min(DESIRED_PANEL_HEIGHT, window.innerHeight - 16)
+    const rect = btn.getBoundingClientRect()
+    const spaceBelow = window.innerHeight - rect.bottom - GAP - MARGIN
+    const deficit = Math.ceil(desired - spaceBelow)
+    if (deficit <= 0) return
+    const scroller = findScrollParent(btn)
+    if (!scroller) return
+    const maxUp = Math.max(0, rect.top - MARGIN - 8)
+    const extra = Math.min(deficit, maxUp)
+    if (extra <= 0) return
+    if (!spacerRef.current) {
+      spacerRef.current = {
+        el: scroller,
+        paddingBottom: scroller.style.paddingBottom,
+      }
+    }
+    const base = parseFloat(spacerRef.current.paddingBottom || "0") || 0
+    scroller.style.paddingBottom = `${base + extra}px`
+    scroller.scrollTop = scroller.scrollTop + extra
+  }, [])
+
+  /**
+   * Position the panel directly below the trigger when there is room (or when
+   * below is at least as roomy as above), and cap its height to the remaining
+   * viewport space. The panel stays fully visible; its option list scrolls.
+   * Opening above is a fallback for triggers near the very bottom of the
+   * viewport with no scrollable ancestor to make room in.
+   */
   const updatePosition = useCallback(() => {
     const btn = buttonRef.current
     if (!btn) return
     const rect = btn.getBoundingClientRect()
     const vpH = window.innerHeight
     const vpW = window.innerWidth
-    const measured = panelRef.current?.offsetHeight ?? 0
-    const panelH = measured > 0 ? measured : 340
-    const panelW = Math.min(Math.max(rect.width, 240), Math.max(220, vpW - 16))
+    const panelW = Math.min(Math.max(rect.width, 240), Math.max(200, vpW - MARGIN * 2))
     const left = Math.min(
-      Math.max(8, rect.left),
-      Math.max(8, vpW - panelW - 8),
+      Math.max(MARGIN, rect.left),
+      Math.max(MARGIN, vpW - panelW - MARGIN),
     )
-    const belowTop = rect.bottom + 4
-    const aboveTop = rect.top - panelH - 4
-    const spaceBelow = vpH - rect.bottom - 8
-    const spaceAbove = rect.top - 8
-    // Strongly prefer opening below the trigger so the popover never slides up
-    // over preceding form fields (Services, Compliance, price entries, ...).
-    // The panel is scrollable (max-h-300), so a partial fit below is enough;
-    // only flip above when there is clearly no room below and more room above.
-    const placeBelow = spaceBelow >= 60 || spaceBelow >= spaceAbove
-    const rawTop = placeBelow ? belowTop : aboveTop
-    // When opening below, never push the panel up over fields above the trigger.
-    // Only clamp vertically when opening above so it stays in the viewport.
-    const top = placeBelow
-      ? Math.max(8, rawTop)
-      : Math.min(Math.max(8, rawTop), Math.max(8, vpH - panelH - 8))
-    setPanelRect({ top, left, width: panelW })
+    const spaceBelow = Math.max(0, vpH - rect.bottom - GAP - MARGIN)
+    const spaceAbove = Math.max(0, rect.top - GAP - MARGIN)
+    // Keep the panel below the trigger unless there is almost no room at all.
+    const placeBelow = spaceBelow >= MIN_BELOW_SPACE || spaceBelow >= spaceAbove
+    if (placeBelow) {
+      setPanelPos({
+        top: rect.bottom + GAP,
+        left,
+        width: panelW,
+        maxHeight: Math.floor(Math.max(0, Math.min(DESIRED_PANEL_HEIGHT, spaceBelow))),
+      })
+    } else {
+      setPanelPos({
+        bottom: vpH - rect.top + GAP,
+        left,
+        width: panelW,
+        maxHeight: Math.floor(Math.max(0, Math.min(DESIRED_PANEL_HEIGHT, spaceAbove))),
+      })
+    }
   }, [])
 
   useEffect(() => {
     if (!open) return
+    ensureSpaceBelow()
     updatePosition()
     window.addEventListener("resize", updatePosition)
     window.addEventListener("scroll", updatePosition, true)
     return () => {
       window.removeEventListener("resize", updatePosition)
       window.removeEventListener("scroll", updatePosition, true)
+      restoreSpacer()
     }
-  }, [open, updatePosition])
-
-  // Re-measure the rendered panel (initial mount + any content/filter height
-  // change) and recompute flip/clamp against its real height.
-  const panelMounted = open && panelRect !== null
-  useEffect(() => {
-    if (!panelMounted) return
-    const el = panelRef.current
-    if (!el) return
-    const ro = new ResizeObserver(() => updatePosition())
-    ro.observe(el)
-    updatePosition()
-    return () => ro.disconnect()
-  }, [panelMounted, filtered.length, updatePosition])
+  }, [open, ensureSpaceBelow, updatePosition, restoreSpacer])
 
   // Close on outside click and Escape.
   useEffect(() => {
@@ -297,20 +350,23 @@ const dedupedOptions = useMemo(() => {
       </button>
 
       {/* Dropdown panel (portal so it is never clipped by ancestor overflow). */}
-      {open && panelRect && (
+      {open && panelPos && (
         createPortal(
           <div
             ref={panelRef}
             style={{
               position: "fixed",
-              top: panelRect.top,
-              left: panelRect.left,
-              width: panelRect.width,
+              ...(panelPos.top !== undefined
+                ? { top: panelPos.top }
+                : { bottom: panelPos.bottom }),
+              left: panelPos.left,
+              width: panelPos.width,
+              maxHeight: panelPos.maxHeight,
               zIndex: 100,
             }}
-            className="rounded-xl border border-input bg-background shadow-lg flex flex-col"
+            className="rounded-xl border border-input bg-background shadow-lg flex flex-col overflow-hidden"
           >
-            <div className="px-3 py-2 border-b border-input">
+            <div className="shrink-0 px-3 py-2 border-b border-input">
               <Search className="size-4 text-muted-foreground mr-2" />
               <input
                 className="w-full text-sm bg-transparent border-none outline-none placeholder:text-muted-foreground"
@@ -320,7 +376,7 @@ const dedupedOptions = useMemo(() => {
                 autoFocus
               />
             </div>
-            <div className="max-h-[300px] overflow-y-auto">
+            <div className="min-h-0 flex-1 max-h-[300px] overflow-y-auto">
               {filtered.length === 0 ? (
                 <div className="px-3 py-3 text-sm text-muted-foreground italic">
                   {emptyMessage}
@@ -387,7 +443,7 @@ const dedupedOptions = useMemo(() => {
               )}
             </div>
             {multiple && (
-              <div className="px-3 py-2 border-t border-input flex justify-between items-center text-xs">
+              <div className="shrink-0 px-3 py-2 border-t border-input flex justify-between items-center text-xs">
                 <span className="text-muted-foreground">
                   {selected.length} selected
                 </span>

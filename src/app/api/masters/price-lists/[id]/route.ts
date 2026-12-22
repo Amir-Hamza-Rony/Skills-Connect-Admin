@@ -24,6 +24,7 @@ function mapDoc(d: any) {
     priceCategoryId: String(d.priceCategoryId),
     amount: d.amount,
     currency: d.currency,
+    channel: d.channel ?? null,
     effectiveFrom: d.effectiveFrom,
     effectiveTo: d.effectiveTo,
     status: d.status,
@@ -129,6 +130,28 @@ export const PATCH = withAuth(
         );
       }
       update.status = String(body.status);
+    }
+    if (body.channel !== undefined) {
+      if (body.channel !== null && body.channel !== "B2B" && body.channel !== "B2C") {
+        return NextResponse.json(
+          { error: { code: "BAD_REQUEST", message: "Invalid channel." } },
+          { status: 400 },
+        );
+      }
+      const catColl = await collection("price_categories");
+      const cat = await catColl.findOne({ _id: existing.priceCategoryId });
+      if (cat && cat.channel !== body.channel) {
+        return NextResponse.json(
+          {
+            error: {
+              code: "VALIDATION_ERROR",
+              message: `Price category channel mismatch: category ${String(cat.code ?? cat._id)} is channel ${cat.channel ?? "none"}, expected ${String(body.channel)}.`,
+            },
+          },
+          { status: 400 },
+        );
+      }
+      update.channel = body.channel;
     }
 
     // Recompute overlap check for active status using proposed values.

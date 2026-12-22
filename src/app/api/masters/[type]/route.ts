@@ -187,7 +187,16 @@ export const POST = withAuth(
           ? body.bundledCourseCodes
           : [],
         notes: body.notes ? String(body.notes).trim() || null : null,
-        complaint: body.complaint === "Good" || body.complaint === "Moderate" || body.complaint === "Average" ? body.complaint : null,
+        complaint:
+          body.complaint === "Good" || body.complaint === "Moderate" || body.complaint === "Average"
+            ? body.complaint
+            : null,
+        compliance:
+          body.compliance === "Good" || body.compliance === "Moderate" || body.compliance === "Average"
+            ? body.compliance
+            : body.complaint === "Good" || body.complaint === "Moderate" || body.complaint === "Average"
+              ? body.complaint
+              : null,
         entryRequirement: body.entryRequirement ? String(body.entryRequirement).trim() || null : null,
         priceEntries: Array.isArray(body.priceEntries)
           ? body.priceEntries.map((e: any) => ({
@@ -199,6 +208,10 @@ export const POST = withAuth(
               standardPrice: Number(e.standardPrice) || 0,
               b2bAgentPrice: e.b2bAgentPrice !== undefined && e.b2bAgentPrice !== null ? Number(e.b2bAgentPrice) : null,
               rtoPartnerPrice: e.rtoPartnerPrice !== undefined && e.rtoPartnerPrice !== null ? Number(e.rtoPartnerPrice) : null,
+              compliance:
+                e.compliance === "Good" || e.compliance === "Moderate" || e.compliance === "Average"
+                  ? e.compliance
+                  : null,
               currency: e.currency || "AUD",
               effectiveFrom: e.effectiveFrom || new Date().toISOString(),
               effectiveTo: e.effectiveTo || null,

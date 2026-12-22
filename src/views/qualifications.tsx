@@ -54,6 +54,16 @@ const MODE_OF_DELIVERY_OPTIONS: DeliveryMode[] = [
 
 const COMPLAINT_OPTIONS: ComplaintRating[] = ["Good", "Moderate", "Average"]
 
+function qualificationCompliance(q: Qualification | null | undefined): ComplaintRating | null {
+  if (!q) return null
+  return (
+    q.compliance ??
+    q.complaint ??
+    q.priceEntries?.find((e) => e?.compliance)?.compliance ??
+    null
+  )
+}
+
 export function QualificationsPage() {
   const { user } = useAuth()
   const { addToast } = useToast()
@@ -203,7 +213,7 @@ export function QualificationsPage() {
             qual.trainingPackage,
             qual.industry,
             qual.notes ?? "",
-            qual.compliance ?? qual.complaint ?? "",
+            qual.compliance ?? qual.complaint ?? qualificationCompliance(qual) ?? "",
             qual.entryRequirement ?? "",
           ]
             .join(" ")
@@ -221,7 +231,7 @@ export function QualificationsPage() {
             case "title": return r.title
             case "trainingPackage": return r.trainingPackage
             case "industry": return r.industry
-            case "compliance": return r.compliance ?? r.complaint ?? ""
+            case "compliance": return qualificationCompliance(r) ?? ""
             case "notes": return r.notes ?? ""
             case "entryRequirement": return r.entryRequirement ?? ""
             case "deliveryModes": return (r.deliveryModes ?? []).join(", ")
@@ -257,6 +267,7 @@ export function QualificationsPage() {
         notes: notes.trim() || null,
         entryRequirement: entryRequirement.trim() || null,
         licensingRefs: [],
+        compliance: priceEntries.find((e) => e.compliance)?.compliance ?? null,
         priceEntries,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
@@ -301,6 +312,7 @@ export function QualificationsPage() {
         notes: notes.trim() || null,
         entryRequirement: entryRequirement.trim() || null,
         trainingPackageTags: [],
+        compliance: priceEntries.find((e) => e.compliance)?.compliance ?? null,
         priceEntries,
       })
       setRows((prev) =>
@@ -587,7 +599,7 @@ export function QualificationsPage() {
             key: "compliance",
             label: "Compliance",
             sortable: true,
-            render: (q) => <span className="text-muted-foreground text-sm">{q.compliance ?? q.complaint ?? "—"}</span>,
+            render: (q) => <span className="text-muted-foreground text-sm">{qualificationCompliance(q) ?? "—"}</span>,
           },
           {
             key: "notes",
@@ -1316,9 +1328,9 @@ export function QualificationsPage() {
             {(viewing?.deliveryModes ?? []).map((m) => (
               <Badge key={m} variant="secondary">{m.charAt(0) + m.slice(1).toLowerCase()}</Badge>
             ))}
-            {viewing?.compliance ?? viewing?.complaint ? (
+            {qualificationCompliance(viewing) ? (
               <Badge key="compliance" variant="outline">
-                Compliance: {viewing.compliance ?? viewing.complaint}
+                Compliance: {qualificationCompliance(viewing)}
               </Badge>
             ) : null}
           </div>

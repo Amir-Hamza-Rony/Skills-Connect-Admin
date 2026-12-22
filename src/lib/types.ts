@@ -787,6 +787,7 @@ export interface PriceList {
   priceCategoryId: string
   amount: number
   currency: Currency
+  channel: "B2B" | "B2C" | null
   effectiveFrom: string
   effectiveTo: string | null
   status: PriceListStatus

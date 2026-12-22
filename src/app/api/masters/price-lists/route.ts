@@ -26,6 +26,7 @@ function mapDoc(d: any) {
     priceCategoryId: String(d.priceCategoryId),
     amount: d.amount,
     currency: d.currency,
+    channel: d.channel ?? null,
     effectiveFrom: d.effectiveFrom,
     effectiveTo: d.effectiveTo,
     status: d.status,
@@ -151,6 +152,17 @@ export const POST = withAuth(
         { status: 404 },
       );
     }
+    if (body.channel !== undefined && cat.channel !== body.channel) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: `Price category channel mismatch: category ${String(cat.code ?? cat._id)} is channel ${cat.channel ?? "none"}, expected ${String(body.channel)}.`,
+          },
+        },
+        { status: 400 },
+      );
+    }
 
     const amount = Number(body.amount);
     if (!isPositiveAmount(amount)) {
@@ -226,6 +238,7 @@ export const POST = withAuth(
       priceCategoryId,
       amount,
       currency: body.currency,
+      channel: cat.channel ?? null,
       effectiveFrom: effectiveFrom.toISOString(),
       effectiveTo: effectiveTo ? effectiveTo.toISOString() : null,
       status,

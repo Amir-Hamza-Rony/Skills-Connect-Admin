@@ -13,10 +13,12 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
 import { ApiError } from "@/lib/api"
+import { hasPermission } from "@/lib/permissions"
 import { useToast } from "@/components/toast"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
-import { createOrder, deleteOrder, grossMargin, listAllDocuments, listClients, listOrdersPage } from "@/lib/ops-store"
+import { createOrder, deleteOrder, grossMargin, listAllDocuments, listClients, listOrderPrerequisites, listOrdersPage, updateClient, updateOrder, type OrderPrerequisites } from "@/lib/ops-store"
+import { syncPrimaryContacts } from "@/lib/client-edit"
 import { channelLabel, safeString, humanizeEnum, unobject } from "@/lib/format"
 import {
   agentLabel,
@@ -50,7 +52,9 @@ const QUEUE_PRESETS: PresetView[] = [
  * and snapshots wholesale cost at creation (Spec §4C, §8).
  */
 export function OrdersPage() {
-  const { user: me } = useAuth()
+  const { user: me, permissions } = useAuth()
+  const canManageClients = hasPermission(permissions, "clients.manage")
+  const canManageOrders = hasPermission(permissions, "orders.manage")
   const { addToast } = useToast()
   const actor = me?.id ?? "preview-user"
   const searchParams = useSearchParams()
@@ -88,6 +92,7 @@ export function OrdersPage() {
   const [rtoId, setRtoId] = useState("")
   const [price, setPrice] = useState("")
   const [otherCost, setOtherCost] = useState("")
+  const [prereqs, setPrereqs] = useState<OrderPrerequisites | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deletingOrderId, setDeletingOrderId] = useState<string | null>(null)
@@ -98,6 +103,20 @@ export function OrdersPage() {
   const [drawerDocs, setDrawerDocs] = useState<OrderDocument[] | null>(null)
   const [drawerDocsError, setDrawerDocsError] = useState<string | null>(null)
 
+  // Drawer edit form: core applicant details + non-financial application fields.
+  const [drawerEditing, setDrawerEditing] = useState(false)
+  const [drawerSaving, setDrawerSaving] = useState(false)
+  const [drawerEditError, setDrawerEditError] = useState<string | null>(null)
+  const [deGivenNames, setDeGivenNames] = useState("")
+  const [deSurname, setDeSurname] = useState("")
+  const [deEmail, setDeEmail] = useState("")
+  const [dePhone, setDePhone] = useState("")
+  const [deStatus, setDeStatus] = useState("Active")
+  const [deSourceAgentId, setDeSourceAgentId] = useState("")
+  const [deRtoContactName, setDeRtoContactName] = useState("")
+  const [deRtoContactId, setDeRtoContactId] = useState("")
+  const [deNotes, setDeNotes] = useState("")
+
   // Reference data for selectors (loaded in full from the API).
   useEffect(() => {
     let cancelled = false
@@ -107,12 +126,14 @@ export function OrdersPage() {
         listQualifications(),
         listAgents(),
         listRtos(),
+        listOrderPrerequisites(),
       ])
       if (cancelled) return
       if (results[0].status === "fulfilled") setClients(results[0].value ?? [])
       if (results[1].status === "fulfilled") setQuals(results[1].value ?? [])
       if (results[2].status === "fulfilled") setAgents(results[2].value ?? [])
       if (results[3].status === "fulfilled") setRtos(results[3].value ?? [])
+      if (results[4].status === "fulfilled") setPrereqs(results[4].value)
     })()
     return () => {
       cancelled = true
@@ -177,6 +198,57 @@ export function OrdersPage() {
 
   const salesAgents = useMemo(() => agents.filter((a) => a.active), [agents])
   const sources = useMemo(() => agents.filter((a) => a.type === "certificate_source" && a.active), [agents])
+
+  // Prerequisite filtering (mirrors POST /api/orders): only offer RTOs with an
+  // active Qualification–RTO mapping and source agents with an active supplier
+  // route for the chosen qualification + RTO. Falls back to unfiltered options
+  // if the options endpoint did not load, letting the server return its error.
+  const mappedRtoIds = useMemo(() => {
+    if (!prereqs || !qualificationId) return null
+    return new Set(
+      prereqs.mappings
+        .filter((m) => m.qualificationId === qualificationId)
+        .map((m) => m.rtoId),
+    )
+  }, [prereqs, qualificationId])
+
+  const qualificationRtos = useMemo(() => {
+    if (!prereqs) return rtos
+    if (!qualificationId) return []
+    if (!mappedRtoIds) return rtos
+    return rtos.filter((r) => mappedRtoIds.has(r.id))
+  }, [prereqs, qualificationId, mappedRtoIds, rtos])
+
+  const routeSourceIds = useMemo(() => {
+    if (!prereqs || !qualificationId || !rtoId) return null
+    return new Set(
+      prereqs.routes
+        .filter((r) => r.qualificationId === qualificationId && r.rtoId === rtoId)
+        .map((r) => r.sourceAgentId),
+    )
+  }, [prereqs, qualificationId, rtoId])
+
+  const routeSources = useMemo(
+    () => sources.filter((a) => (routeSourceIds ? routeSourceIds.has(a.id) : true)),
+    [sources, routeSourceIds],
+  )
+
+  useEffect(() => {
+    if (!prereqs) return
+    if (rtoId && (!qualificationId || !mappedRtoIds || !mappedRtoIds.has(rtoId))) {
+      setRtoId("")
+    }
+  }, [prereqs, qualificationId, mappedRtoIds, rtoId])
+
+  useEffect(() => {
+    if (!prereqs) return
+    if (
+      sourceAgentId &&
+      (!qualificationId || !rtoId || !routeSourceIds || !routeSourceIds.has(sourceAgentId))
+    ) {
+      setSourceAgentId("")
+    }
+  }, [prereqs, qualificationId, rtoId, routeSourceIds, sourceAgentId])
 
   // Grouped agent options for the Sales Agent dropdown (A2). The source data
   // has no reliable In-House vs External marker (all agents share one type and
@@ -274,6 +346,135 @@ export function OrdersPage() {
   const drawerIdPoints = drawerClient?.idPointsVerified ?? drawerClient?.id_points_verified ?? 0
   const drawerIdPercent = Math.min((drawerIdPoints / 100) * 100, 100)
 
+  function openDrawerEdit() {
+    if (!drawerOrder) return
+    const c = drawerClient
+    setDeGivenNames(c?.givenNames ?? "")
+    setDeSurname(c?.surname ?? "")
+    setDeEmail(c?.email ?? "")
+    setDePhone(c?.phone ?? "")
+    setDeStatus(c?.status || "Active")
+    setDeSourceAgentId(c?.sourceAgentId ?? "")
+    setDeRtoContactName(drawerOrder.rtoContactName ?? "")
+    setDeRtoContactId(drawerOrder.rtoContactId ?? "")
+    setDeNotes(drawerOrder.notes ?? "")
+    setDrawerEditError(null)
+    setDrawerEditing(true)
+  }
+
+  async function saveDrawerEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!drawerOrder || !drawerClient) {
+      setDrawerEditError("Applicant record is unavailable.")
+      return
+    }
+    setDrawerEditError(null)
+    if (!deEmail.trim()) {
+      setDrawerEditError("Email is required.")
+      return
+    }
+    setDrawerSaving(true)
+    try {
+      let updatedClient: Client | undefined
+      let updatedOrder: Order | undefined
+
+      const nextGiven = deGivenNames.trim()
+      const nextSurname = deSurname.trim()
+      const clientPatch: Record<string, unknown> = {}
+      if (nextGiven !== (drawerClient.givenNames ?? "")) {
+        clientPatch.givenNames = nextGiven || null
+      }
+      if (nextSurname !== (drawerClient.surname ?? "")) {
+        clientPatch.surname = nextSurname || null
+      }
+      if (
+        nextGiven !== (drawerClient.givenNames ?? "") ||
+        nextSurname !== (drawerClient.surname ?? "")
+      ) {
+        clientPatch.legalName =
+          [nextGiven, nextSurname].filter(Boolean).join(" ") ||
+          drawerClient.legalName ||
+          ""
+      }
+      const emailChanged =
+        deEmail.trim().toLowerCase() !== (drawerClient.email ?? "").toLowerCase()
+      if (emailChanged) clientPatch.email = deEmail.trim()
+      const phoneChanged = dePhone.trim() !== (drawerClient.phone ?? "")
+      if (phoneChanged) clientPatch.phone = dePhone.trim()
+      if (emailChanged || phoneChanged) {
+        clientPatch.contacts = syncPrimaryContacts(
+          drawerClient.contacts,
+          deEmail,
+          dePhone,
+        )
+      }
+      if (deStatus !== (drawerClient.status ?? "")) {
+        clientPatch.status = deStatus
+      }
+      if ((deSourceAgentId || null) !== (drawerClient.sourceAgentId || null)) {
+        clientPatch.sourceAgentId = deSourceAgentId || null
+      }
+
+      const orderPatch: Record<string, unknown> = {}
+      const nextRtoName = deRtoContactName.trim() || null
+      if (nextRtoName !== (drawerOrder.rtoContactName ?? null)) {
+        orderPatch.rtoContactName = nextRtoName
+      }
+      const nextRtoId = deRtoContactId.trim() || null
+      if (nextRtoId !== (drawerOrder.rtoContactId ?? null)) {
+        orderPatch.rtoContactId = nextRtoId
+      }
+      const nextNotes = deNotes.trim() || null
+      if (nextNotes !== (drawerOrder.notes ?? null)) {
+        orderPatch.notes = nextNotes
+      }
+
+      if (Object.keys(clientPatch).length === 0 && Object.keys(orderPatch).length === 0) {
+        setDrawerEditing(false)
+        addToast({ title: "No changes to save", variant: "info" })
+        return
+      }
+      if (Object.keys(clientPatch).length > 0) {
+        if (!canManageClients) {
+          throw new Error("Your role cannot edit applicant records.")
+        }
+        updatedClient = await updateClient(drawerClient.id, clientPatch)
+      }
+      if (Object.keys(orderPatch).length > 0) {
+        if (!canManageOrders) {
+          throw new Error("Your role cannot edit applications.")
+        }
+        updatedOrder = await updateOrder(drawerOrder.id, orderPatch)
+      }
+
+      if (updatedClient) {
+        const savedClient = updatedClient
+        setClients((prev) =>
+          prev.map((c) => (c.id === savedClient.id ? savedClient : c)),
+        )
+      }
+      if (updatedOrder) {
+        const savedOrder = updatedOrder
+        setOrders((prev) =>
+          prev
+            ? prev.map((o) => (o.id === savedOrder.id ? { ...o, ...savedOrder } : o))
+            : prev,
+        )
+        setDrawerOrder((prev) =>
+          prev && prev.id === savedOrder.id ? { ...prev, ...savedOrder } : prev,
+        )
+      }
+      setDrawerEditing(false)
+      addToast({ title: "Application updated", variant: "success" })
+    } catch (err: any) {
+      const msg = err?.message ?? "Application could not be updated."
+      setDrawerEditError(msg)
+      addToast({ title: "Update failed", description: msg, variant: "destructive" })
+    } finally {
+      setDrawerSaving(false)
+    }
+  }
+
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -321,6 +522,9 @@ export function OrdersPage() {
       await deleteOrder(o.id)
       setReloadKey((k) => k + 1)
       setDeleteOrderTarget(null)
+      if (drawerOrder && drawerOrder.id === o.id) {
+        setDrawerOrder(null)
+      }
       addToast({ title: "Application deleted", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to delete application.")
@@ -576,6 +780,7 @@ export function OrdersPage() {
             <div className="space-y-1.5">
               <label htmlFor="o-client" className="text-sm font-medium">Applicant</label>
               <SearchableSelect
+                id="o-client"
                 value={clientId}
                 options={clients.map((c) => ({
                   id: c.id,
@@ -589,6 +794,7 @@ export function OrdersPage() {
             <div className="space-y-1.5">
               <label htmlFor="o-qual" className="text-sm font-medium">Qualification</label>
               <SearchableSelect
+                id="o-qual"
                 value={qualificationId}
                 options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
                 onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
@@ -642,20 +848,51 @@ export function OrdersPage() {
             <div className="space-y-1.5">
               <label htmlFor="o-src" className="text-sm font-medium">RTO Partner</label>
               <SearchableSelect
+                id="o-src"
                 value={sourceAgentId}
-                options={sources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+                options={routeSources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
                 onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
-                placeholder="Select…"
+                placeholder={
+                  prereqs && (!qualificationId || !rtoId)
+                    ? "Select qualification and RTO first…"
+                    : prereqs && routeSources.length === 0
+                      ? "No active supplier route"
+                      : "Select…"
+                }
+                disabled={Boolean(prereqs) && (!qualificationId || !rtoId)}
               />
+              {prereqs && qualificationId && rtoId && routeSources.length === 0 && (
+                <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+                  No active supplier route for this qualification and RTO.{" "}
+                  <Link href="/pricing/pricing" className="underline">Create a supplier route</Link>{" "}
+                  (it automatically activates the Qualification–RTO mapping).
+                </p>
+              )}
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-rto" className="text-sm font-medium">Issuing RTO</label>
               <SearchableSelect
+                id="o-rto"
                 value={rtoId}
-                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                options={qualificationRtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
                 onChange={(v) => setRtoId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
-                placeholder="Select…"
+                placeholder={
+                  prereqs && !qualificationId
+                    ? "Select qualification first…"
+                    : prereqs && qualificationId && qualificationRtos.length === 0
+                      ? "No mapped RTOs"
+                      : "Select…"
+                }
+                disabled={Boolean(prereqs) && !qualificationId}
               />
+              {prereqs && qualificationId && qualificationRtos.length === 0 && (
+                <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+                  No active Qualification–RTO mapping for this qualification.{" "}
+                  <Link href="/qualification-rto-mappings" className="underline">Add a mapping</Link>{" "}
+                  or create a supplier route in{" "}
+                  <Link href="/pricing/pricing" className="underline">Pricing</Link>.
+                </p>
+              )}
             </div>
           </div>
           <div className="grid gap-3 sm:grid-cols-2">
@@ -703,14 +940,26 @@ export function OrdersPage() {
                   {applicantName(drawerClient)} · {drawerClient?.email ?? "—"}
                 </p>
               </div>
-              <button
-                type="button"
-                onClick={() => setDrawerOrder(null)}
-                aria-label="Close candidate drawer"
-                className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
-              >
-                ✕
-              </button>
+              <div className="flex items-center gap-2">
+                {(canManageOrders || canManageClients) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={openDrawerEdit}
+                    aria-label="Edit application"
+                  >
+                    Edit
+                  </Button>
+                )}
+                <button
+                  type="button"
+                  onClick={() => setDrawerOrder(null)}
+                  aria-label="Close candidate drawer"
+                  className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                >
+                  ✕
+                </button>
+              </div>
             </div>
 
             <div className="mt-4 space-y-4">
@@ -740,8 +989,20 @@ export function OrdersPage() {
                       <dd><Badge variant="secondary">{drawerClient?.status ?? "—"}</Badge></dd>
                     </div>
                     <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Sales agent</dt>
+                      <dd>{drawerClient?.sourceAgentId ? agentLabel(agentById.get(drawerClient.sourceAgentId)) : "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
                       <dt className="text-muted-foreground">Qualification</dt>
                       <dd>{safeString(qualById.get(drawerOrder.qualificationId)?.code, "—")}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">RTO contact</dt>
+                      <dd className="truncate text-muted-foreground">{drawerOrder.rtoContactName || "—"}</dd>
+                    </div>
+                    <div className="flex justify-between gap-3">
+                      <dt className="text-muted-foreground">Notes</dt>
+                      <dd className="whitespace-pre-wrap text-right text-muted-foreground">{drawerOrder.notes || "—"}</dd>
                     </div>
                   </dl>
                 </CardContent>
@@ -804,6 +1065,158 @@ export function OrdersPage() {
           </aside>
         </div>
       )}
+
+      <Dialog
+        open={drawerEditing}
+        onClose={() => {
+          if (drawerSaving) return
+          setDrawerEditing(false)
+        }}
+        title="Edit application"
+        description="Update applicant details and application notes."
+      >
+        <form onSubmit={saveDrawerEdit} className="space-y-3">
+          <div className="space-y-1">
+            <h3 className="text-sm font-semibold">Applicant details</h3>
+            <div className="grid gap-3 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="de-given" className="text-sm font-medium">Given Name/s</label>
+                <input
+                  id="de-given"
+                  value={deGivenNames}
+                  onChange={(e) => setDeGivenNames(e.target.value)}
+                  className={inputCls}
+                  placeholder="Given name/s"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="de-surname" className="text-sm font-medium">Surname</label>
+                <input
+                  id="de-surname"
+                  value={deSurname}
+                  onChange={(e) => setDeSurname(e.target.value)}
+                  className={inputCls}
+                  placeholder="Surname"
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="de-email" className="text-sm font-medium">Email</label>
+                <input
+                  id="de-email"
+                  type="email"
+                  value={deEmail}
+                  onChange={(e) => setDeEmail(e.target.value)}
+                  className={inputCls}
+                  required
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="de-phone" className="text-sm font-medium">Phone</label>
+                <input
+                  id="de-phone"
+                  value={dePhone}
+                  onChange={(e) => setDePhone(e.target.value)}
+                  className={inputCls}
+                />
+              </div>
+            </div>
+            <div className="grid gap-3 pt-2 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="de-status" className="text-sm font-medium">Status</label>
+                <select
+                  id="de-status"
+                  value={deStatus}
+                  onChange={(e) => setDeStatus(e.target.value)}
+                  className={inputCls}
+                >
+                  {Array.from(
+                    new Set([
+                      "Active",
+                      "Prospect",
+                      ...(drawerClient?.status ? [drawerClient.status] : []),
+                    ]),
+                  ).map((s) => (
+                    <option key={s} value={s}>{s}</option>
+                  ))}
+                </select>
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="de-agent" className="text-sm font-medium">Sales / closing agent</label>
+                <SearchableSelect
+                  id="de-agent"
+                  aria-label="Sales / closing agent"
+                  value={deSourceAgentId}
+                  options={[
+                    { id: "", label: "Unassigned" },
+                    ...agents.map((a) => ({ id: a.id, label: agentLabel(a) })),
+                  ]}
+                  onChange={(v) =>
+                    setDeSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))
+                  }
+                  placeholder="Select sales agent…"
+                  emptyMessage="No agents match your search"
+                />
+              </div>
+            </div>
+          </div>
+
+          <div className="space-y-1 border-t pt-3">
+            <h3 className="text-sm font-semibold">Application details</h3>
+            <div className="grid gap-3 pt-1 sm:grid-cols-2">
+              <div className="space-y-1.5">
+                <label htmlFor="de-rto-contact" className="text-sm font-medium">RTO contact name</label>
+                <input
+                  id="de-rto-contact"
+                  value={deRtoContactName}
+                  onChange={(e) => setDeRtoContactName(e.target.value)}
+                  className={inputCls}
+                  placeholder="Contact name"
+                />
+              </div>
+              <div className="space-y-1.5">
+                <label htmlFor="de-rto-contact-id" className="text-sm font-medium">RTO contact ID</label>
+                <input
+                  id="de-rto-contact-id"
+                  value={deRtoContactId}
+                  onChange={(e) => setDeRtoContactId(e.target.value)}
+                  className={inputCls}
+                  placeholder="Contact ID"
+                />
+              </div>
+            </div>
+            <div className="space-y-1.5 pt-2">
+              <label htmlFor="de-notes" className="text-sm font-medium">Notes</label>
+              <textarea
+                id="de-notes"
+                value={deNotes}
+                onChange={(e) => setDeNotes(e.target.value)}
+                rows={3}
+                className="w-full rounded-md border border-input bg-background px-3 py-2 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+                placeholder="Application notes"
+              />
+            </div>
+          </div>
+
+          {drawerEditError && (
+            <p role="alert" className="text-sm text-destructive">{drawerEditError}</p>
+          )}
+          <div className="flex justify-end gap-2">
+            <Button
+              type="button"
+              variant="outline"
+              disabled={drawerSaving}
+              onClick={() => setDrawerEditing(false)}
+            >
+              Cancel
+            </Button>
+            <Button type="submit" disabled={drawerSaving}>
+              {drawerSaving ? "Saving…" : "Save changes"}
+            </Button>
+          </div>
+        </form>
+      </Dialog>
 
       <ConfirmDialog
         open={deleteOrderTarget !== null}

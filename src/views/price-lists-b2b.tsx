@@ -96,7 +96,7 @@ export function PriceListsB2BPage() {
       const label = `${(q?.code ?? "")} ${(q?.title ?? "")} ${(c?.code ?? "")} ${(c?.name ?? "")}`.toLowerCase()
       if (search && !label.includes(search.toLowerCase())) return false
       if (statusFilter && p.status !== statusFilter) return false
-      if (c?.channel !== 'B2B') return false
+      if ((p.channel ?? c?.channel) !== 'B2B') return false
       return true
     })
   }, [rows, search, statusFilter, qualById, catById])
@@ -119,6 +119,11 @@ export function PriceListsB2BPage() {
       setError("Qualification, price category, amount, and effective date are required.")
       return
     }
+    const selectedCat = catById.get(priceCategoryId)
+    if (!selectedCat || selectedCat.channel !== "B2B") {
+      setError("Price category must be marked channel B2B for the External Broker list.")
+      return
+    }
     const amt = Number(amount)
     if (!Number.isFinite(amt) || amt < 0) {
       setError("Amount must be a non-negative number.")
@@ -134,6 +139,7 @@ export function PriceListsB2BPage() {
         effectiveFrom,
         effectiveTo: effectiveTo || null,
         status,
+        channel: "B2B",
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
@@ -223,7 +229,6 @@ export function PriceListsB2BPage() {
         </h2>
         <p className="text-sm text-amber-800 dark:text-amber-300">
           Showing only price lists whose price category is marked channel "B2B".
-          Price categories without a channel are shown to all channels.
         </p>
       </div>
 
@@ -351,11 +356,14 @@ export function PriceListsB2BPage() {
                 id="b2b-pl-cat"
                 aria-label="Price category"
                 value={priceCategoryId}
-                options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+                options={cats
+                  .filter((c) => c.channel === "B2B")
+                  .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
                 onChange={(v) =>
                   setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))
                 }
                 placeholder="Select category…"
+                emptyMessage="No price categories match your search"
               />
             </div>
           </div>

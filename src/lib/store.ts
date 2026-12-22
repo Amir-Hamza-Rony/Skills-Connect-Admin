@@ -181,6 +181,7 @@ export async function updateQualification(
       | "trainingPackageTags"
       | "notes"
       | "complaint"
+      | "compliance"
       | "entryRequirement"
       | "priceEntries"
     >
@@ -273,10 +274,9 @@ export async function listMappings({
   if (qualificationId) params.set("qualificationId", qualificationId)
   if (rtoId) params.set("rtoId", rtoId)
   if (status) params.set("status", status)
-  const data = await apiFetch<{ items: MappingItem[]; total: number }>(
-    `/masters/qualification-rto-mappings?${params.toString()}`,
+  return fetchAllMasterPages<MappingItem>(
+    `/masters/qualification-rto-mappings${params.toString() ? `?${params.toString()}` : ""}`,
   )
-  return data.items
 }
 
 export async function createMapping(m: {
@@ -623,7 +623,9 @@ export async function listPriceLists({
 }
 
 export async function createPriceList(
-  pl: Omit<PriceList, "id" | "createdAt" | "updatedAt">,
+  pl: Omit<PriceList, "id" | "createdAt" | "updatedAt" | "channel"> & {
+    channel?: "B2B" | "B2C" | null
+  },
 ): Promise<PriceList> {
   const data = await apiFetch<{ priceList: PriceList }>(
     "/masters/price-lists",
@@ -755,6 +757,8 @@ export async function updateCommissionRule(
   patch: Partial<
     Pick<
       AgentCommissionRule,
+      | "agentId"
+      | "responsibility"
       | "tiers"
       | "commissionCurrency"
       | "effectiveFrom"

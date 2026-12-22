@@ -3,6 +3,157 @@
 Dated log of completed work and proof. Newest entries first. Update after every
 task (see `AGENTS.md`).
 
+## 2026-12-22 - STEP 1 KITS / STEP 2 CHANNEL / STEP 3 AUDIT / STEP 4 COMMISSION / STEP 5 REGRESSION / STEP 6 VALIDATION
+
+- Steps 1-4 fixes (root cause found, code changed, runtime proof via API and
+  rendered Chrome/CDP):
+  - KITS: GET /api/enrolment-kits returns active kits only; POST returns
+    {kit}; PATCH persists fileName/sizeBytes; DELETE returns 200; kit
+    total back to 0.
+  - CHANNEL: price-categories/price-lists map the channel and validate it
+    server-side; category/list channel mismatch returns 400; UI Channel
+    column and edit prefill + select; category/list totals back to 0.
+  - AUDIT: objectIdHex handles the single-key {id} lookup; src/lib/audit.ts
+    stores sanitized changes; GET /api/audit returns changes; PATCH
+    /api/clients/[id] diffs AUDIT_TRACKED_FIELDS; audit view prefers
+    explicit changes; clients 894 before/after; audit changes captured
+    (5 entries).
+  - COMMISSION: rule PATCH allows exactly one of agentId or
+    responsibility (both/neither -> 400 BAD_REQUEST "Provide either
+    agentId or responsibility, not both."); role<->agent switching 200;
+    UI prefill/switch to Joseph Taouk; effectiveFrom prefill
+    2027-01-01; rules back to 4.
+- Step 5 regression (zzstep5ui.mjs, API + Chrome/CDP rendered): 16/16
+  sections PASS. Search "object" -> 0 rows for rtos/agents/qualifications;
+  add dialogs have neutral placeholders (no demo data); qualification
+  compliance edit persisted (Good) and reopen shows Good; price list edit
+  prefill (amount 4321->5555, from/to retained, channel B2C) and cleanup;
+  applicant create/edit/delete; application create (with TEST supplier
+  route: price AUD 2500, supplierCostSnapshot 1000, otherCost 0,
+  currency AUD) / edit (rtoContactName, notes, client phone
+  0411111111) / delete; supplier route cleanup; commission rule UI edit
+  (effectiveTo 2027-12-31) and cleanup; RTO partner create/View/Delete;
+  bundle UI CRUD (component codes VQ001, CPP50619; delivery modes RPL,
+  ONLINE) and cleanup; settings persist/restore; RTO Bills KPIs
+  (unfiltered 957/15/1/$26,000.00 "Page 1 of 20"; search "Unlinked
+  RTO" 53/15/1/$26,000.00 "Page 1 of 2"); FINAL_BASELINE PASS (orders
+  962, qualifications 191, rtos 18, agents 27, users 13, clients 894,
+  partners 0, bundles 0, kits 0, categories 0, price lists 0, commission
+  rules 4, supplier routes 1); no TEST-2026-12-20 leftovers.
+- Step 6 validation: .next deleted (379,442,440 bytes ~= 361.86 MB
+  freed); npm run typecheck exit 0; npm run build (unfiltered) exit 0
+  (171 static pages); npm test exit 0 (37 files / 436 tests);
+  npm run lint exit 0 (warnings only, pre-existing); dev restarted
+  on 3001, health 200; port 3000 (PID 18412) untouched; baseline
+  counts re-verified (orders 962, qualifications 191, rtos 18, agents
+  27, users 13, clients 894, partners 0, bundles 0, kits 0, categories
+  0, price lists 0, commission rules 4, supplier routes 1); leftover
+  scan clean.
+
+## 2026-12-22 — AUTH LOOP FIX (2026-12-22)
+
+- AUTH LOOP FIX — root cause in `src/lib/api.ts` (`apiFetch`): a 401
+  triggers one silent refresh + one retry (already max one), but if the
+  retried request was still 401 the session was not dropped, so the UI kept
+  seeing `/api/auth/me` 401 + `/api/auth/refresh` 200 cycles (endless loop
+  / blink). Fix: when the post-refresh retry is still 401, `clearSession()`
+  runs (session-lost listeners fire; the auth UI goes to login once).
+- Verified chain (fresh dev server, HTTP + client-logic simulation of the
+  real transpiled `src/lib/api.ts`):
+  login 200 `{accessToken, user}` + `refresh_token` cookie; `GET /api/auth/me`
+  without token 401; `POST /api/auth/refresh` (cookie) 200 `{accessToken}`;
+  `GET /api/auth/me` with the refreshed token 200 `{user}`; repeat with the
+  same token 200 with no refresh (no loop).
+- Terminal log (fresh `npm run dev`):
+  `POST /api/auth/login 200`, `GET /api/auth/me 401`,
+  `POST /api/auth/refresh 200`, `GET /api/auth/me 200`,
+  `GET /api/auth/me 200` — no repeated refresh.
+- Stubbed check of the new branch: refresh ok but retry 401 → accessToken
+  null + session-lost fired once.
+- Validation: `npm run typecheck` exit 0; `npm test` 37 files / 436 tests;
+  `npm run build` exit 0; lint warnings only (pre-existing).
+- Browser-rendered proof unavailable in this environment (no Chrome/CDP
+  tooling); evidence is HTTP + client simulation.
+
+## 2026-12-22 — SWEEP FIXES (2026-12-22)
+
+- FIX 1 — Enrolment Kits unusable: `src/views/enrolment-kits.tsx` now uses
+  `SearchableSelect` dropdowns for Qualification (code+title via
+  `qualificationLabel`) and Issuing RTO (RTO name via `rtoLabel`) in both the
+  Add and Edit kit dialogs; the raw Qualification ID / RTO ID text inputs
+  (which produced "Invalid id format.") are removed. `firstOrEmpty` helper
+  normalizes the select change payload.
+- FIX 2 — External Broker price lists: `src/views/price-lists-b2b.tsx`
+  category dropdown now only offers categories with `channel === "B2B"`, a
+  create guard rejects a selected category whose channel is not B2B, and
+  `POST /api/masters/price-lists` validates an optional `channel` expectation
+  (store `createPriceList` payload type extended with `channel?: "B2B" | "B2C"`;
+  mismatch returns 400 `VALIDATION_ERROR`). `src/app/api/masters/price-lists/route.ts`
+  rejects a category/channel mismatch when `channel` is supplied.
+- FIX 3 — Edit dialogs lose Effective-from date: `src/views/price-lists.tsx`
+  and `src/views/commission-rules.tsx` Edit prefill now converts the stored
+  ISO date to a `YYYY-MM-DD` date-input value (`slice(0, 10)`), so the
+  Effective from/to inputs are prefilled and saving edit no longer blanks the
+  date (update sends the prefilled date).
+- FIX 4 — Bundles View/Edit: `src/views/bundles.tsx` rows now have View
+  (read-only details dialog) and Edit (form prefilled from the bundle, save
+  via `updateQualification`) actions; the shared bundle dialog doubles as
+  Add/Edit with a dynamic title/submit label.
+- FIX 6 — Demo prefill risk: `src/views/rtos.tsx` Add RTO dialog placeholders
+  changed from "Demo Skills RTO Partner Pty Ltd" / "Demo Skills RTO
+  Partner" / "DEMO4" to neutral "e.g. …" placeholders (no "Demo" text).
+- FIX 7 (partial) — Wrong empty-dropdown text: price-category
+  `SearchableSelect`s in `src/views/price-lists.tsx` and
+  `src/views/price-lists-b2b.tsx` now pass
+  `emptyMessage="No price categories match your search"`.
+- CHECK — Qualification-RTO mappings for JHDHJ7347: 1 qualification,
+  2 RTOs matching "Alpha", 2 mappings (one per RTO, no duplicate pair).
+  No duplicate found for a single (qualification, RTO) pair; nothing deleted.
+- TEST data: created enrolment-kit test docs (`TEST-2026-12-20_kit_cycle*`,
+  `TEST-2026-12-20_try1.pdf`, `TEST-2026-12-20_direct_insert.pdf`) were
+  removed; TEST temp scripts removed.
+- Validation: `npm run typecheck` exit 0; `npm run lint` warnings only
+  (pre-existing); `npm test` 37 files / 436 tests passed (memory-server
+  teardown SIGKILL warning is a known quirk); `npm run build` exit 0.
+
+## 2026-12-21 — LIVE A-TO-Z FIXES (Fixes 5–8) + Final Validation
+
+- Fix 5 — RTO Partner Delete: `DELETE /api/rpl-partners/[id]` hard-deletes
+  (`deleteOne`, audit action `"delete"`, returns `{ ok, id }`); UI has Delete
+  buttons in row + View dialog with styled `ConfirmDialog`, success/destructive
+  toasts, loading state; soft deactivate/activate kept via PATCH.
+  Rendered proof (`scripts/zz_fix5.mjs`): removed only `RTO-MXXH7N58`
+  (id `6b29509990131a47cdb096d4`); `/api/rpl-partners` total 0; target GET 404;
+  baseline counts unchanged; audit logged `delete`. FIX5 PASS.
+- Fix 6 — Add Applicant agent dropdown clipping: `SearchableSelect` popover
+  viewport-constrained, positions below trigger (flips above fallback), capped
+  height with scrollable option list, temporary dialog bottom padding + scroll
+  trigger up when near bottom (restored on close).
+  Rendered proof (`scripts/zz_fix6.mjs`): popover fully visible below trigger at
+  1424×905, list scrolls to last option, Services/Address not overlapped,
+  selection works, padding/scroll restored, no records created. FIX6 PASS.
+- Fix 7 — Audit log rendering: legacy `{buffer}` / `{}` / `[object Object]`
+  ObjectId/Date/Buffer decoded to readable hex/ISO/hex; empty-value noise
+  filtered; identical snapshots render readable fallback instead of "No field
+  changes recorded"; writer normalized via `src/lib/audit-values.ts` (secrets
+  redacted); API normalizes snapshots on read.
+  Rendered proof (`scripts/zz_fix7.mjs`): all 428 audit events across 9 pages,
+  zero raw object leaks, zero "No field changes recorded"; unit test for
+  normalization. FIX7 PASS.
+- Fix 8 — Reports clients 343 vs Applicants 894: Reports header subtitle
+  changed to "`…clients with orders`" so the orders-only metric is not
+  contradicted by Applicants total of 894.
+  Rendered proof (`scripts/zz_fix8.mjs`): "962 orders · 343 clients with
+  orders"; API orders 962, report clients 343 (orders-only), applicants 894.
+  FIX8 PASS.
+- Final validation: stopped dev server; deleted `.next` (147.4 MB freed);
+  `npm run typecheck` exit 0; `npm run build` exit 0 unfiltered; `npm test`
+  exit 0 (37 files / 436 tests); deleted `.next` again; started ONE fresh
+  `npm run dev`; `GET /api/health` HTTP 200; baseline counts verified live via
+  API: Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 13,
+  Applicants 894. Temp scripts `scripts/zz_*.mjs` deleted; auth cache removed.
+  Nothing committed or pushed.
+
 ## 2026-12-21 — Final Proof (Round 7)
 
 - Stopped dev server; deleted `.next` (pre-build): **461.03 MB freed**.

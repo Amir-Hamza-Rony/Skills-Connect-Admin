@@ -8,7 +8,7 @@ import { Dialog } from "@/components/dialog"
 import { clientDisplayName, listClients, listOrders, primaryPhone } from "@/lib/ops-store"
 import { listInvoices } from "@/lib/fin-store"
 import { listAgents, listQualifications, listRtos, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
-import { unobject } from "@/lib/format"
+import { safeString, unobject } from "@/lib/format"
 import type { Agent, Client, Invoice, Order, Qualification, Rto } from "@/lib/types"
 
 interface Hit {
@@ -133,7 +133,7 @@ export function GlobalSearch() {
     }
     for (const r of rtos) {
       const name = rtoLabel(r)
-      const code = text(r.rtoCode)
+      const code = safeString(r.rtoCode, "")
       if (name.toLowerCase().includes(q) || code.toLowerCase().includes(q)) {
         out.push({
           kind: "RTO",
@@ -156,7 +156,7 @@ export function GlobalSearch() {
       }
     }
     return out.slice(0, 12)
-  }, [query, clients, orders, invoices, quals])
+  }, [query, clients, orders, invoices, quals, rtos, agents])
 
   return (
     <>

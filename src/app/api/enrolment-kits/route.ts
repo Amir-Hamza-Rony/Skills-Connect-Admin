@@ -46,7 +46,7 @@ export const GET = withAuth(
       if (!oid) return invalidId()
       filter.issuingRtoId = oid
     }
-    if (active !== "") filter.active = active === "true"
+    if (active !== undefined) filter.active = active === "true"
 
     const coll = await collection("enrolment_kits")
     const [docs, total] = await Promise.all([
@@ -110,6 +110,10 @@ export const POST = withAuth(
       updatedAt: now,
     } as any)
 
-    return NextResponse.json({ id: String(result.insertedId) }, { status: 201 })
+    const created = await coll.findOne({ _id: result.insertedId })
+    return NextResponse.json(
+      { kit: { id: String(created?._id ?? result.insertedId), ...(created ?? {}) } },
+      { status: 201 },
+    )
   },
 )

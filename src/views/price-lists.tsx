@@ -91,6 +91,7 @@ export function PriceListsPage() {
     return list.filter((p) => {
       const q = qualById.get(p.qualificationId)
       const c = catById.get(p.priceCategoryId)
+      if ((p.channel ?? c?.channel) !== "B2C") return false
       const label = `${(q?.code ?? "")} ${(q?.title ?? "")} ${(c?.code ?? "")} ${(c?.name ?? "")}`.toLowerCase()
       if (search && !label.includes(search.toLowerCase())) return false
       if (qualFilter && p.qualificationId !== qualFilter) return false
@@ -119,6 +120,7 @@ export function PriceListsPage() {
         priceCategoryId,
         amount: amt,
         currency,
+        channel: "B2C",
         effectiveFrom,
         effectiveTo: effectiveTo || null,
         status,
@@ -264,9 +266,12 @@ export function PriceListsPage() {
         <SearchableSelect
           aria-label="Filter by price category"
           value={catFilter}
-          options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+          options={cats
+            .filter((c) => c.channel === "B2C")
+            .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
           onChange={(v) => setCatFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           placeholder="All categories…"
+          emptyMessage="No B2C price categories match your search"
           className={inputCls}
         />
         <select
@@ -343,8 +348,8 @@ export function PriceListsPage() {
                     setPriceCategoryId(p.priceCategoryId)
                     setAmount(String(p.amount))
                     setCurrency(p.currency)
-                    setEffectiveFrom(p.effectiveFrom)
-                    setEffectiveTo(p.effectiveTo ?? "")
+                    setEffectiveFrom(p.effectiveFrom ? p.effectiveFrom.slice(0, 10) : "")
+                    setEffectiveTo(p.effectiveTo ? p.effectiveTo.slice(0, 10) : "")
                     setStatus(p.status)
                     setEditing(p)
                   }}
@@ -389,9 +394,12 @@ export function PriceListsPage() {
                 id="pl-cat"
                 aria-label="Price category"
                 value={priceCategoryId}
-                options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+                options={cats
+                  .filter((c) => c.channel === "B2C")
+                  .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
                 onChange={(v) => setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                 placeholder="Select category…"
+                emptyMessage="No B2C price categories match your search"
               />
             </div>
           </div>

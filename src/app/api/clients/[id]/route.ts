@@ -29,6 +29,29 @@ function invalidId() {
 
 type Ctx = { params?: Promise<Record<string, unknown>> | Record<string, unknown> | undefined };
 
+/** Applicant fields whose old -> new values are recorded in the audit trail. */
+const AUDIT_TRACKED_FIELDS = [
+  "legalName",
+  "givenNames",
+  "surname",
+  "email",
+  "phone",
+  "sourceAgentId",
+] as const;
+
+function diffTrackedFields(
+  before: Record<string, unknown>,
+  after: Record<string, unknown>,
+): Array<{ field: string; from: unknown; to: unknown }> {
+  const changes: Array<{ field: string; from: unknown; to: unknown }> = [];
+  for (const field of AUDIT_TRACKED_FIELDS) {
+    const from = before[field] ?? null;
+    const to = after[field] ?? null;
+    if (from !== to) changes.push({ field, from, to });
+  }
+  return changes;
+}
+
 async function resolveId(ctx: Ctx): Promise<string> {
   const params = await (ctx?.params ?? {});
   return String(params.id ?? "");
@@ -159,7 +182,9 @@ export const PATCH = withAuth("clients.manage",
     }
 
     const updated = await clients.findOne({ _id: oid });
+    const before = toPublicClient(client);
     const result = toPublicClient(updated ?? { _id: oid, ...client, ...update });
+    const changes = diffTrackedFields(before, result);
 
     await writeAudit({
       actorId: auth.userId,
@@ -167,8 +192,9 @@ export const PATCH = withAuth("clients.manage",
       entityType: "client",
       entityId: String(oid),
       action: "update",
-      before: toPublicClient(client),
+      before,
       after: result,
+      changes,
     });
 
     return NextResponse.json({ client: result });

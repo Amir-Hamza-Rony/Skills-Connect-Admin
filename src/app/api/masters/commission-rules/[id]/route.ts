@@ -157,9 +157,12 @@ export const PATCH = withAuth(
       }
       update.responsibility = resp;
     }
-    // Either agentId or responsibility must be set after update.
-    const nextAgentId = update.agentId ?? existing.agentId;
-    const nextResp = update.responsibility ?? existing.responsibility;
+    // Either agentId or responsibility must be set after update. Use own-property
+    // checks so an explicit null can clear the previous side when switching.
+    const hasAgentId = Object.prototype.hasOwnProperty.call(update, "agentId");
+    const hasResponsibility = Object.prototype.hasOwnProperty.call(update, "responsibility");
+    const nextAgentId = hasAgentId ? update.agentId : existing.agentId;
+    const nextResp = hasResponsibility ? update.responsibility : existing.responsibility;
     if ((nextAgentId === null) === (nextResp === null)) {
       return NextResponse.json(
         {

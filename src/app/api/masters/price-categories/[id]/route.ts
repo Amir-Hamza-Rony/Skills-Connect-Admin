@@ -114,18 +114,16 @@ export const PATCH = withAuth(
     const updated = await coll.findOne({ _id: oid });
 
     const actor = (req as AuthedRequest).auth!;
+    const { _id: _beforeId, ...before } = existing as Record<string, unknown>;
+    const { _id: _afterId, ...after } = (updated ?? {}) as Record<string, unknown>;
     await writeAudit({
       actorId: actor.userId,
       actorEmail: actor.email,
       entityType: "price_category",
       entityId: String(id),
       action: "update",
-      before: { code: existing.code, name: existing.name, status: existing.status },
-      after: {
-        code: updated?.code,
-        name: updated?.name,
-        status: updated?.status,
-      },
+      before,
+      after,
     });
 
     return NextResponse.json({ priceCategory: mapDoc(updated) });

@@ -8,6 +8,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { useToast } from "@/components/toast"
 import {
   createRtoPartner,
   deleteRtoPartner,
@@ -45,6 +46,7 @@ const COLUMNS = [
 ] as const
 
 export function RtoPartnersPage() {
+  const { addToast } = useToast()
   const [rows, setRows] = useState<RtoPartner[] | null>(null)
   const [viewing, setViewing] = useState<RtoPartner | null>(null)
   const [editing, setEditing] = useState<RtoPartner | null>(null)
@@ -67,6 +69,7 @@ export function RtoPartnersPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deletePartnerTarget, setDeletePartnerTarget] = useState<RtoPartner | null>(null)
+  const [deletingPartnerId, setDeletingPartnerId] = useState<string | null>(null)
 
   // Reference data
   const [allQuals, setAllQuals] = useState<Qualification[]>([])
@@ -242,17 +245,20 @@ export function RtoPartnersPage() {
     const partner = deletePartnerTarget
     if (!partner) return
     setError(null)
-    setSaving(true)
+    setDeletingPartnerId(partner.id)
     try {
       await deleteRtoPartner(partner.id)
       setRows((prev) => (prev ? prev.filter((r) => r.id !== partner.id) : prev))
       if (viewing?.id === partner.id) setViewing(null)
       setDeletePartnerTarget(null)
+      addToast({ title: "RTO Partner deleted", variant: "success" })
     } catch (err: any) {
-      setError(err?.message ?? "Failed to deactivate RTO Partner.")
+      const msg = err?.message ?? "Failed to delete RTO Partner."
+      setError(msg)
+      addToast({ title: "Delete failed", description: msg, variant: "destructive" })
       throw err
     } finally {
-      setSaving(false)
+      setDeletingPartnerId(null)
     }
   }
 
@@ -412,6 +418,14 @@ export function RtoPartnersPage() {
                       }}
                     >
                       View
+                    </Button>
+                    <Button
+                      size="sm"
+                      variant="destructive"
+                      onClick={() => onDeletePartner(p.id)}
+                      disabled={deletingPartnerId === p.id}
+                    >
+                      {deletingPartnerId === p.id ? "Deleting…" : "Delete"}
                     </Button>
                   </div>
                 )
@@ -947,8 +961,9 @@ export function RtoPartnersPage() {
                 size="sm"
                 variant="destructive"
                 onClick={() => onDeletePartner(viewing.id)}
+                disabled={deletingPartnerId === viewing.id}
               >
-                Deactivate
+                {deletingPartnerId === viewing.id ? "Deleting…" : "Delete"}
               </Button>
             </div>
           </div>
@@ -958,19 +973,19 @@ export function RtoPartnersPage() {
       <ConfirmDialog
         open={deletePartnerTarget !== null}
         onClose={() => {
-          if (saving) return
+          if (deletingPartnerId) return
           setDeletePartnerTarget(null)
         }}
         onConfirm={confirmDeletePartner}
-        title="Deactivate RTO Partner"
+        title="Delete RTO Partner"
         description={
           deletePartnerTarget
-            ? `Deactivate RTO Partner "${deletePartnerTarget.companyName}"? This cannot be undone.`
+            ? `Delete RTO Partner "${deletePartnerTarget.companyName}"? This cannot be undone.`
             : undefined
         }
-        confirmLabel="Deactivate partner"
+        confirmLabel="Delete partner"
         variant="destructive"
-        loading={saving}
+        loading={deletingPartnerId !== null}
       />
     </div>
   )

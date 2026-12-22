@@ -197,6 +197,8 @@ export const GET = withAuth("orders.view",
           updatedAt: o.updatedAt ?? o.createdAt ?? null,
           history: Array.isArray(o.history) ? o.history : [],
           notes: o.notes ?? null,
+          rtoContactId: o.rtoContactId ? String(o.rtoContactId) : null,
+          rtoContactName: o.rtoContactName ?? null,
           bdc_id: o.bdc_id ?? null,
           b2b_agent_id: o.b2b_agent_id ?? null,
           // M1.4 (D2): canonical API-facing names for the stored fields.
@@ -300,6 +302,14 @@ export const POST = withAuth("orders.manage",
       );
     }
 
+    const submittedPrice = Number(sellingPrice);
+    if (!Number.isFinite(submittedPrice) || submittedPrice < 0) {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Selling price must be a non-negative number." } },
+        { status: 400 },
+      );
+    }
+
     const clientOid = safeObjectId(clientId);
     const qualificationOid = safeObjectId(qualificationId);
     const salesAgentOid = safeObjectId(salesAgentId);
@@ -326,7 +336,7 @@ export const POST = withAuth("orders.manage",
         {
           error: {
             code: "NO_QUALIFICATION_RTO_MAPPING",
-            message: "No active Qualification–RTO mapping exists for this qualification and RTO.",
+            message: "No active Qualification–RTO mapping exists for this qualification and RTO. Add the mapping in Qualification–RTO Mappings or create a supplier route for this pair.",
           },
         },
         { status: 400 },
@@ -358,7 +368,7 @@ export const POST = withAuth("orders.manage",
         {
           error: {
             code: "NO_ACTIVE_SUPPLIER_ROUTE",
-            message: "No active supplier route for this qualification, source agent and RTO.",
+            message: "No active supplier route exists for this qualification, source agent and RTO. Add one in Pricing → Supplier routes.",
           },
         },
         { status: 400 },
@@ -398,7 +408,7 @@ export const POST = withAuth("orders.manage",
     // Client-submitted sellingPrice is only a fallback when no price list applies.
     let resolvedPriceListId: string | null = null;
     let resolvedPriceCategoryId: string | null = null;
-    let resolvedSellingPrice = Number(sellingPrice);
+    let resolvedSellingPrice = submittedPrice;
 
     const priceListIdOid = priceListId ? safeObjectId(String(priceListId)) : null;
     const priceCategoryIdOid = priceCategoryId ? safeObjectId(String(priceCategoryId)) : null;

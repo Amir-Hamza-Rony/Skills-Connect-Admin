@@ -22,6 +22,7 @@ function mapDoc(d: any) {
     name: d.name,
     description: d.description,
     status: d.status,
+    channel: d.channel ?? null,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -125,6 +126,13 @@ export const POST = withAuth(
     if (!["active", "inactive"].includes(status)) {
       return NextResponse.json(
         { error: { code: "BAD_REQUEST", message: "Invalid status." } },
+        { status: 400 },
+      );
+    }
+
+    if (body.channel !== undefined && body.channel !== null && !["B2B", "B2C"].includes(String(body.channel))) {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Invalid channel." } },
         { status: 400 },
       );
     }

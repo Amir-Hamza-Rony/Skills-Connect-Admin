@@ -618,7 +618,7 @@ const visible = useMemo(() => {
               id="rto-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills RTO Partner Pty Ltd"
+              placeholder="e.g. Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -629,7 +629,7 @@ const visible = useMemo(() => {
                 id="rto-name"
                 value={rtoName}
                 onChange={(e) => setRtoName(e.target.value)}
-                placeholder="Demo Skills RTO Partner"
+                placeholder="e.g. Skills RTO Partner"
                 className={inputCls}
               />
             </div>
@@ -639,7 +639,7 @@ const visible = useMemo(() => {
                 id="rto-code"
                 value={rtoCode}
                 onChange={(e) => setRtoCode(e.target.value)}
-                placeholder="DEMO4"
+                placeholder="e.g. RTO code"
                 className={inputCls}
               />
             </div>
@@ -733,7 +733,7 @@ const visible = useMemo(() => {
               id="er-legal"
               value={legalName}
               onChange={(e) => setLegalName(e.target.value)}
-              placeholder="Demo Skills RTO Partner Pty Ltd"
+              placeholder="e.g. Skills RTO Partner Pty Ltd"
               className={inputCls}
             />
           </div>
@@ -744,7 +744,7 @@ const visible = useMemo(() => {
                 id="er-name"
                 value={rtoName}
                 onChange={(e) => setRtoName(e.target.value)}
-                placeholder="Demo Skills RTO Partner"
+                placeholder="e.g. Skills RTO Partner"
                 className={inputCls}
               />
             </div>
@@ -754,7 +754,7 @@ const visible = useMemo(() => {
                 id="er-code"
                 value={rtoCode}
                 onChange={(e) => setRtoCode(e.target.value)}
-                placeholder="DEMO4"
+                placeholder="e.g. RTO code"
                 className={inputCls}
               />
             </div>

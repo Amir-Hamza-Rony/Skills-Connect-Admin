@@ -9,13 +9,14 @@ import { ConfirmDialog } from "@/components/confirm-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { ToastItem, useToast } from "@/components/toast"
 import {
+  agentLabel,
   createCommissionRule,
   deleteCommissionRule,
   listAgents,
   listCommissionRules,
   updateCommissionRule,
 } from "@/lib/store"
-import type { Agent, AgentCommissionRule, CommissionTier, Currency } from "@/lib/types"
+import type { Agent, AgentCommissionRule, AgentType, CommissionTier, Currency } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
@@ -28,6 +29,18 @@ const APPROVAL_VARIANT: Record<string, "secondary" | "success" | "warning"> = {
   draft: "secondary",
   approved: "success",
   rejected: "warning",
+}
+
+const RESPONSIBILITIES: Array<{ value: AgentType; label: string }> = [
+  { value: "sales_closing", label: "Sales / Closing" },
+  { value: "certificate_source", label: "Certificate Source" },
+  { value: "rto_contact", label: "RTO Contact" },
+]
+
+/** Human-readable label for a rule responsibility; never shows raw codes like `sales_closing`. */
+function responsibilityLabel(value: string | null | undefined): string {
+  if (!value) return ""
+  return RESPONSIBILITIES.find((r) => r.value === value)?.label ?? value
 }
 
 export function CommissionRulesPage() {
@@ -77,13 +90,26 @@ export function CommissionRulesPage() {
     const list = rows ?? []
     return list.filter((r) => {
       const a = agentById.get(r.agentId ?? "")
-      const label = `${a?.name ?? ""} ${r.responsibility ?? ""}`.toLowerCase()
+      const target = a
+        ? agentLabel(a)
+        : r.agentId
+          ? ""
+          : responsibilityLabel(r.responsibility)
+      const label = `${target} ${r.responsibility ?? ""}`.toLowerCase()
       if (search && !label.includes(search.toLowerCase())) return false
       if (statusFilter && r.status !== statusFilter) return false
       if (approvalFilter && r.approvalStatus !== approvalFilter) return false
       return true
     })
   }, [rows, search, statusFilter, approvalFilter, agentById])
+
+  function targetLabel(r: AgentCommissionRule): string {
+    const agent = r.agentId ? agentById.get(r.agentId) : undefined
+    if (agent) return agentLabel(agent)
+    if (r.agentId) return `Unassigned agent ${r.agentId.slice(-4)}`
+    const role = responsibilityLabel(r.responsibility)
+    return role ? `${role} (role)` : "—"
+  }
 
   const TIER_TOTALS = useMemo(() => {
     return tiers.map((t, i) => ({
@@ -164,6 +190,14 @@ export function CommissionRulesPage() {
   async function onUpdate(e: FormEvent, r: AgentCommissionRule) {
     e.preventDefault()
     setError(null)
+    if (!agentId && !responsibility) {
+      setError("Provide either an agent or a responsibility.")
+      return
+    }
+    if (agentId && responsibility) {
+      setError("Provide either an agent or a responsibility, not both.")
+      return
+    }
     const validTiers = tiers.every(
       (t) =>
         Number.isFinite(t.minDeals) && t.minDeals >= 0 &&
@@ -177,6 +211,8 @@ export function CommissionRulesPage() {
     setSaving(true)
     try {
       const updated = await updateCommissionRule(r.id, {
+        agentId: agentId || null,
+        responsibility: responsibility || null,
         tiers,
         commissionCurrency,
         effectiveFrom: effectiveFrom || undefined,
@@ -237,12 +273,6 @@ export function CommissionRulesPage() {
     { value: "AUD", label: "AUD" },
   ]
 
-  const RESPONSIBILITIES: Array<{ value: string; label: string }> = [
-    { value: "sales_closing", label: "Sales / Closing" },
-    { value: "certificate_source", label: "Certificate Source" },
-    { value: "rto_contact", label: "RTO Contact" },
-  ]
-
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
@@ -296,12 +326,12 @@ export function CommissionRulesPage() {
       <DataTable<AgentCommissionRule>
         rows={visible}
         emptyMessage="No commission rules match the current filters."
-        rowLabel={(r) => agentById.get(r.agentId ?? "")?.name ?? r.responsibility ?? "agent"}
+        rowLabel={(r) => targetLabel(r)}
         columns={[
           {
             key: "agent",
             label: "Agent / Responsibility",
-            render: (r) => agentById.get(r.agentId ?? "")?.name ?? r.responsibility ?? "—",
+            render: (r) => targetLabel(r),
           },
           {
             key: "currency",
@@ -345,8 +375,8 @@ export function CommissionRulesPage() {
                   onClick={() => {
                     setAgentId(r.agentId ?? "")
                     setResponsibility(r.responsibility ?? "")
-                    setEffectiveFrom(r.effectiveFrom)
-                    setEffectiveTo(r.effectiveTo ?? "")
+                    setEffectiveFrom(r.effectiveFrom ? r.effectiveFrom.slice(0, 10) : "")
+                    setEffectiveTo(r.effectiveTo ? r.effectiveTo.slice(0, 10) : "")
                     setTiers(r.tiers)
                     setCommissionCurrency(r.commissionCurrency)
                     setAdditionalIncentiveAmount(
@@ -392,7 +422,7 @@ export function CommissionRulesPage() {
                 <option value="">Select agent (optional)…</option>
                 {agents.map((a) => (
                   <option key={a.id} value={a.id}>
-                    {a.name} ({a.type})
+                    {agentLabel(a)} ({a.type})
                   </option>
                 ))}
               </select>
@@ -598,6 +628,40 @@ export function CommissionRulesPage() {
         description={editing ? `Approval: ${editing.approvalStatus}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
+          <div className="grid gap-3 sm:grid-cols-2">
+            <div className="space-y-1.5">
+              <label htmlFor="er-agent" className="text-sm font-medium">Agent</label>
+              <select
+                id="er-agent"
+                value={agentId}
+                onChange={(e) => setAgentId(e.target.value)}
+                className={inputCls}
+              >
+                <option value="">Select agent (optional)…</option>
+                {agents.map((a) => (
+                  <option key={a.id} value={a.id}>
+                    {agentLabel(a)} ({a.type})
+                  </option>
+                ))}
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="er-resp" className="text-sm font-medium">Responsibility</label>
+              <select
+                id="er-resp"
+                value={responsibility}
+                onChange={(e) => setResponsibility(e.target.value as any)}
+                className={inputCls}
+              >
+                <option value="">All agents of type (optional)…</option>
+                {RESPONSIBILITIES.map((c) => (
+                  <option key={c.value} value={c.value}>
+                    {c.label}
+                  </option>
+                ))}
+              </select>
+            </div>
+          </div>
           <div className="space-y-1.5">
             <label className="text-sm font-medium">Tiers (deals → commission per deal)</label>
             <div className="space-y-2">

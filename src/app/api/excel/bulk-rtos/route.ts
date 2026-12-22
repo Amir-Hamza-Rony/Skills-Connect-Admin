@@ -28,6 +28,7 @@
 import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
+import { ensureActiveQualificationRtoMapping } from "@/lib/qualification-mapping";
 import { writeAudit } from "@/lib/audit";
 import * as ExcelJS from "exceljs";
 
@@ -328,6 +329,13 @@ export const POST = withAuth(
                   createdAt: now,
                   updatedAt: now,
                 }, { session });
+                await ensureActiveQualificationRtoMapping({
+                  qualificationId: qualDoc._id,
+                  rtoId: rtoDoc._id,
+                  effectiveFrom: now,
+                  effectiveTo: null,
+                  session,
+                });
                 existingRouteKeys.add(routeKey);
                 routesCreated++;
               }

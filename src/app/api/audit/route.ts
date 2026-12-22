@@ -5,6 +5,7 @@
 import { NextRequest, NextResponse } from "next/server";
 import { withAuth, requirePermission } from "@/middleware/auth";
 import { collection } from "@/lib/db";
+import { normalizeAuditValue } from "@/lib/audit-values";
 
 export const GET = withAuth("audit.view",
   async (req) => {
@@ -46,8 +47,9 @@ export const GET = withAuth("audit.view",
         entityType: d.entityType,
         entityId: d.entityId ?? null,
         action: d.action,
-        before: d.before ?? null,
-        after: d.after ?? null,
+        before: normalizeAuditValue(d.before ?? null),
+        after: normalizeAuditValue(d.after ?? null),
+        changes: normalizeAuditValue(d.changes ?? null),
       })),
       total,
       page,

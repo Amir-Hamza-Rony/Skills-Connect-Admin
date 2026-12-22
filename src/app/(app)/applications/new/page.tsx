@@ -37,6 +37,7 @@ export default function Level1IntakePage() {
   const [intermediaryPartnerId, setIntermediaryPartnerId] = useState<string | null>(null)
   const [countryOfOrigin, setCountryOfOrigin] = useState("")
   const [leadSource, setLeadSource] = useState("")
+  const [sellingPrice, setSellingPrice] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ id: string; enrollmentCode: string; channelType: string } | null>(null)
@@ -138,6 +139,11 @@ export default function Level1IntakePage() {
       setError("Legal Given Names, Family Name, Email and Mobile are required.")
       return
     }
+    const priceNum = sellingPrice.trim() === "" ? 0 : Number(sellingPrice)
+    if (!Number.isFinite(priceNum) || priceNum < 0) {
+      setError("Selling price must be a non-negative number.")
+      return
+    }
     setSubmitting(true)
     try {
       const data = await api.post<{ application: { id: string; enrollmentCode: string; channelType: string } }>(
@@ -153,6 +159,7 @@ export default function Level1IntakePage() {
           intermediaryPartnerId: intermediaryPartnerId || undefined,
           countryOfOrigin: countryOfOrigin.trim() || undefined,
           leadSource: leadSource.trim() || undefined,
+          sellingPrice: priceNum,
         },
       )
       setSuccess(data.application)
@@ -387,6 +394,22 @@ export default function Level1IntakePage() {
                 )}
               </CardContent>
                 </Card>
+                <div className="space-y-2">
+                  <Label htmlFor="l1-price">Selling Price (AUD)</Label>
+                  <Input
+                    id="l1-price"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={sellingPrice}
+                    onChange={(e) => setSellingPrice(e.target.value)}
+                    placeholder="2500"
+                    className={inputCls}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Optional. Stored on the created application as its selling price.
+                  </p>
+                </div>
                 {error && (
                   <p role="alert" className="text-sm text-destructive">{error}</p>
                 )}

@@ -4,17 +4,19 @@ import Link from "next/link"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { ApplicantEditDialog } from "@/components/applicant-edit-dialog"
 import { ConfirmDialog } from "@/components/confirm-dialog"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useAuth } from "@/lib/auth"
+import { hasPermission } from "@/lib/permissions"
 import { ApiError } from "@/lib/api"
 import { useToast } from "@/components/toast"
-import { createClient, deleteClient, listClientsPage, primaryPhone } from "@/lib/ops-store"
+import { createClient, deleteClient, listClientsPage } from "@/lib/ops-store"
 import { listAgents, agentLabel } from "@/lib/store"
-import { safeString, safeStringChain } from "@/lib/format"
+import { safeString, safeStringChain, unobject } from "@/lib/format"
 import type { Agent, Client } from "@/lib/types"
 
 const inputCls =
@@ -42,7 +44,8 @@ export function applicantName(c: Client | null | undefined): string {
 }
 
 export function ClientsPage() {
-  const { user: me } = useAuth()
+  const { user: me, permissions } = useAuth()
+  const canManageClients = hasPermission(permissions, "clients.manage")
   const { addToast } = useToast()
   const [rows, setRows] = useState<Client[] | null>(null)
   const [total, setTotal] = useState(0)
@@ -79,6 +82,7 @@ export function ClientsPage() {
   const [error, setError] = useState<string | null>(null)
   const [deletingClientId, setDeletingClientId] = useState<string | null>(null)
   const [deleteClientTarget, setDeleteClientTarget] = useState<Client | null>(null)
+  const [editTarget, setEditTarget] = useState<Client | null>(null)
 
   useEffect(() => {
     const t = setTimeout(() => setDebouncedSearch(search.trim()), 300)
@@ -316,17 +320,17 @@ export function ClientsPage() {
                   {applicantName(c)}
                 </Link>
                 <span className="block text-xs text-muted-foreground">
-                  {primaryPhone(c) || safeString(c.email) || "—"}
+                  {unobject(c.phone) !== "—" && c.phone ? c.phone : unobject(c.email)}
                 </span>
               </span>
             ),
           },
-          { key: "email", label: "Email", render: (c) => safeString(c.email) || "—" },
+          { key: "email", label: "Email", render: (c) => unobject(c.email) },
           {
             key: "agent",
             label: "Sales agent",
             render: (c) =>
-              c.sourceAgentId ? safeString(agentById.get(c.sourceAgentId)?.name) || "—" : "—",
+              c.sourceAgentId ? agentLabel(agentById.get(c.sourceAgentId)) : "—",
           },
           {
             key: "status",
@@ -343,6 +347,15 @@ export function ClientsPage() {
             label: "Actions",
             render: (c) => (
               <div className="flex items-center gap-2">
+                {canManageClients && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => setEditTarget(c)}
+                  >
+                    Edit
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="destructive"
@@ -546,6 +559,19 @@ export function ClientsPage() {
           </div>
         </form>
       </Dialog>
+
+      <ApplicantEditDialog
+        open={editTarget !== null}
+        client={editTarget}
+        agents={agents}
+        onClose={() => setEditTarget(null)}
+        onSaved={(updated) => {
+          setRows((prev) =>
+            prev ? prev.map((r) => (r.id === updated.id ? updated : r)) : prev,
+          )
+          setReloadKey((k) => k + 1)
+        }}
+      />
 
       <ConfirmDialog
         open={deleteClientTarget !== null}

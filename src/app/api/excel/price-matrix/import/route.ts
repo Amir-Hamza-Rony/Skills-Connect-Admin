@@ -12,6 +12,7 @@ import { NextResponse } from "next/server";
 import { withAuth, type AuthedRequest } from "@/middleware/auth";
 import { collection, safeObjectId } from "@/lib/db";
 import { writeAudit } from "@/lib/audit";
+import { ensureActiveQualificationRtoMapping } from "@/lib/qualification-mapping";
 
 const PERMISSION = "pricing.manage";
 
@@ -334,6 +335,16 @@ export const POST = withAuth(
           createdAt: now,
           updatedAt: now,
         } as any);
+
+        // A supplier route implies the qualification is deliverable through
+        // the RTO — activate/create the matching Qualification–RTO mapping so
+        // application creation does not fail with NO_QUALIFICATION_RTO_MAPPING.
+        await ensureActiveQualificationRtoMapping({
+          qualificationId: qualOid,
+          rtoId: rtoOid,
+          effectiveFrom,
+          effectiveTo: effectiveTo ? effectiveTo.toISOString() : null,
+        });
 
         // Record batch date range only after successful insert.
         if (!batchCombinationRanges.has(key)) batchCombinationRanges.set(key, []);

@@ -213,6 +213,11 @@ export function PriceCategoriesPage() {
             ),
           },
           {
+            key: "channel",
+            label: "Channel",
+            render: (c) => c.channel ?? "—",
+          },
+          {
             key: "actions",
             label: "Actions",
             render: (c) => (
@@ -225,6 +230,7 @@ export function PriceCategoriesPage() {
                     setName(c.name)
                     setDescription(c.description ?? "")
                     setStatus(c.status)
+                    setChannel(c.channel)
                     setEditing(c)
                   }}
                 >
@@ -360,6 +366,19 @@ export function PriceCategoriesPage() {
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="ec-channel" className="text-sm font-medium">Channel</label>
+              <select
+                id="ec-channel"
+                value={channel ?? ""}
+                onChange={(e) => setChannel((e.target.value as "B2B" | "B2C") || null)}
+                className={inputCls}
+              >
+                <option value="">Unassigned (both)</option>
+                <option value="B2B">B2B (External Broker)</option>
+                <option value="B2C">B2C (In-House Retail)</option>
               </select>
             </div>
           </div>

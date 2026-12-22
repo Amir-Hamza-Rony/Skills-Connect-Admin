@@ -156,7 +156,7 @@ export function ReportsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Reports</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Revenue, collections, margin, pipeline · {finance.orders} orders · {finance.clients} clients
+            Revenue, collections, margin, pipeline · {finance.orders} orders · {finance.clients} clients with orders
           </p>
         </div>
         <Badge variant="success">Live data</Badge>
