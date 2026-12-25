@@ -41,8 +41,8 @@ canonical files above. Never delete owner files — archive them instead.
 - NEVER edit or delete real records. Create test data only with prefix
   `TEST-2026-12-20` and clean it up.
 - Keep baseline counts unchanged unless the task is approved data work:
-  Applications 962, Qualifications 192, RTOs 18, Agents 27, Users 13,
-  Applicants 894.
+  Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 13,
+  Applicants 895.
 - Rendered/runtime proof is required for UI/API claims; never PASS from code
   inspection alone.
 - Do one step at a time; stop and report if a step fails.

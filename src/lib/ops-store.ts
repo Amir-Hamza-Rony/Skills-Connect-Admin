@@ -181,6 +181,12 @@ export async function getOrder(id: string): Promise<Order | undefined> {
 export interface OrderPrerequisites {
   mappings: Array<{ qualificationId: string; rtoId: string }>
   routes: Array<{ qualificationId: string; rtoId: string; sourceAgentId: string }>
+  partners: Array<{
+    id: string
+    companyName: string
+    partnerCode: string | null
+    qualificationIds: string[]
+  }>
 }
 
 /** Active mapping/route pairs allowed by POST /api/orders for the create dialog. */
@@ -199,7 +205,8 @@ export async function createOrder(
     clientId: string
     qualificationId: string
     salesAgentId: string
-    sourceAgentId: string
+    sourceAgentId?: string
+    rplPartnerId?: string
     rtoId: string
     sellingPrice: number
     otherCost?: number

@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/badge"
 import { Dialog } from "@/components/dialog"
 import { clientDisplayName, listClients, listOrders, primaryPhone } from "@/lib/ops-store"
 import { listInvoices } from "@/lib/fin-store"
-import { listAgents, listQualifications, listRtos, listCertificateDeliveries, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
+import { listAgents, listQualifications, listRtos, listRtoPartners, listCertificateDeliveries, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
 import { safeString, unobject } from "@/lib/format"
-import type { Agent, Client, Invoice, Order, Qualification, Rto, CertificateDelivery } from "@/lib/types"
+import type { Agent, Client, Invoice, Order, Qualification, Rto, RtoPartner, CertificateDelivery } from "@/lib/types"
 
 interface Hit {
   kind: string
@@ -30,6 +30,7 @@ export function GlobalSearch() {
   const [invoices, setInvoices] = useState<Invoice[]>([])
   const [quals, setQuals] = useState<Qualification[]>([])
   const [rtos, setRtos] = useState<Rto[]>([])
+  const [partners, setPartners] = useState<RtoPartner[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
   const [certDeliveries, setCertDeliveries] = useState<CertificateDelivery[]>([])
   const [loading, setLoading] = useState(false)
@@ -43,7 +44,7 @@ export function GlobalSearch() {
     void (async () => {
       // Load each source independently: a 403 on one (e.g. /invoices for some
       // roles) must not reject the whole search or crash the dialog.
-      const [c, o, i, q, r, a, cd] = await Promise.allSettled([
+      const [c, o, i, q, r, a, cd, p] = await Promise.allSettled([
         listClients(),
         listOrders(),
         listInvoices(),
@@ -51,6 +52,7 @@ export function GlobalSearch() {
         listRtos(),
         listAgents(),
         listCertificateDeliveries(),
+        listRtoPartners(),
       ])
       if (cancelled) return
       const failed: string[] = []
@@ -66,6 +68,10 @@ export function GlobalSearch() {
       else failed.push("rtos")
       if (a.status === "fulfilled") setAgents(a.value ?? [])
       else failed.push("agents")
+      // RTO Partners are indexed when the role may list rpl-partners
+      // (`rplPartners.view`); for other roles the source is skipped without
+      // failing the whole search.
+      if (p.status === "fulfilled") setPartners(p.value ?? [])
       if (cd.status === "fulfilled") setCertDeliveries(cd.value ?? [])
       else failed.push("certificate deliveries")
       if (failed.length) setLoadError(`Some sources could not be searched: ${failed.join(", ")}.`)
@@ -156,6 +162,26 @@ export function GlobalSearch() {
         })
       }
     }
+    for (const pt of partners) {
+      const label = pt.companyName || pt.tradingName || "Unnamed partner"
+      const code = safeString(pt.partnerCode, "") || safeString(pt.legalName, "")
+      const haystack = [
+        label,
+        code,
+        safeString(pt.contactPerson, ""),
+        safeString(pt.emailAddress, ""),
+        safeString(pt.tradingName, ""),
+        safeString(pt.legalName, ""),
+      ].map(text).join(" ").toLowerCase()
+      if (haystack.includes(q)) {
+        out.push({
+          kind: "RTO Partner",
+          label,
+          sub: code || "—",
+          to: "/provider/rpl-partners",
+        })
+      }
+    }
     for (const ag of agents) {
       const name = agentLabel(ag)
       const contact = unobject(ag.contact, "")
@@ -181,7 +207,7 @@ export function GlobalSearch() {
       }
     }
     return out.slice(0, 12)
-  }, [query, clients, orders, invoices, quals, rtos, agents, certDeliveries])
+  }, [query, clients, orders, invoices, quals, rtos, partners, agents, certDeliveries])
 
   return (
     <>
@@ -193,14 +219,14 @@ export function GlobalSearch() {
         className="hidden h-9 items-center gap-2 rounded-lg border border-input bg-muted/50 px-3 text-sm text-muted-foreground outline-none hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring sm:inline-flex md:w-64"
       >
         <Search className="size-4 shrink-0" aria-hidden />
-        <span className="truncate">Search applicants, enrolments, RTOs, agents…</span>
+        <span className="truncate">Search applicants, enrolments, RTOs, partners…</span>
       </button>
       <Dialog open={open} onClose={() => setOpen(false)} title="Search">
         <input
           autoFocus
           value={query}
           onChange={(e) => setQuery(e.target.value)}
-          placeholder="Applicant, phone, invoice no., qualification code… (min 2 chars)"
+          placeholder="Applicant, phone, invoice no., qualification code, partner name… (min 2 chars)"
           aria-label="Search query"
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />

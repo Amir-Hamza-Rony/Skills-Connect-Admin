@@ -123,7 +123,7 @@ export function OrdersPage() {
   const [clientId, setClientId] = useState(searchParams.get("client") ?? "")
   const [qualificationId, setQualificationId] = useState("")
   const [salesAgentId, setSalesAgentId] = useState("")
-  const [sourceAgentId, setSourceAgentId] = useState("")
+  const [rplPartnerId, setRplPartnerId] = useState("")
   const [agentGroup, setAgentGroup] = useState<"inhouse" | "external">("inhouse")
   const [rtoId, setRtoId] = useState("")
   const [price, setPrice] = useState("")
@@ -248,12 +248,12 @@ export function OrdersPage() {
   }, [agents])
 
   const salesAgents = useMemo(() => agents.filter((a) => a.active), [agents])
-  const sources = useMemo(() => agents.filter((a) => a.type === "certificate_source" && a.active), [agents])
 
   // Prerequisite filtering (mirrors POST /api/orders): only offer RTOs with an
-  // active Qualification–RTO mapping and source agents with an active supplier
-  // route for the chosen qualification + RTO. Falls back to unfiltered options
-  // if the options endpoint did not load, letting the server return its error.
+  // active Qualification–RTO mapping, require an active supplier route for the
+  // chosen qualification + RTO (which also supplies the certificate source
+  // agent server-side), and offer RTO Partner companies from rpl_partners
+  // attached to the chosen qualification.
   const mappedRtoIds = useMemo(() => {
     if (!prereqs || !qualificationId) return null
     return new Set(
@@ -279,10 +279,16 @@ export function OrdersPage() {
     )
   }, [prereqs, qualificationId, rtoId])
 
-  const routeSources = useMemo(
-    () => sources.filter((a) => (routeSourceIds ? routeSourceIds.has(a.id) : true)),
-    [sources, routeSourceIds],
-  )
+  // RTO Partner options are partner companies from rpl_partners (not source
+  // agents/persons), gated on the active supplier route for qual + RTO and on
+  // the partner's attached qualifications.
+  const partnerOptions = useMemo(() => {
+    if (!prereqs || !qualificationId || !rtoId) return []
+    if (!routeSourceIds || routeSourceIds.size === 0) return []
+    return (prereqs.partners ?? []).filter(
+      (p) => p.qualificationIds.length === 0 || p.qualificationIds.includes(qualificationId),
+    )
+  }, [prereqs, qualificationId, rtoId, routeSourceIds])
 
   useEffect(() => {
     if (!prereqs) return
@@ -293,13 +299,10 @@ export function OrdersPage() {
 
   useEffect(() => {
     if (!prereqs) return
-    if (
-      sourceAgentId &&
-      (!qualificationId || !rtoId || !routeSourceIds || !routeSourceIds.has(sourceAgentId))
-    ) {
-      setSourceAgentId("")
+    if (rplPartnerId && !partnerOptions.some((p) => p.id === rplPartnerId)) {
+      setRplPartnerId("")
     }
-  }, [prereqs, qualificationId, rtoId, routeSourceIds, sourceAgentId])
+  }, [prereqs, partnerOptions, rplPartnerId])
 
   // Grouped agent options for the Sales Agent dropdown (A2). The source data
   // has no reliable In-House vs External marker (all agents share one type and
@@ -534,7 +537,7 @@ export function OrdersPage() {
     e.preventDefault()
     setError(null)
     const amount = Number(price)
-    if (!clientId || !qualificationId || !salesAgentId || !sourceAgentId || !rtoId) {
+    if (!clientId || !qualificationId || !salesAgentId || !rplPartnerId || !rtoId) {
       setError("Applicant, qualification, sales agent, RTO partner, and RTO are all required.")
       return
     }
@@ -548,7 +551,7 @@ export function OrdersPage() {
         clientId,
         qualificationId,
         salesAgentId,
-        sourceAgentId,
+        rplPartnerId,
         rtoId,
         sellingPrice: amount,
         otherCost: Number(otherCost) || 0,
@@ -942,26 +945,37 @@ export function OrdersPage() {
               />
             </div>
             <div className="space-y-1.5">
-              <label htmlFor="o-src" className="text-sm font-medium">RTO Partner</label>
+              <label htmlFor="o-partner" className="text-sm font-medium">RTO Partner</label>
               <SearchableSelect
-                id="o-src"
-                value={sourceAgentId}
-                options={routeSources.map((a) => ({ id: a.id, label: agentLabel(a) }))}
-                onChange={(v) => setSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+                id="o-partner"
+                value={rplPartnerId}
+                options={partnerOptions.map((p) => ({
+                  id: p.id,
+                  label: p.partnerCode ? `${p.companyName} (${p.partnerCode})` : p.companyName,
+                }))}
+                onChange={(v) => setRplPartnerId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                 placeholder={
                   prereqs && (!qualificationId || !rtoId)
                     ? "Select qualification and RTO first…"
-                    : prereqs && routeSources.length === 0
+                    : prereqs && routeSourceIds && routeSourceIds.size === 0
                       ? "No active supplier route"
-                      : "Select…"
+                      : prereqs && partnerOptions.length === 0
+                        ? "No RTO Partner for this qualification"
+                        : "Select RTO Partner…"
                 }
                 disabled={Boolean(prereqs) && (!qualificationId || !rtoId)}
               />
-              {prereqs && qualificationId && rtoId && routeSources.length === 0 && (
+              {prereqs && qualificationId && rtoId && routeSourceIds && routeSourceIds.size === 0 && (
                 <p role="status" className="text-xs text-destructive">
                   No active supplier route for this qualification and RTO.{" "}
                   <Link href="/pricing/pricing" className="underline text-primary">Create a supplier route</Link>{" "}
                   (it automatically activates the Qualification–RTO mapping).
+                </p>
+              )}
+              {prereqs && qualificationId && rtoId && routeSourceIds && routeSourceIds.size > 0 && partnerOptions.length === 0 && (
+                <p role="status" className="text-xs text-destructive">
+                  No active RTO Partner is attached to this qualification.{" "}
+                  <Link href="/provider/rpl-partners" className="underline text-primary">Manage RTO Partners</Link>.
                 </p>
               )}
             </div>

@@ -3,6 +3,73 @@
 Dated log of completed work and proof. Newest entries first. Update after every
 task (see `AGENTS.md`).
 
+## 2026-12-25 — FLINT 1.1 fix round (global search RTO Partners, finance div-in-p, B2C list count, supersede confirm, certificate delivery label)
+
+**Scope:** the 5 remaining defects (global search RTO Partners index; finance hydration div-in-p; B2C lists count/show with no misleading 0 while loading; supersede confirmation dialog; certificate issuance vs delivery label). Scope limited to these files: `src/components/global-search.tsx`, `src/lib/store.ts` (`listPriceLists` `all`), `src/views/price-lists.tsx`, `src/views/finance.tsx`, `src/views/qualifications.tsx`, `src/views/certificate-deliveries.tsx`. Passing areas (dashboard, applications, mapping, RTO Partner ATSR dialog, B2B, CRUD dialogs) not touched; no data created/edited/deleted (boss decision: no duplicate/test data deletion).
+
+**Work:**
+- `src/components/global-search.tsx`: loads RTO Partners via `listRtoPartners()` (skipped silently when the role lacks `rplPartners.view`); partner hits match company/trading/legal name, partner code, contact person, email; hit kind `RTO Partner`, target `/provider/rpl-partners`.
+- `src/lib/store.ts`: `listPriceLists` gained `all: true` (fetches every page; endpoint single-page cap is 200); `src/views/price-lists.tsx` calls it, so the B2C page sees all lists (69 B2C) instead of the first page (all B2B → looked like 0). Loading skeleton now states "Loading B2C price lists…".
+- `src/views/finance.tsx`: `<p><InvoiceBadge/QBBadge/></p>` in the invoice/payment View dialogs → `<div>…</div>` (Badge renders a div; `<div>` inside `<p>` is invalid HTML and caused the hydration console error). Same pattern in the certificate delivery View dialog status fixed in `src/views/certificate-deliveries.tsx`.
+- `src/views/qualifications.tsx`: Supersede now opens a ConfirmDialog; Confirm runs the existing `toggleStatus` update; Activate unchanged.
+- `src/views/certificate-deliveries.tsx`: when there are no delivery records, an explicit note: "No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use “Record Delivery” to create a Pending delivery for an enrolment."
+
+**Rendered proof (Chrome/CDP, 980x900, port 3001, dev server hot-reloaded):**
+- Search "ATSR": hits `["ATSR RTO-MY19FSZF RTO Partner"]` (before: "No matches.").
+- Finance invoice View: no `cannot be a descendant of <p>` console error (before: present), `p div` count 0 (before: 2), dialog text still `Status Void · QuickBooks Not Synced`.
+- `/pricing/lists`: subtitle `… · 69 lists`, 69 table rows (before: `0 lists`, 0 rows).
+- `/provider/qualifications`: clicking Supersede on a current qualification (VQ001) opened dialog `Supersede qualification / Mark qualification "VQ001" as superseded? …` with Cancel/Supersede; Cancel closed it and VQ001 remained `current`.
+- `/certificate-deliveries`: callout `No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use "Record Delivery" to create a Pending delivery for an enrolment.`
+- Regressions: `/dashboard/b2b-agent` 60 rows; `/pricing/lists/b2b` 50 rows (unchanged); `/partner/external-agents` no "External Agent Tiers".
+
+**Validation:** `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0. Baseline counts unchanged (see counts section).
+
+**Counts (live API):** Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (live; docs baseline 13), Applicants 895; price lists 129 (69 B2C + 60 B2B), certificates 24, certificate deliveries 0. No `TEST-2026-12-20` markers; no data changes.
+
+**Decision (D-023):** certificate issuance does NOT auto-create a Pending delivery record; the Certificate Deliveries view labels this explicitly (owner decision: no duplicate/test data creation or deletion).
+
+## 2026-12-25 — FLINT 1.1 (RTO Partner company fix: rpl_partners, not source agents/persons)
+
+**Scope:** New Application RTO Partner dropdown must show partner companies from `rpl_partners` (ATSR) instead of source agents/persons, while preserving mapping gates, active supplier route / `sourceAgentId` / `supplierCostSnapshot`, saved `rplPartnerId` proof, B2B, and prior Flint 1.1 UI fixes. Port 3001 only; no commit/push/deploy.
+
+**Work:**
+- `src/app/api/orders/options/route.ts`: added active `rpl_partners` query projecting `companyName`, `legalName`, `tradingName`, `partnerCode`, `qualificationIds`; returns `partners` (`id`, `companyName`, `partnerCode`, non-dangling `qualificationIds`) alongside unchanged `mappings` and `routes`. `withAuth("orders.manage")` unchanged (does not require `rplPartners.view`).
+- `src/views/orders.tsx`, `src/lib/ops-store.ts`: replaced `sourceAgentId`/`routeSources` binding of the New Application "RTO Partner" control with `rplPartnerId`/`partnerOptions` (`o-partner`), gated on the active supplier route for qual+RTO and the partner's `qualificationIds`; `createOrder` accepts `rplPartnerId`.
+- `src/app/api/orders/route.ts`: `sourceAgentId` optional when `rplPartnerId` is supplied; active supplier route resolved for qual+RTO (and `sourceAgentId` when given), server-side `sourceAgentId` derived from that route, `supplierCostSnapshot` still from route `wholesaleCost`; list responses include `rplPartnerId`. `src/app/api/orders/[id]/route.ts`: single-order GET includes `rplPartnerId`.
+
+**API + DB proof:** `/api/orders/options` → `mappings: 107`, `routes: 103`, `partners: [{ id: 6b2cce616feb00da7d45af94, companyName: ATSR, partnerCode: RTO-MY19FSZF, qualificationIds: 18 }]`. `TEST-2026-12-20` `POST /api/orders` with `rplPartnerId` only → 201; `GET /api/orders/<id>` and DB readback → `rplPartnerId=6b2cce616feb00da7d45af94`, `sourceAgentId=6b07304871393ead23c85331` (route-resolved), `supplierCostSnapshot=4000`, `supplierRouteId=6b2e6eafc5b56f2ce72609a1`; `DELETE /api/orders/<id>` → 200 and its auto-created certificate deleted.
+
+**Rendered proof (Chrome/CDP, viewport 980x900, port 3001):** `/orders` → New Application → `AUR30620` → Issuing RTO `Advanced Training Academy Pty Ltd (45935)` → RTO Partner options `["ATSR (RTO-MY19FSZF)"]`, selected `ATSR (RTO-MY19FSZF)`; `showsPerson: false` (`Joseph Taouk (CEO)` not present). Regressions: `/dashboard/b2b-agent` 60 qualifications / 103 routes / 60 rows; `/pricing/lists/b2b`, `/partner/external-agents` (no External Agent Tiers tab), `/certificate-deliveries` (no crash). Screenshot: `C:\Users\amirh\AppData\Local\Temp\opencode\flint_partner_fixed.png`.
+
+**Validation:** `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0; `/api/health` → 200 `db:connected`.
+
+**Counts & cleanup (live API / DB):** Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (docs baseline 13), Applicants 895; certificates 24, mappings 411 (107 active), routes 103, price_lists 129 (60 B2B + 69 B2C), rpl_partners 1. No `TEST-2026-12-20` markers in any collection. No commit/push/deploy.
+
+## 2026-12-25 — FLINT 1.1 (seed, B2B mapped quals, searchable Provider, tab/scripts/docs cleanup, certificates null fix)
+
+**Scope:** the 5 remaining Flint 1.1 items on port 3001, with rendered/runtime proof, validation, counts, and cleanup. No commit/push/deploy.
+
+**Work:**
+- Additive seed derived strictly from existing records (`qualification-rto-mappings`, `supplier-routes`, `price_lists`): 104 active mappings, 103 active supplier routes (valid qual+rto+source triples), 60 B2B price lists with `wholesaleCost` from route (falling back to real B2C `price_lists` max amount where `supplierCostSnapshot` was 0). Direct order `rtoId` values had 0 overlap with `rtos`, so qualifying mappings were joined with order-observed qualifications and the order-observed valid `sourceAgentId`. No existing business record edited/deleted. Totals: mappings 411 (107 active), routes 103, price_lists 129 (60 B2B, 69 B2C).
+- `src/app/api/b2b/qualifications-prices/route.ts`: returns only mapped qualifications with active, referentially valid supplier routes and their `wholesaleCost`.
+- `src/views/qualifications.tsx`: both Price Entry Provider `<select>` controls replaced with `SearchableSelect`; removed "External Agent Tiers" tab from `src/app/(app)/partner/external-agents/page.tsx` (legacy tiers route still resolves).
+- Deleted 15 `scripts/zz_*` temporary scripts; fixed docs drift 192→191 Qualifications and 894→895 Applicants in `AGENTS.md`, `docs/RULES.md`, `docs/VERIFY.md`.
+- Added `src/app/api/certificates/route.ts` (`GET { items, total }` scoped by `checkOrderAccess` for non-admins, `POST` to create certificate); made `certs?.items` null-safe in `src/views/certificate-deliveries.tsx` and `src/app/applicant/certificate/page.tsx`, resolving the null dereference from the old 404 HTML response.
+
+**Rendered proof (Chrome/CDP, viewport 980x900, port 3001):**
+- `/enrolments` → New Application dialog: selected `AUR30620` → 2 Issuing RTOs (`Advanced Training Academy Pty Ltd (45935)`, `AVM Skills Institute (46359)`) → RTO Partner dropdown listed and selected `Joseph Taouk (CEO)`; dialog showed `RTO Partner` populated.
+- `/dashboard/b2b-agent`: `Qualifications Available 60`, `Total Price Routes 103`, `Active Qualifications 60`, `RTOs Supplying 14`, 60 table rows with wholesale prices (e.g. `AUR30620 ... 4000 AVM Skills Institute 4000 Advanced Training Academy Pty Ltd`).
+- `/pricing/lists/b2b`: rendered `50 B2B lists` on page 1 with `B2B — External Wholesale` amounts.
+- `/provider/qualifications` → Add qualification → + Add Price Entry → Provider Type `RTO_PARTNER` → Provider dropdown: native `<select>` gone, `Search…` input visible, 18 RTO options before filtering, `ATSR (ATSR)` matched on typing `ATSR`.
+- `/partner/external-agents`: no `External Agent Tiers` tab.
+- `/certificate-deliveries`: rendered without null crash; `/api/certificates` → 200, `{ items: 24, total: 24 }`.
+
+**Saved proof + cleanup:** `TEST-2026-12-20` order created via `POST /api/orders` using a valid route and real `rplPartnerId` (`6b2cce616feb00da7d45af94`, ATSR) → 201; DB readback confirmed `sourceAgentId=6b07304871393ead23c85331`, `rplPartnerId` matched, `supplierCostSnapshot=4000`; `DELETE /api/orders/<id>` → 200; its auto-created test certificate also deleted. No `TEST-2026-12-20` notes remain in any collection.
+
+**Validation (after final code edit):** `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0; `/api/health` → 200 `db:connected`.
+
+**Final counts (live API / DB):** Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (docs baseline 13 — owner baseline unchanged), Applicants 895, certificates 24, mappings 411 (107 active), routes 103, price_lists 129 (60 B2B), rpl_partners 1.
+
 ## 2026-12-25 — SKILLS-CONNECT COMPANY TASKS (labels, options referential integrity, B2C/B2B price lists, dropdown truncation)
 
 **Scope:** the 5 SKILLS-CONNECT COMPANY TASKS (New Application RTO Partner; qualification label format; Issuing RTO data via mapping lookup fix; In-House vs External price lists; dropdown truncation).
