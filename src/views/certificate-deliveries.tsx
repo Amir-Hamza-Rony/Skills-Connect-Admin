@@ -68,9 +68,9 @@ export function CertificateDeliveriesPage() {
       ])
       setRows(deliveries)
       // Load certificate files for each order
-      const certs = await api.get<{ items: any[] }>("/certificates")
-      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
-      for (const c of certs.items ?? []) {
+      const certs = await api.get<{ items: any[] } | null>("/certificates")
+      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
+      for (const c of certs?.items ?? []) {
         if (c.orderId) {
           certMap[c.orderId] = { id: c.id, fileName: c.file?.fileName ?? "certificate.pdf", status: c.status }
         }
@@ -176,8 +176,8 @@ export function CertificateDeliveriesPage() {
     setUploadingCert(delivery.id)
     try {
       // First get the certificate record for this order
-      const certs = await api.get<{ items: any[] }>(`/certificates?orderId=${delivery.orderId}`)
-      let certId = certs.items?.[0]?.id
+      const certs = await api.get<{ items: any[] } | null>(`/certificates?orderId=${delivery.orderId}`)
+      let certId = certs?.items?.[0]?.id
       if (!certId) {
         // Create a certificate record if none exists
         const created = await api.post<{ certificate: { id: string } }>("/certificates", { orderId: delivery.orderId })
@@ -189,9 +189,9 @@ export function CertificateDeliveriesPage() {
       await api.post(`/certificates/${certId}/upload`, uploadForm, { anonymous: true })
       alert("Certificate uploaded successfully")
       // Refresh certificate files
-      const updatedCerts = await api.get<{ items: any[] }>("/certificates")
-      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
-      for (const c of updatedCerts.items ?? []) {
+      const updatedCerts = await api.get<{ items: any[] } | null>("/certificates")
+      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
+      for (const c of updatedCerts?.items ?? []) {
         if (c.orderId) {
           certMap[c.orderId] = { id: c.id, fileName: c.file?.fileName ?? "certificate.pdf", status: c.status }
         }
@@ -576,8 +576,8 @@ function CertificateFileActions({ orderId, certificateFiles, onFilesUpdate }: { 
     setUploading(true)
     setError(null)
     try {
-      const certs = await api.get<{ items: any[] }>(`/certificates?orderId=${orderId}`)
-      let certId = certs.items?.[0]?.id
+      const certs = await api.get<{ items: any[] } | null>(`/certificates?orderId=${orderId}`)
+      let certId = certs?.items?.[0]?.id
       if (!certId) {
         const created = await api.post<{ certificate: { id: string } }>("/certificates", { orderId })
         certId = created.certificate.id
@@ -586,9 +586,9 @@ function CertificateFileActions({ orderId, certificateFiles, onFilesUpdate }: { 
       uploadForm.append("file", file)
       await api.post(`/certificates/${certId}/upload`, uploadForm, { anonymous: true })
       alert("Certificate uploaded successfully")
-      const updatedCerts = await api.get<{ items: any[] }>("/certificates")
-      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
-      for (const c of updatedCerts.items ?? []) {
+      const updatedCerts = await api.get<{ items: any[] } | null>("/certificates")
+      const certMap: Record<string, { id: string; fileName: string; status: string }> = {}
+      for (const c of updatedCerts?.items ?? []) {
         if (c.orderId) {
           certMap[c.orderId] = { id: c.id, fileName: c.file?.fileName ?? "certificate.pdf", status: c.status }
         }

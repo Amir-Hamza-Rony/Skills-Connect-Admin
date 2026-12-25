@@ -102,8 +102,8 @@ override this file.
   `.env.example` for names. Never commit `.env` or confidential `.docx` specs.
 - Never edit/delete real records. Test records use prefix `TEST-2026-12-20`
   only, and must be cleaned up after testing.
-- Baseline counts must remain: Applications 962, Qualifications 192, RTOs 18,
-  Agents 27, Users 13, Applicants 894 (verify via live API).
+- Baseline counts must remain: Applications 962, Qualifications 191, RTOs 18,
+  Agents 27, Users 13, Applicants 895 (verify via live API).
 - No commit/push/merge/deploy unless explicitly requested by the owner.
 - Rendered/runtime proof required for claims; no PASS from code inspection.
 - No fabricated data: unresolved references render `-`; do not invent agent

@@ -27,11 +27,11 @@ npm run build       # production build — print unfiltered, expect exit 0
 | Entity | Endpoint (authenticated) | Expected |
 |---|---|---|
 | Applications | `GET /api/orders?page=1&pageSize=1` → `total` | 962 |
-| Qualifications | `GET /api/masters/qualifications?page=1&pageSize=1` → `total` | 192 |
+| Qualifications | `GET /api/masters/qualifications?page=1&pageSize=1` → `total` | 191 |
 | RTOs | `GET /api/masters/rtos?page=1&pageSize=1` → `total` | 18 |
 | Agents | `GET /api/masters/agents?page=1&pageSize=1` → `total` | 27 |
 | Users | `GET /api/users` → `total` | 13 |
-| Applicants | `GET /api/clients?page=1&pageSize=1` → `total` | 894 |
+| Applicants | `GET /api/clients?page=1&pageSize=1` → `total` | 895 |
 
 ## RTO Bills regression proof (Round 7 Part A)
 

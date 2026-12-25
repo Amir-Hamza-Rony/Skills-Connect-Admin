@@ -67,7 +67,7 @@ export default function CertificatePage() {
     void (async () => {
       try {
         setLoading(true)
-        const data = await api.get<{ items: any[] }>(`/certificates?clientId=${user?.id}`)
+        const data = await api.get<{ items: any[] } | null>(`/certificates?clientId=${user?.id}`)
         const cert = (data?.items ?? [])[0] ?? null
         if (!cancelled) setCertificate(cert)
       } catch {
