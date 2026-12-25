@@ -3,6 +3,31 @@
 Dated log of completed work and proof. Newest entries first. Update after every
 task (see `AGENTS.md`).
 
+## 2026-12-25 — FLINT 1.1 (seed, B2B mapped quals, searchable Provider, tab/scripts/docs cleanup, certificates null fix)
+
+**Scope:** the 5 remaining Flint 1.1 items on port 3001, with rendered/runtime proof, validation, counts, and cleanup. No commit/push/deploy.
+
+**Work:**
+- Additive seed derived strictly from existing records (`qualification-rto-mappings`, `supplier-routes`, `price_lists`): 104 active mappings, 103 active supplier routes (valid qual+rto+source triples), 60 B2B price lists with `wholesaleCost` from route (falling back to real B2C `price_lists` max amount where `supplierCostSnapshot` was 0). Direct order `rtoId` values had 0 overlap with `rtos`, so qualifying mappings were joined with order-observed qualifications and the order-observed valid `sourceAgentId`. No existing business record edited/deleted. Totals: mappings 411 (107 active), routes 103, price_lists 129 (60 B2B, 69 B2C).
+- `src/app/api/b2b/qualifications-prices/route.ts`: returns only mapped qualifications with active, referentially valid supplier routes and their `wholesaleCost`.
+- `src/views/qualifications.tsx`: both Price Entry Provider `<select>` controls replaced with `SearchableSelect`; removed "External Agent Tiers" tab from `src/app/(app)/partner/external-agents/page.tsx` (legacy tiers route still resolves).
+- Deleted 15 `scripts/zz_*` temporary scripts; fixed docs drift 192→191 Qualifications and 894→895 Applicants in `AGENTS.md`, `docs/RULES.md`, `docs/VERIFY.md`.
+- Added `src/app/api/certificates/route.ts` (`GET { items, total }` scoped by `checkOrderAccess` for non-admins, `POST` to create certificate); made `certs?.items` null-safe in `src/views/certificate-deliveries.tsx` and `src/app/applicant/certificate/page.tsx`, resolving the null dereference from the old 404 HTML response.
+
+**Rendered proof (Chrome/CDP, viewport 980x900, port 3001):**
+- `/enrolments` → New Application dialog: selected `AUR30620` → 2 Issuing RTOs (`Advanced Training Academy Pty Ltd (45935)`, `AVM Skills Institute (46359)`) → RTO Partner dropdown listed and selected `Joseph Taouk (CEO)`; dialog showed `RTO Partner` populated.
+- `/dashboard/b2b-agent`: `Qualifications Available 60`, `Total Price Routes 103`, `Active Qualifications 60`, `RTOs Supplying 14`, 60 table rows with wholesale prices (e.g. `AUR30620 ... 4000 AVM Skills Institute 4000 Advanced Training Academy Pty Ltd`).
+- `/pricing/lists/b2b`: rendered `50 B2B lists` on page 1 with `B2B — External Wholesale` amounts.
+- `/provider/qualifications` → Add qualification → + Add Price Entry → Provider Type `RTO_PARTNER` → Provider dropdown: native `<select>` gone, `Search…` input visible, 18 RTO options before filtering, `ATSR (ATSR)` matched on typing `ATSR`.
+- `/partner/external-agents`: no `External Agent Tiers` tab.
+- `/certificate-deliveries`: rendered without null crash; `/api/certificates` → 200, `{ items: 24, total: 24 }`.
+
+**Saved proof + cleanup:** `TEST-2026-12-20` order created via `POST /api/orders` using a valid route and real `rplPartnerId` (`6b2cce616feb00da7d45af94`, ATSR) → 201; DB readback confirmed `sourceAgentId=6b07304871393ead23c85331`, `rplPartnerId` matched, `supplierCostSnapshot=4000`; `DELETE /api/orders/<id>` → 200; its auto-created test certificate also deleted. No `TEST-2026-12-20` notes remain in any collection.
+
+**Validation (after final code edit):** `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0; `/api/health` → 200 `db:connected`.
+
+**Final counts (live API / DB):** Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (docs baseline 13 — owner baseline unchanged), Applicants 895, certificates 24, mappings 411 (107 active), routes 103, price_lists 129 (60 B2B), rpl_partners 1.
+
 ## 2026-12-25 — SKILLS-CONNECT COMPANY TASKS (labels, options referential integrity, B2C/B2B price lists, dropdown truncation)
 
 **Scope:** the 5 SKILLS-CONNECT COMPANY TASKS (New Application RTO Partner; qualification label format; Issuing RTO data via mapping lookup fix; In-House vs External price lists; dropdown truncation).

@@ -2,6 +2,16 @@
 
 Branch: `main` (working tree holds uncommitted changes; AGENTS.md says rony-dev but the UI changes live on `main`). Port 3001 only; 3000 untouched. No commit/push/deploy. TEST-2026-12-20 prefix only; all test records deleted. Baseline 962/191/18/27/13/895 (live API; recorded text says 894 for Applicants) restored and verified live on 3001.
 
+## 2026-12-25 — FLINT 1.1 (seed mappings/routes/RTO Partner, B2B mapped quals, searchable Provider, tab/scripts/docs cleanup, certificates null fix) — DONE
+
+- [x] Additive seed from existing real records: 104 active mappings (107 active total), 103 active supplier routes (valid qual+rto+source triples), 60 B2B price lists; no existing business record edited or deleted. Live `/api/orders/options`: 107 mappings, 103 routes.
+- [x] RTO Partner populated/selectable/saved proof: New Application dialog qual `AUR30620` → 2 Issuing RTOs → RTO Partner `Joseph Taouk (CEO)`; `TEST-2026-12-20` order saved real `rplPartnerId` (ATSR) + `sourceAgentId` + `supplierCostSnapshot: 4000`, then deleted.
+- [x] B2B lists show visible mapped qualifications from `wholesaleCost`: `GET /api/b2b/qualifications-prices` → 60 mapped qualifications, 103 routes, 14 supplying RTOs; rendered `/dashboard/b2b-agent` shows 60 qualifying rows.
+- [x] Provider dropdown search (`SearchableSelect`) in both Price Entry forms of `src/views/qualifications.tsx`; removed "External Agent Tiers" tab from `/partner/external-agents` (legacy `/partner/external-agents/tiers` still resolves).
+- [x] Removed all 15 `scripts/zz_*` files; fixed docs baseline count drift 192→191 Qualifications, 894→895 Applicants in `AGENTS.md`, `docs/RULES.md`, `docs/VERIFY.md`.
+- [x] Certificates null bug fix: added `GET/POST /api/certificates` returning `{ items, total }` and null-safe `certs?.items` in `src/views/certificate-deliveries.tsx` and `src/app/applicant/certificate/page.tsx`.
+- [x] Rendered proof at 980px on port 3001 + validation (`typecheck`, `lint`, `test` 37/436, `build` all exit 0); baseline counts verified, test records cleaned up, no commit/push/deploy.
+
 ## 2026-12-25 — SKILLS-CONNECT COMPANY TASKS (New Application qualification labels, options referential integrity, B2C/B2B price lists, dropdown truncation) — DONE
 
 - [x] New Application qualification label "Display Name (CODE)" (title first, then code) in options+selected: `src/views/orders.tsx` (`newApplicationQualLabel`) and `src/app/(app)/applications/new/page.tsx`
@@ -11,7 +21,7 @@ Branch: `main` (working tree holds uncommitted changes; AGENTS.md says rony-dev 
 - [x] Channel visibility on `GET /api/masters/price-lists` and `GET /api/masters/price-categories`: B2C only for roles with `canViewPriceAndRevenue`, B2B only for roles with `canViewB2BWholesale` (server-side; ADMIN sees 103 total, SALES_BDC+pricing.manage sees 102 B2C only, B2B_AGENT+pricing.manage sees 1 B2B only, CANDIDATE+pricing.manage sees 0)
 - [x] SearchableSelect dropdown option rows and single-select trigger no longer truncate (min-w-0 flex-1 + block break-words)
 - [x] Test audit leftovers (TEST-2026-12-20) removed; no TEST strings remain in any collection
-- [ ] Rendered proof at 980px (not captured; browser login automation blocked this session; all other claims are API-verified)
+- [x] Rendered proof at 980px (captured in the 2026-12-25 Flint 1.1 round below and in `PROGRESS.md`)
 
 ## 2026-12-23 — SKILLS-CONNECT 9-GATE FIX — DONE
 

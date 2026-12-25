@@ -16,6 +16,19 @@
 - Cleanup: 91 test-prefixed (`TEST-2026-12-20`) audit log entries removed; no TEST strings remain in any collection.
 - Rendered proof at 980px: not captured in this session (browser login automation blocked); all other claims above are API-verified.
 - Validation: `npm run typecheck`, `npm run lint`, `npm test` (37 files / 436 tests), `npm run build` all exit 0.
+- 980px rendered proof captured in the subsequent Flint 1.1 round (see section below); the previously unverified rendered-proof item is now closed.
+
+## 2026-12-25 — FLINT 1.1 (additive seed, B2B mapped quals, searchable Provider, tabs/scripts/docs cleanup, certificates null fix)
+
+- Additive seed derived strictly from existing real records (no edits/deletes to existing business docs): 104 active `qualification-rto-mappings` (105 valid pairs with order-observed qualifications; 3 already active), 103 active `supplier-routes` (valid qual+rto+source triples with real price evidence; source agent `Joseph Taouk (CEO)`), and 60 B2B `price_lists` (amount = route `wholesaleCost`, AUD). Direct order `rtoId` values do not intersect `rtos` (0 direct valid pairs/triples); seeding therefore combined existing valid mapping pairs with order-observed qualifications and source agents. Live `/api/orders/options`: 107 mappings, 103 routes.
+- `GET /api/b2b/qualifications-prices` now returns only mapped qualifications with active, referentially valid supplier routes and their `wholesaleCost` (60 qualifications, 103 routes, 14 supplying RTOs); unmapped qualifications are excluded.
+- RTO Partner populated/selectable/saved proof: New Application dialog selects `AUR30620` → 2 Issuing RTOs → RTO Partner `Joseph Taouk (CEO)`; a `TEST-2026-12-20` order saved `sourceAgentId=6b07304871393ead23c85331` plus real `rplPartnerId=6b2cce616feb00da7d45af94` (ATSR) and `supplierCostSnapshot=4000`; test order and its auto-created certificate were deleted.
+- `src/views/qualifications.tsx`: both Price Entry Provider `<select>` controls replaced with `SearchableSelect` (search box + wrapping labels); rendered proof shows 18 RTO options and searchable `ATSR (ATSR)` under RTO Partner type, with native Provider select gone.
+- Removed "External Agent Tiers" tab from `/partner/external-agents`; legacy `/partner/external-agents/tiers` route still resolves.
+- Deleted all 15 `scripts/zz_*` temporary scripts; fixed docs baseline drift 192→191 Qualifications and 894→895 Applicants in `AGENTS.md`, `docs/RULES.md`, `docs/VERIFY.md`.
+- Added `GET/POST /api/certificates` (order-scoped list returning `{ items, total }`, metadata only; non-admin requires parent order access) and null-safe `certs?.items` in `src/views/certificate-deliveries.tsx` and `src/app/applicant/certificate/page.tsx`, fixing the certificates null dereference caused by 404 HTML.
+- Rendered proof at 980px on port 3001: `/enrolments` New Application RTO Partner populated/selectable; `/dashboard/b2b-agent` 60 mapped quals / 103 routes / 60 rows with wholesale costs; `/pricing/lists/b2b` 50 B2B lists on page 1; `/provider/qualifications` searchable Provider dropdown; `/partner/external-agents` no "External Agent Tiers" tab; `/certificate-deliveries` renders without crash.
+- Baseline counts (live API): Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (docs baseline 13), Applicants 895; certificates 24. Validation: `npm run typecheck`, `npm run lint`, `npm test` (37 files / 436 tests), `npm run build` all exit 0. No commit/push/deploy.
 
 ## 2026-12-23 — SKILLS-CONNECT 9-GATE FIX (functional/Super VL visual)
 

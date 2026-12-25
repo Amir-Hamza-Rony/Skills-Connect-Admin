@@ -843,10 +843,21 @@ export function QualificationsPage() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-medium">Provider</label>
-                      <select
+                      <SearchableSelect
                         value={entry.providerId}
-                        onChange={(e) => {
-                          const pid = e.target.value
+                        options={
+                          entry.providerType === "RTO"
+                            ? allRtos.map((r) => ({
+                                id: r.id,
+                                label: `${safeString(r.tradingName, "—")} (${safeString(r.rtoCode, "—")})`,
+                              }))
+                            : allRtoPartners.map((p) => ({
+                                id: p.id,
+                                label: `${p.companyName} (${p.tradingName ?? "—"})`,
+                              }))
+                        }
+                        onChange={(v) => {
+                          const pid = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
                           updatePriceEntry(idx, "providerId", pid)
                           if (entry.providerType === "RTO") {
                             const r = allRtos.find((x) => x.id === pid)
@@ -856,21 +867,9 @@ export function QualificationsPage() {
                             if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
                           }
                         }}
-                        className={inputCls}
-                      >
-                        <option value="">Select provider...</option>
-                        {entry.providerType === "RTO"
-                          ? allRtos.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {safeString(r.tradingName, "—")} ({safeString(r.rtoCode, "—")})
-                              </option>
-                            ))
-                          : allRtoPartners.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.companyName} ({p.tradingName ?? "—"})
-                              </option>
-                            ))}
-                      </select>
+                        placeholder="Select provider…"
+                        emptyMessage="No providers match your search"
+                      />
                     </div>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-4">
@@ -1159,10 +1158,21 @@ export function QualificationsPage() {
                     </div>
                     <div className="space-y-1">
                       <label className="text-xs font-medium">Provider</label>
-                      <select
+                      <SearchableSelect
                         value={entry.providerId}
-                        onChange={(e) => {
-                          const pid = e.target.value
+                        options={
+                          entry.providerType === "RTO"
+                            ? allRtos.map((r) => ({
+                                id: r.id,
+                                label: `${safeString(r.tradingName, "—")} (${safeString(r.rtoCode, "—")})`,
+                              }))
+                            : allRtoPartners.map((p) => ({
+                                id: p.id,
+                                label: `${p.companyName} (${p.tradingName ?? "—"})`,
+                              }))
+                        }
+                        onChange={(v) => {
+                          const pid = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
                           updatePriceEntry(idx, "providerId", pid)
                           if (entry.providerType === "RTO") {
                             const r = allRtos.find((x) => x.id === pid)
@@ -1172,21 +1182,9 @@ export function QualificationsPage() {
                             if (p) updatePriceEntry(idx, "providerName", `${p.companyName} (${p.tradingName ?? "—"})`)
                           }
                         }}
-                        className={inputCls}
-                      >
-                        <option value="">Select provider...</option>
-                        {entry.providerType === "RTO"
-                          ? allRtos.map((r) => (
-                              <option key={r.id} value={r.id}>
-                                {safeString(r.tradingName, "—")} ({safeString(r.rtoCode, "—")})
-                              </option>
-                            ))
-                          : allRtoPartners.map((p) => (
-                              <option key={p.id} value={p.id}>
-                                {p.companyName} ({p.tradingName ?? "—"})
-                              </option>
-                            ))}
-                      </select>
+                        placeholder="Select provider…"
+                        emptyMessage="No providers match your search"
+                      />
                     </div>
                   </div>
                   <div className="grid gap-2 sm:grid-cols-4">

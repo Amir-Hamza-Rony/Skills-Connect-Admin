@@ -2,6 +2,13 @@
 
 Durable decisions, newest first. Update only when a decision changes.
 
+## D-021 — Flint 1.1 additive seed derivation, B2B mapped-qualification visibility, certificates endpoint access (2026-12-25)
+
+- Existing order `rtoId` values have zero overlap with `rtos`, so no direct order-derived qual+rto pairs/triples are referentially valid. Seeding is additive from real records only: valid `qualification-rto-mappings` pairs whose qualification appears in orders (104 inserted, 107 active total), valid qual+rto+`sourceAgentId` triples using the order-observed valid source agent `Joseph Taouk (CEO)` (103 supplier routes), and 60 B2B `price_lists` whose amount is the route `wholesaleCost` (from real `supplierCostSnapshot`, falling back to the real B2C `price_lists` max amount when snapshot = 0). No existing business record is edited or deleted.
+- B2B qualification pricing lists only mapped qualifications with active, referentially valid supplier routes (`GET /api/b2b/qualifications-prices`), surfacing per-route `wholesaleCost`.
+- `GET /api/certificates` returns `{ items, total }` (metadata only) and enforces `checkOrderAccess` for non-admin roles; SUPER_ADMIN/ADMIN may list all certificates because the 24 existing certificate `orderId` values do not resolve to `orders` documents. The 404 HTML previously returned by an absent index route caused the `certs?.items` null dereference in `/certificate-deliveries` and `/applicant/certificate`; both call sites are now null-safe.
+- Provider `<select>` controls in `src/views/qualifications.tsx` use `SearchableSelect`; the "External Agent Tiers" tab is removed from `/partner/external-agents` while its legacy route still resolves.
+
 ## D-020 — New Application qualification label format, options endpoint referential integrity, B2C/B2B price list seeding, dropdown truncation (2026-12-25)
 
 - New Application qualification labels use "Display Name (CODE)" (title first, then code) in `src/views/orders.tsx` and `src/app/(app)/applications/new/page.tsx`, for dropdown options and the selected value.
