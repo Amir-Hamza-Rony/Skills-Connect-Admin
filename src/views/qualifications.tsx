@@ -107,6 +107,7 @@ export function QualificationsPage() {
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deleteQualTarget, setDeleteQualTarget] = useState<Qualification | null>(null)
+  const [supersedeTarget, setSupersedeTarget] = useState<Qualification | null>(null)
   const [deleteScopeId, setDeleteScopeId] = useState<string | null>(null)
   const [providerDetail, setProviderDetail] = useState<QualificationPriceEntry | null>(null)
   // Reference data
@@ -345,7 +346,7 @@ export function QualificationsPage() {
     }
   }
 
-  async function toggleStatus(q: Qualification) {
+  async function toggleStatus(q: Qualification): Promise<Qualification | null> {
     setError(null)
     setSaving(true)
     try {
@@ -356,11 +357,31 @@ export function QualificationsPage() {
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
       if (viewing?.id === q.id) setViewing(updated)
+      return updated
     } catch (err: any) {
       setError(err?.message ?? "Failed to update qualification status.")
+      return null
     } finally {
       setSaving(false)
     }
+  }
+
+  // Supersede is confirmed first (the qualification stops being current for
+  // new assignments); Activate stays immediate (re-activation).
+  function onStatusToggle(q: Qualification) {
+    if (q.status === "current") {
+      setSupersedeTarget(q)
+      return
+    }
+    void toggleStatus(q)
+  }
+
+  async function confirmSupersede() {
+    const q = supersedeTarget
+    setSupersedeTarget(null)
+    if (!q) return
+    const updated = await toggleStatus(q)
+    if (updated) addToast({ title: "Qualification superseded", variant: "success" })
   }
 
   function deleteQual(q: Qualification) {
@@ -693,7 +714,7 @@ export function QualificationsPage() {
                     <Button
                       size="sm"
                       variant="outline"
-                      onClick={() => toggleStatus(q)}
+                      onClick={() => onStatusToggle(q)}
                     >
                       {q.status === "current" ? "Supersede" : "Activate"}
                     </Button>
@@ -1717,6 +1738,24 @@ export function QualificationsPage() {
         }
         confirmLabel="Delete qualification"
         variant="destructive"
+        loading={saving}
+      />
+
+      <ConfirmDialog
+        open={supersedeTarget !== null}
+        onClose={() => {
+          if (saving) return
+          setSupersedeTarget(null)
+        }}
+        onConfirm={confirmSupersede}
+        title="Supersede qualification"
+        description={
+          supersedeTarget
+            ? `Mark qualification "${safeString(supersedeTarget.code, "—")}" as superseded? It will no longer be current for new assignments. Existing records are unaffected.`
+            : undefined
+        }
+        confirmLabel="Supersede"
+        variant="default"
         loading={saving}
       />
 

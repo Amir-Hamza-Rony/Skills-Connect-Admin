@@ -81,7 +81,7 @@ export function PriceListsPage() {
     void (async () => {
       try {
         const [r, q, c] = await Promise.all([
-          listPriceLists(),
+          listPriceLists({ all: true }),
           listQualifications(),
           listPriceCategories(),
         ])
@@ -215,6 +215,7 @@ export function PriceListsPage() {
       <div className="mx-auto w-full max-w-7xl space-y-3 p-4 sm:p-6">
         <Skeleton className="h-10 w-56" aria-label="Loading price lists" />
         <Skeleton className="h-64 w-full" />
+        <p className="text-sm text-muted-foreground" role="status">Loading B2C price lists…</p>
       </div>
     )
   }

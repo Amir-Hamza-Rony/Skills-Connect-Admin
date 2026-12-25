@@ -2,6 +2,18 @@
 
 Durable decisions, newest first. Update only when a decision changes.
 
+## D-023 — Certificate issuance does not auto-create a delivery record (2026-12-25)
+
+- Issuing a certificate (order status "Certificate Issued", or certificate status "Issued") does not automatically create a `certificate_deliveries` record. The `/certificate-deliveries` view labels this explicitly when no delivery records exist: "No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use “Record Delivery” to create a Pending delivery for an enrolment."
+- Reason: owner decision — no duplicate/test data creation or deletion in the fix round; deliveries are recorded explicitly via "Record Delivery".
+
+## D-022 — New Application RTO Partner sourced from rpl_partners companies, source agent resolved server-side (2026-12-25)
+
+- The New Application "RTO Partner" field is a partner-company selection from `rpl_partners` (`rplPartnerId`), not a `certificate_source` agent/person selection (`sourceAgentId`). `GET /api/orders/options` exposes active `rpl_partners` as `partners` (`id`, `companyName`, `partnerCode`, non-dangling `qualificationIds`) to any `orders.manage` role without requiring `rplPartners.view`, alongside existing `mappings` and `routes`.
+- The dialog gates partner options on an active supplier route for the chosen qualification + RTO and on the partner's attached qualifications; candidates with no active route or no attached partner see an explicit guidance message rather than person options.
+- `POST /api/orders` accepts `rplPartnerId` without client-supplied `sourceAgentId`; the certificate `sourceAgentId` is resolved server-side from the active supplier route (which still supplies the immutable `supplierCostSnapshot`). Requests supplying `sourceAgentId` keep the existing exact-route match. Order GET responses include `rplPartnerId`.
+- Reason: RTO Partner denotes the RPL partner company (e.g. `ATSR`), while `agents` entries are certificate-source persons (e.g. `Joseph Taouk (CEO)`) used only by pricing/supplier routes.
+
 ## D-021 — Flint 1.1 additive seed derivation, B2B mapped-qualification visibility, certificates endpoint access (2026-12-25)
 
 - Existing order `rtoId` values have zero overlap with `rtos`, so no direct order-derived qual+rto pairs/triples are referentially valid. Seeding is additive from real records only: valid `qualification-rto-mappings` pairs whose qualification appears in orders (104 inserted, 107 active total), valid qual+rto+`sourceAgentId` triples using the order-observed valid source agent `Joseph Taouk (CEO)` (103 supplier routes), and 60 B2B `price_lists` whose amount is the route `wholesaleCost` (from real `supplierCostSnapshot`, falling back to the real B2C `price_lists` max amount when snapshot = 0). No existing business record is edited or deleted.

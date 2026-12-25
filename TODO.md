@@ -2,6 +2,22 @@
 
 Branch: `main` (working tree holds uncommitted changes; AGENTS.md says rony-dev but the UI changes live on `main`). Port 3001 only; 3000 untouched. No commit/push/deploy. TEST-2026-12-20 prefix only; all test records deleted. Baseline 962/191/18/27/13/895 (live API; recorded text says 894 for Applicants) restored and verified live on 3001.
 
+## 2026-12-25 — FLINT 1.1 fix round (global search RTO Partners, finance div-in-p, B2C list count, supersede confirm, certificate delivery label) — DONE
+
+- [x] Global search indexes RTO Partners (ATSR): `src/components/global-search.tsx` loads `listRtoPartners()` (skipped silently for roles without `rplPartners.view`) and matches partner `companyName`/`tradingName`/`legalName`/`partnerCode`/`contactPerson`/`emailAddress`; hit kind `RTO Partner`, link `/provider/rpl-partners`. Rendered: search "ATSR" → hit `ATSR RTO-MY19FSZF RTO Partner`.
+- [x] Finance hydration div-in-p fixed: `<p><InvoiceBadge/QBBadge/Badge/></p>` in the invoice/payment View dialogs changed to `<div>…</div>` (`src/views/finance.tsx`, `src/views/certificate-deliveries.tsx` View dialog status too). Rendered: no `cannot be a descendant of <p>` console error; `p div` count 0; dialog still shows Status Void / QuickBooks Not Synced.
+- [x] B2C list count/show fixed: `listPriceLists({ all: true })` added (fetches every page; endpoint page cap 200) and `src/views/price-lists.tsx` uses it; B2C page now shows 69 B2C lists / 69 rows (was 0 lists / 0 rows). Loading skeleton shows an explicit "Loading B2C price lists…" status text (no misleading 0 while loading). B2B page left untouched (still first page, 50 rows) per scope.
+- [x] Supersede confirmation dialog: `src/views/qualifications.tsx` Supersede button now opens a `ConfirmDialog` ("Supersede qualification" / `Mark qualification "VQ001" as superseded? …`); Cancel leaves data unchanged (VQ001 stayed `current`). Activate stays immediate. Confirm handler reuses the existing `toggleStatus` update path.
+- [x] Certificate issuance vs delivery labeled: `src/views/certificate-deliveries.tsx` shows, when no delivery records exist, "No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use “Record Delivery” to create a Pending delivery for an enrolment." Decision recorded (D-023): no auto-create Pending delivery, no test/duplicate data creation or deletion.
+
+## 2026-12-25 — FLINT 1.1 (RTO Partner company from rpl_partners) — DONE
+
+- [x] `GET /api/orders/options` returns `partners` from active `rpl_partners` (id, companyName, partnerCode, non-dangling qualificationIds) with `mappings` (107) and `routes` (103) intact; `orders.manage` only.
+- [x] New Application dialog RTO Partner (`o-partner`) bound to `rplPartnerId` with company options filtered by qualification and active supplier route; `sourceAgentId` resolved server-side from the active supplier route when `rplPartnerId` is supplied; `rplPartnerId` returned on order reads.
+- [x] Saved `rplPartnerId=6b2cce616feb00da7d45af94` (ATSR) proof via `TEST-2026-12-20` `POST /api/orders` (201) + DB readback (`sourceAgentId=6b07304871393ead23c85331`, `supplierCostSnapshot=4000`), test order + auto-created certificate deleted.
+- [x] Rendered 980px proof: `ATSR (RTO-MY19FSZF)` selected, `Joseph Taouk (CEO)` gone; B2B dashboard (60/103/60), B2B price lists, external agents, certificate deliveries regressions intact.
+- [x] Validation typecheck/lint/test (37/436)/build exit 0; baseline counts verified; no TEST markers; no commit/push/deploy.
+
 ## 2026-12-25 — FLINT 1.1 (seed mappings/routes/RTO Partner, B2B mapped quals, searchable Provider, tab/scripts/docs cleanup, certificates null fix) — DONE
 
 - [x] Additive seed from existing real records: 104 active mappings (107 active total), 103 active supplier routes (valid qual+rto+source triples), 60 B2B price lists; no existing business record edited or deleted. Live `/api/orders/options`: 107 mappings, 103 routes.

@@ -180,6 +180,7 @@ export const GET = withAuth("orders.view",
           qualificationId: String(o.qualificationId),
           salesAgentId: String(o.salesAgentId),
           sourceAgentId: String(o.sourceAgentId),
+          rplPartnerId: o.rplPartnerId ? String(o.rplPartnerId) : null,
           rtoId: String(o.rtoId),
           status: o.status,
           evidenceStatus: o.evidenceStatus ?? "Not Started",
@@ -293,8 +294,9 @@ export const POST = withAuth("orders.manage",
     } = body;
 
     if (
-      !clientId || !qualificationId || !salesAgentId || !sourceAgentId || !rtoId ||
-      sellingPrice === undefined
+      !clientId || !qualificationId || !salesAgentId || !rtoId ||
+      sellingPrice === undefined ||
+      (!sourceAgentId && !rplPartnerId)
     ) {
       return NextResponse.json(
         { error: { code: "BAD_REQUEST", message: "Missing required fields." } },
@@ -313,10 +315,14 @@ export const POST = withAuth("orders.manage",
     const clientOid = safeObjectId(clientId);
     const qualificationOid = safeObjectId(qualificationId);
     const salesAgentOid = safeObjectId(salesAgentId);
-    const sourceAgentOid = safeObjectId(sourceAgentId);
+    // sourceAgentId is optional when rplPartnerId is supplied: the certificate
+    // source agent is then resolved server-side from the active supplier route
+    // for the chosen qualification and RTO (never accepted from the client).
+    const sourceAgentOid = sourceAgentId ? safeObjectId(sourceAgentId) : null;
     const rtoOid = safeObjectId(rtoId);
     if (
-      !clientOid || !qualificationOid || !salesAgentOid || !sourceAgentOid || !rtoOid
+      !clientOid || !qualificationOid || !salesAgentOid || !rtoOid ||
+      (sourceAgentId && !sourceAgentOid)
     ) {
       return invalidId();
     }
@@ -347,9 +353,8 @@ export const POST = withAuth("orders.manage",
 
     // Resolve the supplier cost snapshot server-side from the active route.
     const routes = await collection("supplier-routes");
-    const route = await routes.findOne({
+    const routeQuery: Record<string, unknown> = {
       qualificationId: qualificationOid,
-      sourceAgentId: sourceAgentOid,
       rtoId: rtoOid,
       status: "active",
       $or: [
@@ -362,7 +367,9 @@ export const POST = withAuth("orders.manage",
           now,
         ],
       },
-    } as any);
+    };
+    if (sourceAgentOid) routeQuery.sourceAgentId = sourceAgentOid;
+    const route = await routes.findOne(routeQuery, { sort: { _id: 1 } } as any);
     if (!route) {
       return NextResponse.json(
         {
@@ -374,6 +381,8 @@ export const POST = withAuth("orders.manage",
         { status: 400 },
       );
     }
+    const resolvedSourceAgentOid = sourceAgentOid ?? safeObjectId(String(route.sourceAgentId));
+    if (!resolvedSourceAgentOid) return invalidId();
     const supplierCostSnapshot = Number(route.wholesaleCost ?? 0);
     const supplierRouteId = String(route._id);
 
@@ -496,7 +505,7 @@ export const POST = withAuth("orders.manage",
       clientId: clientOid,
       qualificationId: qualificationOid,
       salesAgentId: salesAgentOid,
-      sourceAgentId: sourceAgentOid,
+      sourceAgentId: resolvedSourceAgentOid,
       rtoId: rtoOid,
       status: "DRAFT",
       evidenceStatus: "Not Started",
