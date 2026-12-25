@@ -5,6 +5,16 @@
 **Status:** Functionally complete through Phase 8C; UI polish round complete (9/10); A-to-Z defect fix applied (P0–P2): Qualification View crash fixed, Add-after-Edit prefill leak closed, placeholder money values neutralized, responsive sticky tables, Price Lists View added, role check verified (TEST users created then deleted), polish defects fixed. 2026-12-22 continuation: data-table scroll-rail removal + sticky-left only (Actions column reserved), /admin overview from report aggregation, agent identity recovery via recoverAgentName, unknown-ref labels → "—", KPI value nowrap, breadcrumb section alignment, RTO Bills payable-first sort, commission-rule tier default/label fixes. **2026-12-23: FINAL + HUMANIZED PALETTE REDESIGN (Part B) + Part A defect fixes completed.** Plus the 2026-12-23 SKILLS-CONNECT 9-GATE FIX (functional/Super VL visual) — see the 9-gate section below.
 **Verdict from Phase 8C closure:** COMPLETE WITH EXTERNAL DEPENDENCIES.
 
+## 2026-12-25 — FLINT 1.1 (RTO Partner company fix: rpl_partners instead of source agents)
+
+- `GET /api/orders/options` now returns `partners` from active `rpl_partners` (`id`, `companyName`, `partnerCode`, non-dangling `qualificationIds`) alongside the existing `mappings` (107) and `routes` (103); no contact/financial fields are exposed, and `orders.manage` remains the only permission required.
+- New Application dialog (`src/views/orders.tsx`): the "RTO Partner" field (`o-partner`) is bound to `rplPartnerId` and offers only partner companies attached to the chosen qualification, gated by the active supplier route for chosen qualification + RTO. `onCreate` sends `rplPartnerId` through `createOrder` (`src/lib/ops-store.ts`).
+- `POST /api/orders`: `sourceAgentId` is optional when `rplPartnerId` is supplied; the certificate source agent is resolved server-side from the active supplier route for the chosen qualification + RTO (never from client input), keeping `supplierCostSnapshot` immutable from route `wholesaleCost`. `GET /api/orders` and `GET /api/orders/[id]` now include `rplPartnerId` in their responses.
+- Live API proof: options returned partner `ATSR (RTO-MY19FSZF)` with 18 qualificationIds, 107 mappings, 103 routes. `TEST-2026-12-20` order created with `rplPartnerId` only → 201; readback/DB confirmed `rplPartnerId=6b2cce616feb00da7d45af94` (ATSR), `sourceAgentId=6b07304871393ead23c85331` resolved from route, `supplierCostSnapshot=4000`; test order + auto-created certificate deleted.
+- Rendered proof (Chrome/CDP, 980x900, port 3001): qual `AUR30620` → Issuing RTO `Advanced Training Academy Pty Ltd (45935)` → RTO Partner dropdown listed and selected `ATSR (RTO-MY19FSZF)` (`Joseph Taouk (CEO)` gone). Regressions rendered: `/dashboard/b2b-agent` 60 quals / 103 routes / 60 rows; `/pricing/lists/b2b`, `/partner/external-agents` (no External Agent Tiers tab), `/certificate-deliveries` (no crash).
+- Live baseline counts unchanged: Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (docs baseline 13), Applicants 895; certificates 24, mappings 411 (107 active), supplier routes 103, price_lists 129 (60 B2B + 69 B2C), rpl_partners 1. No `TEST-2026-12-20` markers in any collection.
+- Validation: `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0. No commit/push/deploy.
+
 ## 2026-12-25 — SKILLS-CONNECT COMPANY TASKS (New Application qualification labels, options referential integrity, B2C/B2B price lists, dropdown truncation)
 
 - New Application qualification labels now use the format "Display Name (CODE)" (display name first, then course code) in the New Application dialog (`src/views/orders.tsx`, `newApplicationQualLabel`) and the `/applications/new` page, for dropdown options and the selected value.
@@ -141,7 +151,7 @@ Finance & Payouts `/finance/finance`); Settings (System & Settings
 | Agents | `GET /api/masters/agents` | 27 |
 | Users | `GET /api/users` | 13 |
 | Applicants (clients) | `GET /api/clients` | 895 |
-| Price lists | `GET /api/masters/price-lists` | 103 (102 B2C + 1 B2B) |
+| Price lists | `GET /api/masters/price-lists` | 129 (69 B2C + 60 B2B; live 2026-12-25) |
 | Price categories | `GET /api/masters/price-categories` | 2 |
 
 Final Proof (2026-12-24): typecheck exit 0; production build exit 0; 37 test files / 436 tests passed (vitest process exit 1 in this environment due to the pre-existing mongodb-memory-server replica-set teardown quirk; all tests passed); fresh dev server on 3001 health 200; counts verified live (962/191/18/27/13/895); rendered browser proof (Chrome, 980px) captured for the 9 gates (KPI `$568,496.00` fully visible; sticky table header pinned after scrolling; Status column `minWidth: 140px` + `whitespace-nowrap`; nav `Certificates` link; Ctrl+K `Certificates` search hit; Orders edit prefill given/surname from legalName with deduped status/agent options; `/certificate-deliveries` breadcrumbs `Provider Module / Certificates`). Note: docs text says 192 for Qualifications and 894 for Applicants, but live data returns 191 and 895; no data changes made.

@@ -8,6 +8,8 @@
  *     with both referenced ids existing (no dangling references)
  *   - active supplier-routes inside their effective window, with the
  *     qualification, rto, and source agent ids all existing
+ *   - active rpl_partners (RTO Partner companies), with only non-dangling
+ *     qualificationIds retained for dialog filtering
  */
 
 import { NextResponse } from "next/server";
@@ -19,10 +21,14 @@ export const GET = withAuth("orders.manage", async () => {
 
   // Existing master ids, so dangling references are dropped instead of
   // leaking ids that no master record actually owns.
-  const [qualDocs, rtoDocs, agentDocs] = await Promise.all([
+  const [qualDocs, rtoDocs, agentDocs, partnerDocs] = await Promise.all([
     (await collection("qualifications")).find({}, { projection: { _id: 1 } }).toArray(),
     (await collection("rtos")).find({}, { projection: { _id: 1 } }).toArray(),
     (await collection("agents")).find({}, { projection: { _id: 1 } }).toArray(),
+    (await collection("rpl_partners"))
+      .find({ status: "active" })
+      .project({ companyName: 1, legalName: 1, tradingName: 1, partnerCode: 1, qualificationIds: 1 })
+      .toArray(),
   ]);
   const qualIds = new Set(qualDocs.map((d: any) => String(d._id)));
   const rtoIds = new Set(rtoDocs.map((d: any) => String(d._id)));
@@ -74,5 +80,17 @@ export const GET = withAuth("orders.manage", async () => {
       sourceAgentId: String(r.sourceAgentId),
     }));
 
-  return NextResponse.json({ mappings, routes });
+  // RTO Partner companies from rpl_partners (never source agents/persons).
+  // Only id/name/partnerCode and valid qualification ids — no contact details
+  // or financial fields.
+  const partners = partnerDocs.map((p: any) => ({
+    id: String(p._id),
+    companyName: String(p.companyName ?? p.legalName ?? p.tradingName ?? p.partnerCode ?? "").trim(),
+    partnerCode: p.partnerCode ? String(p.partnerCode) : null,
+    qualificationIds: Array.isArray(p.qualificationIds)
+      ? p.qualificationIds.map((q: unknown) => String(q)).filter((q: string) => qualIds.has(q))
+      : [],
+  }));
+
+  return NextResponse.json({ mappings, routes, partners });
 });

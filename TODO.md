@@ -2,6 +2,14 @@
 
 Branch: `main` (working tree holds uncommitted changes; AGENTS.md says rony-dev but the UI changes live on `main`). Port 3001 only; 3000 untouched. No commit/push/deploy. TEST-2026-12-20 prefix only; all test records deleted. Baseline 962/191/18/27/13/895 (live API; recorded text says 894 for Applicants) restored and verified live on 3001.
 
+## 2026-12-25 — FLINT 1.1 (RTO Partner company from rpl_partners) — DONE
+
+- [x] `GET /api/orders/options` returns `partners` from active `rpl_partners` (id, companyName, partnerCode, non-dangling qualificationIds) with `mappings` (107) and `routes` (103) intact; `orders.manage` only.
+- [x] New Application dialog RTO Partner (`o-partner`) bound to `rplPartnerId` with company options filtered by qualification and active supplier route; `sourceAgentId` resolved server-side from the active supplier route when `rplPartnerId` is supplied; `rplPartnerId` returned on order reads.
+- [x] Saved `rplPartnerId=6b2cce616feb00da7d45af94` (ATSR) proof via `TEST-2026-12-20` `POST /api/orders` (201) + DB readback (`sourceAgentId=6b07304871393ead23c85331`, `supplierCostSnapshot=4000`), test order + auto-created certificate deleted.
+- [x] Rendered 980px proof: `ATSR (RTO-MY19FSZF)` selected, `Joseph Taouk (CEO)` gone; B2B dashboard (60/103/60), B2B price lists, external agents, certificate deliveries regressions intact.
+- [x] Validation typecheck/lint/test (37/436)/build exit 0; baseline counts verified; no TEST markers; no commit/push/deploy.
+
 ## 2026-12-25 — FLINT 1.1 (seed mappings/routes/RTO Partner, B2B mapped quals, searchable Provider, tab/scripts/docs cleanup, certificates null fix) — DONE
 
 - [x] Additive seed from existing real records: 104 active mappings (107 active total), 103 active supplier routes (valid qual+rto+source triples), 60 B2B price lists; no existing business record edited or deleted. Live `/api/orders/options`: 107 mappings, 103 routes.
