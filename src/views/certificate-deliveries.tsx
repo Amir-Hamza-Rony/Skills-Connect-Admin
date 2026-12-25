@@ -283,9 +283,20 @@ export function CertificateDeliveriesPage() {
         </select>
       </div>
 
-      <DataTable<CertificateDelivery>
-        rows={visible}
-        emptyMessage="No deliveries match the current filters."
+      {rows.length === 0 && (
+        <div
+          role="note"
+          className="mb-3 rounded-xl border bg-card p-4 text-sm text-muted-foreground"
+        >
+          No certificate deliveries yet. Issuing a certificate does not
+          automatically create a delivery record — use “Record Delivery” to
+          create a Pending delivery for an enrolment.
+        </div>
+      )}
+
+      <DataTable<CertificateDelivery>
+        rows={visible}
+        emptyMessage="No certificate deliveries match the current filters."
         rowLabel={(d) => `Delivery ${d.id.slice(-6)}`}
         columns={[
           {
@@ -523,7 +534,7 @@ export function CertificateDeliveriesPage() {
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Status</p>
-                <p><Badge variant={STATUS_VARIANT[viewing.deliveryStatus]}>{viewing.deliveryStatus}</Badge></p>
+                <div><Badge variant={STATUS_VARIANT[viewing.deliveryStatus]}>{viewing.deliveryStatus}</Badge></div>
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Delivery Date</p>

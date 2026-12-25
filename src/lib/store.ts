@@ -607,10 +607,12 @@ export async function listPriceLists({
   qualificationId,
   priceCategoryId,
   status,
+  all = false,
 }: {
   qualificationId?: string
   priceCategoryId?: string
   status?: string
+  all?: boolean
 } = {}): Promise<PriceList[]> {
   const params = new URLSearchParams()
   if (qualificationId) params.set("qualificationId", qualificationId)
@@ -619,7 +621,22 @@ export async function listPriceLists({
   const data = await apiFetch<{ items: PriceList[]; total: number }>(
     `/masters/price-lists?${params.toString()}`,
   )
-  return data.items
+  // `all: true` fetches every page (the endpoint caps a single page at 200),
+  // so callers filtering by channel see the full set instead of a first-page
+  // subset that can look like "0" while data is loading.
+  if (!all || !data || data.items.length >= data.total) {
+    return data ? data.items : []
+  }
+  const items = [...data.items]
+  const pageSize = data.items.length || 50
+  for (let page = 2; items.length < data.total; page++) {
+    const next = await apiFetch<{ items: PriceList[]; total: number }>(
+      `/masters/price-lists?${params.toString()}&page=${page}&pageSize=${pageSize}`,
+    )
+    if (!next.items || next.items.length === 0) break
+    items.push(...next.items)
+  }
+  return items
 }
 
 export async function createPriceList(

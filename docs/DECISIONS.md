@@ -2,6 +2,11 @@
 
 Durable decisions, newest first. Update only when a decision changes.
 
+## D-023 — Certificate issuance does not auto-create a delivery record (2026-12-25)
+
+- Issuing a certificate (order status "Certificate Issued", or certificate status "Issued") does not automatically create a `certificate_deliveries` record. The `/certificate-deliveries` view labels this explicitly when no delivery records exist: "No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use “Record Delivery” to create a Pending delivery for an enrolment."
+- Reason: owner decision — no duplicate/test data creation or deletion in the fix round; deliveries are recorded explicitly via "Record Delivery".
+
 ## D-022 — New Application RTO Partner sourced from rpl_partners companies, source agent resolved server-side (2026-12-25)
 
 - The New Application "RTO Partner" field is a partner-company selection from `rpl_partners` (`rplPartnerId`), not a `certificate_source` agent/person selection (`sourceAgentId`). `GET /api/orders/options` exposes active `rpl_partners` as `partners` (`id`, `companyName`, `partnerCode`, non-dangling `qualificationIds`) to any `orders.manage` role without requiring `rplPartners.view`, alongside existing `mappings` and `routes`.

@@ -1190,11 +1190,11 @@ export function FinancePage() {
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Status</p>
-                <p><InvoiceBadge status={viewingDetail.status} /></p>
+                <div><InvoiceBadge status={viewingDetail.status} /></div>
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">QuickBooks</p>
-                <p><QBBadge status={viewingDetail.qbSyncStatus ?? qbMap[viewingDetail.id] ?? "Not Synced"} /></p>
+                <div><QBBadge status={viewingDetail.qbSyncStatus ?? qbMap[viewingDetail.id] ?? "Not Synced"} /></div>
               </div>
             </div>
             {viewingDetail.lineItems && viewingDetail.lineItems.length > 0 && (
@@ -1265,7 +1265,7 @@ export function FinancePage() {
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Status</p>
-                <p>
+                <div>
                   {viewingPayDetail.status === "Allocated" ? (
                     <Badge variant="success">{viewingPayDetail.status}</Badge>
                   ) : viewingPayDetail.status === "Partially Allocated" ? (
@@ -1275,7 +1275,7 @@ export function FinancePage() {
                   ) : (
                     <Badge variant="outline">{viewingPayDetail.status}</Badge>
                   )}
-                </p>
+                </div>
               </div>
               <div className="rounded-lg border p-3">
                 <p className="text-xs text-muted-foreground">Verification</p>

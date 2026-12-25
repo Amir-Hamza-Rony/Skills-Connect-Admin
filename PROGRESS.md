@@ -3,6 +3,31 @@
 Dated log of completed work and proof. Newest entries first. Update after every
 task (see `AGENTS.md`).
 
+## 2026-12-25 — FLINT 1.1 fix round (global search RTO Partners, finance div-in-p, B2C list count, supersede confirm, certificate delivery label)
+
+**Scope:** the 5 remaining defects (global search RTO Partners index; finance hydration div-in-p; B2C lists count/show with no misleading 0 while loading; supersede confirmation dialog; certificate issuance vs delivery label). Scope limited to these files: `src/components/global-search.tsx`, `src/lib/store.ts` (`listPriceLists` `all`), `src/views/price-lists.tsx`, `src/views/finance.tsx`, `src/views/qualifications.tsx`, `src/views/certificate-deliveries.tsx`. Passing areas (dashboard, applications, mapping, RTO Partner ATSR dialog, B2B, CRUD dialogs) not touched; no data created/edited/deleted (boss decision: no duplicate/test data deletion).
+
+**Work:**
+- `src/components/global-search.tsx`: loads RTO Partners via `listRtoPartners()` (skipped silently when the role lacks `rplPartners.view`); partner hits match company/trading/legal name, partner code, contact person, email; hit kind `RTO Partner`, target `/provider/rpl-partners`.
+- `src/lib/store.ts`: `listPriceLists` gained `all: true` (fetches every page; endpoint single-page cap is 200); `src/views/price-lists.tsx` calls it, so the B2C page sees all lists (69 B2C) instead of the first page (all B2B → looked like 0). Loading skeleton now states "Loading B2C price lists…".
+- `src/views/finance.tsx`: `<p><InvoiceBadge/QBBadge/></p>` in the invoice/payment View dialogs → `<div>…</div>` (Badge renders a div; `<div>` inside `<p>` is invalid HTML and caused the hydration console error). Same pattern in the certificate delivery View dialog status fixed in `src/views/certificate-deliveries.tsx`.
+- `src/views/qualifications.tsx`: Supersede now opens a ConfirmDialog; Confirm runs the existing `toggleStatus` update; Activate unchanged.
+- `src/views/certificate-deliveries.tsx`: when there are no delivery records, an explicit note: "No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use “Record Delivery” to create a Pending delivery for an enrolment."
+
+**Rendered proof (Chrome/CDP, 980x900, port 3001, dev server hot-reloaded):**
+- Search "ATSR": hits `["ATSR RTO-MY19FSZF RTO Partner"]` (before: "No matches.").
+- Finance invoice View: no `cannot be a descendant of <p>` console error (before: present), `p div` count 0 (before: 2), dialog text still `Status Void · QuickBooks Not Synced`.
+- `/pricing/lists`: subtitle `… · 69 lists`, 69 table rows (before: `0 lists`, 0 rows).
+- `/provider/qualifications`: clicking Supersede on a current qualification (VQ001) opened dialog `Supersede qualification / Mark qualification "VQ001" as superseded? …` with Cancel/Supersede; Cancel closed it and VQ001 remained `current`.
+- `/certificate-deliveries`: callout `No certificate deliveries yet. Issuing a certificate does not automatically create a delivery record — use "Record Delivery" to create a Pending delivery for an enrolment.`
+- Regressions: `/dashboard/b2b-agent` 60 rows; `/pricing/lists/b2b` 50 rows (unchanged); `/partner/external-agents` no "External Agent Tiers".
+
+**Validation:** `npm run typecheck`, `npm run lint` (warnings only), `npm test` (37 files / 436 tests), `npm run build` all exit 0. Baseline counts unchanged (see counts section).
+
+**Counts (live API):** Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 12 (live; docs baseline 13), Applicants 895; price lists 129 (69 B2C + 60 B2B), certificates 24, certificate deliveries 0. No `TEST-2026-12-20` markers; no data changes.
+
+**Decision (D-023):** certificate issuance does NOT auto-create a Pending delivery record; the Certificate Deliveries view labels this explicitly (owner decision: no duplicate/test data creation or deletion).
+
 ## 2026-12-25 — FLINT 1.1 (RTO Partner company fix: rpl_partners, not source agents/persons)
 
 **Scope:** New Application RTO Partner dropdown must show partner companies from `rpl_partners` (ATSR) instead of source agents/persons, while preserving mapping gates, active supplier route / `sourceAgentId` / `supplierCostSnapshot`, saved `rplPartnerId` proof, B2B, and prior Flint 1.1 UI fixes. Port 3001 only; no commit/push/deploy.
