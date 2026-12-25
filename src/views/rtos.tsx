@@ -459,7 +459,7 @@ const visible = useMemo(() => {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button onClick={() => setCreating(true)}>
+          <Button onClick={() => { resetForm(); setCreating(true) }}>
             Add RTO
           </Button>
         </div>
@@ -504,6 +504,7 @@ const visible = useMemo(() => {
             key: "rtoName",
             label: "RTO Name",
             sortable: true,
+            sticky: "left",
             render: (r) => <span className="font-medium">{safeString(r.tradingName, "—")}</span>,
           },
           {
@@ -607,7 +608,7 @@ const visible = useMemo(() => {
 
       <Dialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => { resetForm(); setCreating(false) }}
         title="Add RTO"
         description="Provider record — qualifications attach via the Pricing module."
       >

@@ -137,17 +137,17 @@ export function ExcelBulkRtosPage() {
               </div>
               <div className="text-2xl font-bold text-success">{result.qualificationsCreated}</div>
             </div>
-            <div className="p-4 rounded-xl border bg-blue/10 border-blue/20">
-              <div className="text-xs font-semibold text-blue uppercase tracking-wider mb-1">
+            <div className="p-4 rounded-xl border bg-primary/10 border-primary/20">
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
                 Supplier Routes Created
               </div>
-              <div className="text-2xl font-bold text-blue">{result.routesCreated}</div>
+              <div className="text-2xl font-bold text-primary">{result.routesCreated}</div>
             </div>
-            <div className="p-4 rounded-xl border bg-blue/10 border-blue/20">
-              <div className="text-xs font-semibold text-blue uppercase tracking-wider mb-1">
+            <div className="p-4 rounded-xl border bg-primary/10 border-primary/20">
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
                 Qual↔RTO Mappings Created
               </div>
-              <div className="text-2xl font-bold text-blue">{result.mappingsCreated}</div>
+              <div className="text-2xl font-bold text-primary">{result.mappingsCreated}</div>
             </div>
             <div className="p-4 rounded-xl border bg-warning/10 border-warning/20">
               <div className="text-xs font-semibold text-warning uppercase tracking-wider mb-1">

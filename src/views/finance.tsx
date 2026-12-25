@@ -2,12 +2,14 @@
 import { useEffect, useMemo, useState, type FormEvent, type ReactNode } from "react"
 import Link from "next/link"
 
+import { AlarmClock, BadgeCheck, Hourglass, Receipt, Wallet } from "lucide-react"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
 import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
+import { KpiCard } from "@/components/dashboard/kpi-card"
 import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
 import { hasPermission } from "@/lib/permissions"
@@ -16,14 +18,19 @@ import {
   createInvoice,
   createPlan,
   financeSummary,
+  getInvoice,
+  getPayment,
   getPlan,
+  listPlans,
   listInvoices,
+  listInvoicesPage,
   listPaymentsPage,
   listQBSync,
   qbStatusFor,
   recordPayment,
   refundPayment,
   retryQBSync,
+  updateInvoice,
   voidInvoice,
   type FinanceSummary,
 } from "@/lib/fin-store"
@@ -77,9 +84,19 @@ function QBBadge({ status }: { status: string }) {
 export function FinancePage() {
   const { user, permissions } = useAuth()
   const actor = user?.id ?? "preview-user"
-  const [tab, setTab] = useState<"Invoices" | "Plans" | "Payments" | "QuickBooks">("Invoices")
+  const [tab, setTab] = useState<"Invoices" | "Plans" | "Payments">("Invoices")
 
   const [invoices, setInvoices] = useState<Invoice[] | null>(null)
+  // Invoices tab: server-side search + pagination (same pattern as Payments).
+  const [invSearch, setInvSearch] = useState("")
+  const [debouncedInvSearch, setDebouncedInvSearch] = useState("")
+  const [invPage, setInvPage] = useState(1)
+  const [invPages, setInvPages] = useState(1)
+  const [invCount, setInvCount] = useState(0)
+  const [invRows, setInvRows] = useState<Invoice[] | null>(null)
+  const [invLoading, setInvLoading] = useState(false)
+  const [invError, setInvError] = useState<string | null>(null)
+  const INV_PAGE_SIZE = 50
   const [payments, setPayments] = useState<Payment[] | null>(null)
   const [payTotal, setPayTotal] = useState(0)
   const [payPage, setPayPage] = useState(1)
@@ -109,6 +126,7 @@ export function FinancePage() {
 
   const [planOrder, setPlanOrder] = useState("")
   const [activePlan, setActivePlan] = useState<PaymentPlan | null>(null)
+  const [plans, setPlans] = useState<PaymentPlan[]>([])
   const [addingInst, setAddingInst] = useState(false)
   const [instDue, setInstDue] = useState("")
   const [instAmount, setInstAmount] = useState("")
@@ -141,12 +159,13 @@ export function FinancePage() {
     void (async () => {
       setLoadError(null)
       try {
-        const [inv, o, c, s, q] = await Promise.all([
+        const [inv, o, c, s, q, pl] = await Promise.all([
           listInvoices(),
           listOrders(),
           listClients(),
           financeSummary(),
           listQBSync(),
+          listPlans(),
         ])
         if (cancelled) return
         setInvoices(inv)
@@ -154,6 +173,7 @@ export function FinancePage() {
         setClients(c)
         setSummary(s)
         setQbRows(q)
+        setPlans(pl)
         const qbStatuses = await Promise.all(
           inv.map((i) =>
             qbStatusFor("invoice", i.id).then((status) => ({ id: i.id, status })),
@@ -178,6 +198,12 @@ export function FinancePage() {
     const t = setTimeout(() => setDebouncedPaySearch(paySearch.trim()), 300)
     return () => clearTimeout(t)
   }, [paySearch])
+
+  // Invoices tab: debounced search (same pattern as Payments).
+  useEffect(() => {
+    const t = setTimeout(() => setDebouncedInvSearch(invSearch.trim()), 300)
+    return () => clearTimeout(t)
+  }, [invSearch])
 
   useEffect(() => {
     if (tab !== "Payments") return
@@ -209,6 +235,38 @@ export function FinancePage() {
       cancelled = true
     }
   }, [tab, debouncedPaySearch, payPage, reloadKey])
+
+  // Invoices tab: server-side search + pagination.
+  useEffect(() => {
+    if (tab !== "Invoices") return
+    let cancelled = false
+    setInvLoading(true)
+    setInvError(null)
+    void (async () => {
+      try {
+        const res = await listInvoicesPage({
+          search: debouncedInvSearch || undefined,
+          page: invPage,
+          pageSize: INV_PAGE_SIZE,
+        })
+        if (cancelled) return
+        setInvRows(res.items)
+        setInvCount(res.total)
+        setInvPages(res.pages)
+      } catch (err: any) {
+        if (cancelled) return
+        setInvRows([])
+        setInvCount(0)
+        setInvPages(1)
+        setInvError(err?.message ?? "Invoices could not be loaded.")
+      } finally {
+        if (!cancelled) setInvLoading(false)
+      }
+    })()
+    return () => {
+      cancelled = true
+    }
+  }, [tab, debouncedInvSearch, invPage, reloadKey])
 
   async function reloadPayments() {
     try {
@@ -269,6 +327,7 @@ export function FinancePage() {
         lineItems: [{ id: "line-1", description: "Applicant selling price", amount: total, currency: invCurrency, quantity: 1, taxAmount: 0, taxRate: 0 }],
       }, actor)
       setInvoices((prev) => (prev ? [created, ...prev] : [created]))
+      setInvRows((prev) => (prev ? [created, ...prev] : [created]))
       setQbMap((m) => ({ ...m, [created.id]: "Not Synced" }))
       setSummary(await financeSummary())
       setCreatingInv(false)
@@ -367,9 +426,76 @@ export function FinancePage() {
     try {
       const updated = await voidInvoice(inv.id, actor)
       setInvoices((prev) => prev?.map((x) => (x.id === updated.id ? updated : x)) ?? null)
+      setInvRows((prev) => (prev ? prev.map((x) => (x.id === updated.id ? updated : x)) : prev))
       setSummary(await financeSummary())
     } catch (err: any) {
       setActionError(err?.message ?? "Invoice could not be voided.")
+    }
+  }
+
+  // Invoice View / Edit (detail via GET /api/invoices/[id]; edit via PATCH
+  // /api/invoices/[id] which only allows dueDate and the Draft/Sent statuses).
+  const [viewingInv, setViewingInv] = useState<Invoice | null>(null)
+  const [viewingDetail, setViewingDetail] = useState<Invoice | null>(null)
+  const [editingInv, setEditingInv] = useState<Invoice | null>(null)
+  const [editDue, setEditDue] = useState("")
+  const [editStatus, setEditStatus] = useState<"Draft" | "Sent">("Draft")
+  const [invEditSaving, setInvEditSaving] = useState(false)
+
+  // Payment View — detail via GET /api/payments/[id] (read-only).
+  const [viewingPay, setViewingPay] = useState<Payment | null>(null)
+  const [viewingPayDetail, setViewingPayDetail] = useState<Payment | null>(null)
+
+  async function openPaymentView(p: Payment) {
+    setViewingPay(p)
+    setViewingPayDetail(p)
+    try {
+      const detail = await getPayment(p.id)
+      setViewingPayDetail(detail)
+    } catch {
+      // Keep the list row as the detail fallback.
+    }
+  }
+
+  async function openInvoiceView(inv: Invoice) {
+    setViewingInv(inv)
+    setViewingDetail(inv)
+    try {
+      const detail = await getInvoice(inv.id)
+      setViewingDetail(detail)
+    } catch {
+      // Keep the list row as the detail fallback.
+    }
+  }
+
+  function openInvoiceEdit(inv: Invoice) {
+    setEditingInv(inv)
+    setEditDue((inv.dueDate ?? "").slice(0, 10))
+    setEditStatus(inv.status === "Sent" ? "Sent" : "Draft")
+  }
+
+  async function onInvoiceEdit(e: FormEvent) {
+    e.preventDefault()
+    if (!editingInv) return
+    setInvEditSaving(true)
+    setFormError(null)
+    const patch: { dueDate?: string | null; status?: string } = {}
+    if (editDue !== (editingInv.dueDate ?? "").slice(0, 10)) patch.dueDate = editDue
+    if (editStatus !== editingInv.status) patch.status = editStatus
+    if (Object.keys(patch).length === 0) {
+      setFormError("No changes to save.")
+      setInvEditSaving(false)
+      return
+    }
+    try {
+      const updated = await updateInvoice(editingInv.id, patch)
+      setInvRows((prev) => (prev ? prev.map((x) => (x.id === updated.id ? updated : x)) : prev))
+      setInvoices((prev) => (prev ? prev.map((x) => (x.id === updated.id ? updated : x)) : prev))
+      setEditingInv(null)
+    } catch (err: any) {
+      setFormError(err?.message ?? "Invoice update failed.")
+    } finally {
+      setInvEditSaving(false)
     }
   }
 
@@ -410,7 +536,16 @@ export function FinancePage() {
     }
   }
 
-  const tabs = ["Invoices", "Plans", "Payments", "QuickBooks"] as const
+  // KPI definitions for the finance summary (only defined when summary exists)
+  const kpiDefinitions = summary ? [
+    { label: "Invoiced", value: formatMoney(summary.invoiced, summaryCurrency), icon: Receipt, variant: "brand" as const },
+    { label: "Collected", value: formatMoney(summary.collected, summaryCurrency), icon: Wallet, variant: "accent" as const },
+    { label: "Unallocated", value: formatMoney(summary.unallocated, summaryCurrency), icon: BadgeCheck, variant: "primary" as const },
+    { label: "Outstanding", value: formatMoney(summary.outstanding, summaryCurrency), icon: Hourglass, variant: "primary" as const },
+    { label: "Overdue", value: formatMoney(overdue, summaryCurrency), icon: AlarmClock, variant: "danger" as const },
+  ] as const : []
+
+  const tabs = ["Invoices", "Plans", "Payments"]
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
@@ -443,37 +578,15 @@ export function FinancePage() {
       {summary && (
         <div className="space-y-2 pt-4">
           {summary.mixedCurrency && (
-            <p className="rounded-md border border-amber-500/40 bg-amber-500/10 px-3 py-2 text-xs text-amber-600 dark:text-amber-300">
+            <p className="rounded-md border border-primary/20 bg-primary/5 px-3 py-2 text-xs text-primary">
               Multiple currencies are present. Totals are unavailable; use the per-currency breakdown instead. No conversion is applied.
             </p>
           )}
-          <div className="grid grid-cols-2 gap-3 lg:grid-cols-5">
-            {[
-              { label: "Invoiced", value: formatMoney(summary.invoiced, summaryCurrency) },
-              { label: "Collected", value: formatMoney(summary.collected, summaryCurrency) },
-              { label: "Unallocated", value: formatMoney(summary.unallocated, summaryCurrency) },
-              { label: "Outstanding", value: formatMoney(summary.outstanding, summaryCurrency) },
-              { label: "Overdue", value: formatMoney(overdue, summaryCurrency) },
-            ].map((k) => (
-              <div key={k.label} className="rounded-xl border bg-card p-4">
-                <p className="text-xs text-muted-foreground">{k.label}</p>
-                <p className="mt-1 text-lg font-bold tabular-nums">{k.value}</p>
-              </div>
+          {summary && (
+            <div className="grid grid-cols-1 sm:grid-cols-2 xl:grid-cols-5 gap-3">
+              {kpiDefinitions.map((k, idx) => (
+              <KpiCard key={k.label} index={idx} variant={k.variant} label={k.label} caption="" icon={k.icon} value={k.value} />
             ))}
-          </div>
-          {summary.currencyBreakdown.length > 0 && (
-            <div className="grid gap-2 sm:grid-cols-2 lg:grid-cols-3">
-              {summary.currencyBreakdown.map((row) => (
-                <div key={row.currency} className="rounded-lg border bg-card/60 p-3 text-xs">
-                  <p className="font-semibold">{row.currency}</p>
-                  <p className="mt-1 text-muted-foreground">
-                    Invoiced {formatMoney(row.invoiced, row.currency)} · Collected{" "}
-                    {formatMoney(row.collected, row.currency)} · Unallocated{" "}
-                    {formatMoney(row.unallocated, row.currency)} · Outstanding{" "}
-                    {formatMoney(row.outstanding, row.currency)}
-                  </p>
-                </div>
-              ))}
             </div>
           )}
         </div>
@@ -485,12 +598,12 @@ export function FinancePage() {
             key={t}
             role="tab"
             aria-selected={tab === t}
-            onClick={() => setTab(t)}
+            onClick={() => setTab(t as "Invoices" | "Plans" | "Payments")}
             className={cn(
               "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
               tab === t
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-primary text-foreground bg-primary/10 shadow-sm"
+                : "border-transparent text-muted-foreground hover:text-foreground hover:bg-primary/5",
             )}
           >
             {t}
@@ -507,11 +620,35 @@ export function FinancePage() {
               </Button>
             }
           >
-            {!invoices ? (
+            <div className="flex flex-wrap items-center justify-between gap-3 pb-3">
+              <input
+                aria-label="Search invoices"
+                type="search"
+                value={invSearch}
+                onChange={(e) => {
+                  setInvSearch(e.target.value)
+                  setInvPage(1)
+                }}
+                placeholder="Search invoice no, enrolment or status…"
+                className={`${inputCls} sm:max-w-sm`}
+              />
+              <span className="text-xs text-muted-foreground">
+                {invLoading ? "Loading…" : `${invRows?.length ?? 0} of ${invCount} invoices`}
+              </span>
+            </div>
+            {invError && (
+              <div role="alert" className="mb-3 flex items-center justify-between gap-2 rounded-xl border border-destructive/40 bg-destructive/5 px-4 py-3 text-sm">
+                <span className="text-destructive">{invError}</span>
+                <Button size="sm" variant="outline" onClick={() => setInvError(null)}>
+                  Dismiss
+                </Button>
+              </div>
+            )}
+            {!invRows ? (
               <Skeleton className="h-64 w-full" aria-label="Loading invoices" />
             ) : (
               <DataTable<Invoice>
-                rows={invoices}
+                rows={invRows}
                 emptyMessage="No invoices yet."
                 rowLabel={(i) => i.invoiceNumber}
                 columns={[
@@ -536,22 +673,51 @@ export function FinancePage() {
                   {
                     key: "actions",
                     label: "Actions",
-                    render: (i) =>
-                      i.status !== "Void" && i.status !== "Paid" ? (
-                        <Button size="sm" variant="outline" onClick={() => void onVoid(i)}>
-                          Void
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">—</span>
-                      ),
+                    render: (i) => {
+                      const canEdit = i.status === "Draft" || i.status === "Sent"
+                      return (
+                        <div className="flex items-center gap-2">
+                          <Button size="sm" variant="outline" onClick={() => void openInvoiceView(i)}>
+                            View
+                          </Button>
+                          {canEdit && (
+                            <Button size="sm" variant="outline" onClick={() => openInvoiceEdit(i)}>
+                              Edit
+                            </Button>
+                          )}
+                          {i.status !== "Void" && i.status !== "Paid" ? (
+                            <Button size="sm" variant="outline" onClick={() => void onVoid(i)}>
+                              Void
+                            </Button>
+                          ) : (
+                            <span className="text-xs text-muted-foreground">—</span>
+                          )}
+                        </div>
+                      )
+                    },
                   },
                 ]}
               />
             )}
+            {invPages > 1 && (
+              <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
+                <span className="text-muted-foreground">
+                  Page {invPage} of {invPages} · {invCount} invoices
+                </span>
+                <div className="flex items-center gap-2">
+                  <Button size="sm" variant="outline" disabled={invPage <= 1 || invLoading} onClick={() => setInvPage((p) => Math.max(1, p - 1))}>
+                    Previous
+                  </Button>
+                  <Button size="sm" variant="outline" disabled={invPage >= invPages || invLoading} onClick={() => setInvPage((p) => Math.min(invPages, p + 1))}>
+                    Next
+                  </Button>
+                </div>
+              </div>
+            )}
           </TabPanel>
         )}
 
-        {tab === "Plans" && (
+                {tab === "Plans" && (
           <TabPanel>
             <div className="flex flex-wrap gap-2 pb-3">
               <SearchableSelect
@@ -566,7 +732,7 @@ export function FinancePage() {
                   setPlanOrder(nv)
                   if (nv) void refreshPlans(nv)
                 }}
-                placeholder="Select enrolment…"
+                placeholder="Select enrolment..."
               />
               <Button size="sm" variant="outline" onClick={() => void onCreatePlan()} disabled={!planOrder}>
                 Open / create plan
@@ -582,31 +748,77 @@ export function FinancePage() {
                 Pick an enrolment to view its unlimited instalment schedule.
               </p>
             ) : (
+              <div className="space-y-4">
+                <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+                  <div className="rounded-xl border bg-card p-4">
+                    <p className="text-xs text-muted-foreground">Plan total</p>
+                    <p className="text-lg font-semibold">{formatMoney(activePlan.total, orderById.get(activePlan.orderId)?.currency)}</p>
+                  </div>
+                  <div className="rounded-xl border bg-card p-4">
+                    <p className="text-xs text-muted-foreground">Scheduled</p>
+                    <p className="text-lg font-semibold">{formatMoney(activePlan.instalments.reduce((s, x) => s + x.amount, 0), orderById.get(activePlan.orderId)?.currency)}</p>
+                  </div>
+                  <div className="rounded-xl border bg-card p-4">
+                    <p className="text-xs text-muted-foreground">Outstanding</p>
+                    <p className="text-lg font-semibold">{formatMoney(Math.max(0, activePlan.total - activePlan.instalments.reduce((s, x) => s + (x.paidAmount ?? 0), 0)), orderById.get(activePlan.orderId)?.currency)}</p>
+                  </div>
+                  <div className="rounded-xl border bg-card p-4">
+                    <p className="text-xs text-muted-foreground">Instalments</p>
+                    <p className="text-lg font-semibold">{activePlan.instalments.length}</p>
+                  </div>
+                </div>
+                <DataTable
+                  rows={activePlan.instalments.map((x) => ({ ...x, id: x.id }))}
+                  emptyMessage="Plan has no instalments - add the first one."
+                  rowLabel={(x) => `${formatDate(x.dueDate)} ${x.amount}`}
+                  columns={[
+                    { key: "dueDate", label: "Due date", render: (x) => <span className="whitespace-nowrap tabular-nums">{formatDate(x.dueDate)}</span> },
+                    { key: "amount", label: "Amount", render: (x) => <span className="tabular-nums">{formatMoney(x.amount, orderById.get(activePlan.orderId)?.currency)}</span> },
+                    { key: "paidAmount", label: "Paid", render: (x) => <span className="tabular-nums">{formatMoney(x.paidAmount, orderById.get(activePlan.orderId)?.currency)}</span> },
+                    {
+                      key: "status",
+                      label: "Status",
+                      render: (x) =>
+                        x.status === "Paid" ? (
+                          <Badge variant="success">Paid</Badge>
+                        ) : x.status === "Overdue" ? (
+                          <Badge variant="destructive">Overdue</Badge>
+                        ) : x.status === "Part Paid" ? (
+                          <Badge variant="info">Part Paid</Badge>
+                        ) : (
+                          <Badge variant="secondary">{x.status}</Badge>
+                        ),
+                    },
+                  ]}
+                />
+              </div>
+            )}
+            <div className="pt-6">
+              <h2 className="pb-2 text-sm font-semibold">Payment plans</h2>
               <DataTable
-                rows={activePlan.instalments.map((x) => ({ ...x, id: x.id }))}
-                emptyMessage="Plan has no instalments — add the first one."
-                rowLabel={(x) => `${formatDate(x.dueDate)} ${x.amount}`}
+                rows={plans ?? []}
+                emptyMessage="No payment plans yet."
+                rowLabel={(pl) => `${pl.orderId.slice(-8)} - total ${pl.total}`}
                 columns={[
-                  { key: "dueDate", label: "Due date", render: (x) => <span className="whitespace-nowrap tabular-nums">{formatDate(x.dueDate)}</span> },
-                  { key: "amount", label: "Amount", render: (x) => <span className="tabular-nums">{formatMoney(x.amount, orderById.get(activePlan.orderId)?.currency)}</span> },
-                  { key: "paidAmount", label: "Paid", render: (x) => <span className="tabular-nums">{formatMoney(x.paidAmount, orderById.get(activePlan.orderId)?.currency)}</span> },
-                  {
-                    key: "status",
-                    label: "Status",
-                    render: (x) =>
-                      x.status === "Paid" ? (
-                        <Badge variant="success">Paid</Badge>
-                      ) : x.status === "Overdue" ? (
-                        <Badge variant="destructive">Overdue</Badge>
-                      ) : x.status === "Part Paid" ? (
-                        <Badge variant="info">Part Paid</Badge>
-                      ) : (
-                        <Badge variant="secondary">{x.status}</Badge>
-                      ),
-                  },
+                  { key: "orderId", label: "Enrolment", render: (pl) => {
+                    const o = orderById.get(pl.orderId)
+                    const name = clientDisplayName(clientById.get(o?.clientId ?? ""))
+                    return (
+                      <Link href={`/orders/${pl.orderId}`} className="text-xs text-primary underline-offset-4 hover:underline">
+                        {name}
+                      </Link>
+                    )
+                  } },
+                  { key: "total", label: "Total", render: (pl) => <span className="tabular-nums">{formatMoney(pl.total, orderById.get(pl.orderId)?.currency)}</span> },
+                  { key: "instalments", label: "Instalments", render: (pl) => <span className="tabular-nums">{(pl.instalments ?? []).length}</span> },
+                  { key: "actions", label: "Actions", render: (pl) => (
+                    <Button size="sm" variant="outline" onClick={() => { setPlanOrder(pl.orderId); void refreshPlans(pl.orderId) }}>
+                      Open
+                    </Button>
+                  ) },
                 ]}
               />
-            )}
+            </div>
           </TabPanel>
         )}
 
@@ -631,7 +843,7 @@ export function FinancePage() {
                 className={`${inputCls} sm:max-w-sm`}
               />
               <span className="text-xs text-muted-foreground">
-                {payLoading ? "Loading…" : `${payments?.length ?? 0} of ${payTotal} payments`}
+                {payLoading ? "Loading…" : `${payments?.length ?? 0} of ${payTotal} ${payTotal === 1 ? "payment" : "payments"}`}
               </span>
             </div>
             {payError && (
@@ -683,23 +895,29 @@ export function FinancePage() {
                 {
                   key: "actions",
                   label: "Actions",
-                  render: (p) =>
-                    p.status === "Refunded" || p.status === "Void" ? (
-                      <span className="text-xs text-muted-foreground">—</span>
-                    ) : !isRefundEligible(p.date) ? (
-                      <Button
-                        size="sm"
-                        variant="outline"
-                        disabled
-                        title="Outside 7-day return window"
-                      >
-                        Refund
+                  render: (p) => (
+                    <span className="flex flex-wrap items-center gap-2">
+                      <Button size="sm" variant="outline" onClick={() => void openPaymentView(p)}>
+                        View
                       </Button>
-                    ) : (
-                      <Button size="sm" variant="outline" onClick={() => void onRefund(p)}>
-                        Refund
-                      </Button>
-                    ),
+                      {p.status === "Refunded" || p.status === "Void" ? (
+                        <span className="text-xs text-muted-foreground">—</span>
+                      ) : !isRefundEligible(p.date) ? (
+                        <Button
+                          size="sm"
+                          variant="outline"
+                          disabled
+                          title="Outside 7-day return window"
+                        >
+                          Refund
+                        </Button>
+                      ) : (
+                        <Button size="sm" variant="outline" onClick={() => void onRefund(p)}>
+                          Refund
+                        </Button>
+                      )}
+                    </span>
+                  ),
                 },
               ]}
             />
@@ -707,7 +925,7 @@ export function FinancePage() {
             {payPages > 1 && (
               <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
                 <span className="text-muted-foreground">
-                  Page {payPage} of {payPages} · {payTotal} payments
+                  Page {payPage} of {payPages} · {payTotal} {payTotal === 1 ? "payment" : "payments"}
                 </span>
                 <div className="flex items-center gap-2">
                   <Button size="sm" variant="outline" disabled={payPage <= 1 || payLoading} onClick={() => setPayPage((p) => Math.max(1, p - 1))}>
@@ -722,68 +940,7 @@ export function FinancePage() {
           </TabPanel>
         )}
 
-        {tab === "QuickBooks" && (
-          <TabPanel>
-            <p className="pb-3 text-xs text-muted-foreground">
-              Async idempotent queue — retries reuse the same idempotency key, so a
-              retried job can never create a duplicate invoice or payment.
-            </p>
-            <DataTable
-              rows={qbRows.map((r) => ({ ...r, id: `${r.entityType}-${r.entityId}` }))}
-              emptyMessage="Nothing queued for sync."
-              rowLabel={(r) => {
-                if (r.entityType === "invoice") {
-                  const inv = invoices?.find((i) => i.id === r.entityId)
-                  return inv ? `Invoice ${inv.invoiceNumber}` : "Invoice"
-                }
-                const pay = payments?.find((p) => p.id === r.entityId)
-                return pay ? `Payment ${pay.reference || "No reference"}` : "Payment"
-              }}
-              columns={[
-                {
-                  key: "entity",
-                  label: "Entity",
-                  render: (r) => {
-                    if (r.entityType === "invoice") {
-                      const inv = invoices?.find((i) => i.id === r.entityId)
-                      return (
-                        <span className="text-xs">
-                          Invoice · {inv ? inv.invoiceNumber : "Unknown invoice"}
-                        </span>
-                      )
-                    }
-                    const pay = payments?.find((p) => p.id === r.entityId)
-                    return (
-                      <span className="text-xs">
-                        Payment · {pay ? pay.reference || "No reference" : "Unknown payment"}
-                      </span>
-                    )
-                  },
-                },
-                { key: "idempotencyKey", label: "Idempotency key", render: (r) => <code className="text-xs">{r.idempotencyKey}</code> },
-                { key: "status", label: "Status", render: (r) => <QBBadge status={r.status} /> },
-                { key: "attempts", label: "Attempts", render: (r) => <span className="tabular-nums">{r.attempts}</span> },
-                { key: "syncError", label: "Last error", render: (r) => <span className="text-xs text-muted-foreground">{r.syncError ?? "—"}</span> },
-                {
-                  key: "actions",
-                  label: "Actions",
-                  render: (r) =>
-                    r.status === "Failed" ? (
-                      canRetryQB ? (
-                        <Button size="sm" variant="outline" onClick={() => void onRetryQB(r)}>
-                          Retry
-                        </Button>
-                      ) : (
-                        <span className="text-xs text-muted-foreground">No retry permission</span>
-                      )
-                    ) : (
-                      <span className="text-xs text-muted-foreground">{r.qbReference ?? "—"}</span>
-                    ),
-                },
-              ]}
-            />
-          </TabPanel>
-        )}
+        
       </div>
 
       <Dialog
@@ -833,7 +990,7 @@ export function FinancePage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="pay-amt" className="text-sm font-medium">Amount</label>
-              <input id="pay-amt" type="number" min="0" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} placeholder="500" className={inputCls} />
+              <input id="pay-amt" type="number" min="0" step="0.01" value={payAmount} onChange={(e) => setPayAmount(e.target.value)} className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="pay-date" className="text-sm font-medium">Date</label>
@@ -841,11 +998,14 @@ export function FinancePage() {
             </div>
             <div className="space-y-1.5">
               <label htmlFor="pay-method" className="text-sm font-medium">Method</label>
-              <select id="pay-method" value={payMethod} onChange={(e) => setPayMethod(e.target.value as PaymentMethod)} className={inputCls}>
-                {METHODS.map((m) => (
-                  <option key={m} value={m}>{m}</option>
-                ))}
-              </select>
+              <SearchableSelect
+                id="pay-method"
+                aria-label="Payment method"
+                value={payMethod}
+                options={METHODS.map((m) => ({ id: m, label: m }))}
+                onChange={(v) => setPayMethod(Array.isArray(v) ? (v[0] ?? "Bank Transfer") : (v ?? "Bank Transfer"))}
+                placeholder="Method…"
+              />
             </div>
           </div>
           <div className="space-y-1.5">
@@ -932,13 +1092,18 @@ export function FinancePage() {
           <div className="grid gap-3 sm:grid-cols-3">
             <div className="space-y-1.5">
               <label htmlFor="inv-total" className="text-sm font-medium">Total</label>
-              <input id="inv-total" type="number" min="1" step="0.01" value={invTotal} onChange={(e) => setInvTotal(e.target.value)} placeholder="2500" className={inputCls} />
+              <input id="inv-total" type="number" min="1" step="0.01" value={invTotal} onChange={(e) => setInvTotal(e.target.value)} placeholder="0.00" className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="inv-currency" className="text-sm font-medium">Currency</label>
-              <select id="inv-currency" value={invCurrency} onChange={(e) => setInvCurrency(e.target.value as any)} className={inputCls}>
-                <option key="AUD" value="AUD">AUD</option>
-              </select>
+              <SearchableSelect
+                id="inv-currency"
+                aria-label="Currency"
+                value={invCurrency}
+                options={[{ id: "AUD", label: "AUD — Australian Dollar" }]}
+                onChange={(v) => setInvCurrency((Array.isArray(v) ? (v[0] ?? "AUD") : (v ?? "AUD")) as "AUD")}
+                placeholder="Currency…"
+              />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="inv-issue" className="text-sm font-medium">Issue date</label>
@@ -979,10 +1144,193 @@ export function FinancePage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="inst-amt" className="text-sm font-medium">Amount (AUD)</label>
-            <input id="inst-amt" type="number" min="1" step="1" value={instAmount} onChange={(e) => setInstAmount(e.target.value)} placeholder="500" className={inputCls} />
+            <input id="inst-amt" type="number" min="1" step="1" value={instAmount} onChange={(e) => setInstAmount(e.target.value)} className={inputCls} />
           </div>
           <Button type="submit">Add</Button>
         </form>
+      </Dialog>
+
+      {/* Invoice View dialog — full detail via GET /api/invoices/[id]. */}
+      <Dialog
+        open={viewingInv !== null}
+        onClose={() => setViewingInv(null)}
+        title={viewingInv ? `Invoice ${viewingInv.invoiceNumber}` : "Invoice"}
+        description={viewingInv ? viewingDetail?.invoiceNumber ?? viewingInv.invoiceNumber : undefined}
+      >
+        {viewingDetail && (
+          <div className="space-y-3 text-sm">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Invoice</p>
+                <p className="font-medium">{viewingDetail.invoiceNumber}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Enrolment</p>
+                {(() => {
+                  const ord = orderById.get(viewingDetail.orderId)
+                  const name = clientDisplayName(clientById.get(ord?.clientId ?? ""))
+                  return <p>{name}</p>
+                })()}
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Total</p>
+                <p className="font-medium">{formatMoney(viewingDetail.total, viewingDetail.currency)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Currency</p>
+                <p>{viewingDetail.currency ?? "—"}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Issue date</p>
+                <p>{formatDate(viewingDetail.issueDate ?? viewingDetail.dueDate)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Due date</p>
+                <p>{formatDate(viewingDetail.dueDate)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Status</p>
+                <p><InvoiceBadge status={viewingDetail.status} /></p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">QuickBooks</p>
+                <p><QBBadge status={viewingDetail.qbSyncStatus ?? qbMap[viewingDetail.id] ?? "Not Synced"} /></p>
+              </div>
+            </div>
+            {viewingDetail.lineItems && viewingDetail.lineItems.length > 0 && (
+              <div>
+                <p className="mb-1 text-sm font-medium">Line items</p>
+                <ul className="space-y-1 text-sm">
+                  {viewingDetail.lineItems.map((li) => (
+                    <li key={li.id}>
+                      {li.description} — {formatMoney(li.amount, li.currency)} × {li.quantity}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+            {viewingDetail.history && viewingDetail.history.length > 0 && (
+              <div>
+                <p className="mb-1 text-sm font-medium">History</p>
+                <ul className="space-y-1 text-xs text-muted-foreground">
+                  {viewingDetail.history.map((h, idx) => (
+                    <li key={idx}>
+                      {h.timestamp} {h.field}: {h.before} → {h.after}
+                    </li>
+                  ))}
+                </ul>
+              </div>
+            )}
+          </div>
+        )}
+      </Dialog>
+
+      {/* Payment View dialog — full detail via GET /api/payments/[id]. */}
+      <Dialog
+        open={viewingPay !== null}
+        onClose={() => setViewingPay(null)}
+        title={viewingPayDetail ? `Payment ${viewingPayDetail.reference || viewingPayDetail.id.slice(-8)}` : viewingPay ? `Payment ${viewingPay.reference || viewingPay.id.slice(-8)}` : "Payment"}
+        description={viewingPayDetail ? `${formatMoney(viewingPayDetail.amount, viewingPayDetail.currency)} · ${formatDate(viewingPayDetail.date)}` : viewingPay ? `${formatMoney(viewingPay.amount, viewingPay.currency)} · ${formatDate(viewingPay.date)}` : undefined}
+      >
+        {viewingPayDetail && (
+          <div className="space-y-3 text-sm">
+            <div className="grid gap-2 sm:grid-cols-2">
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Payment</p>
+                <p className="font-medium">{viewingPayDetail.reference || viewingPayDetail.id.slice(-8)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Order</p>
+                {(() => {
+                  const ord = orderById.get(viewingPayDetail.orderId)
+                  const name = clientDisplayName(clientById.get(ord?.clientId ?? ""))
+                  return <p>{name}</p>
+                })()}
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Invoice</p>
+                {viewingPayDetail.invoiceId ? <p>{viewingPayDetail.invoiceId}</p> : <p>—</p>}
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Method</p>
+                <p>{viewingPayDetail.method}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Amount</p>
+                <p className="font-medium">{formatMoney(viewingPayDetail.amount, viewingPayDetail.currency)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Allocated</p>
+                <p className="font-medium">{formatMoney(viewingPayDetail.allocatedAmount, viewingPayDetail.currency)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Status</p>
+                <p>
+                  {viewingPayDetail.status === "Allocated" ? (
+                    <Badge variant="success">{viewingPayDetail.status}</Badge>
+                  ) : viewingPayDetail.status === "Partially Allocated" ? (
+                    <Badge variant="warning">{viewingPayDetail.status}</Badge>
+                  ) : viewingPayDetail.status === "Unallocated" ? (
+                    <Badge variant="info">{viewingPayDetail.status}</Badge>
+                  ) : (
+                    <Badge variant="outline">{viewingPayDetail.status}</Badge>
+                  )}
+                </p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Verification</p>
+                <p>{viewingPayDetail.verificationStatus ?? "Unverified"}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Date</p>
+                <p>{formatDate(viewingPayDetail.date)}</p>
+              </div>
+              <div className="rounded-lg border p-3">
+                <p className="text-xs text-muted-foreground">Reference</p>
+                <p>{viewingPayDetail.reference || "—"}</p>
+              </div>
+            </div>
+          </div>
+        )}
+      </Dialog>
+
+      {/* Invoice Edit dialog — PATCH /api/invoices/[id] only allows dueDate
+          and the Draft/Sent statuses. */}
+      <Dialog
+        open={editingInv !== null}
+        onClose={() => setEditingInv(null)}
+        title={editingInv ? `Edit ${editingInv.invoiceNumber}` : "Edit invoice"}
+        description="Due date and status can be changed while the invoice is Draft or Sent."
+      >
+        {editingInv && (
+          <form onSubmit={onInvoiceEdit} className="space-y-3">
+            <div className="space-y-1.5">
+              <label htmlFor="inv-edit-due" className="text-sm font-medium">Due date</label>
+              <input id="inv-edit-due" type="date" value={editDue} onChange={(e) => setEditDue(e.target.value)} className={inputCls} />
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="inv-edit-status" className="text-sm font-medium">Status</label>
+              <select
+                id="inv-edit-status"
+                value={editStatus}
+                onChange={(e) => setEditStatus(e.target.value as "Draft" | "Sent")}
+                className={inputCls}
+              >
+                <option value="Draft">Draft</option>
+                <option value="Sent">Sent</option>
+              </select>
+            </div>
+            {formError && <p role="alert" className="text-sm text-destructive">{formError}</p>}
+            <div className="flex justify-end gap-2">
+              <Button type="button" variant="outline" onClick={() => setEditingInv(null)}>
+                Cancel
+              </Button>
+              <Button type="submit" disabled={invEditSaving}>
+                {invEditSaving ? "Saving…" : "Save changes"}
+              </Button>
+            </div>
+          </form>
+        )}
       </Dialog>
     </div>
   )

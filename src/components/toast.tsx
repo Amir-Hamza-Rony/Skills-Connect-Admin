@@ -32,24 +32,52 @@ const VARIANT_ICON: Record<ToastVariant, React.ElementType> = {
   warning: AlertTriangle,
 }
 
+/* Theme-token toast styles — never hardcoded slate/amber voids. */
 const VARIANT_CLASS: Record<ToastVariant, string> = {
-  default: "border-slate-700 bg-slate-900 text-slate-100",
-  destructive: "border-rose-500/30 bg-rose-900/30 text-rose-300",
-  success: "border-emerald-500/30 bg-emerald-900/30 text-emerald-300",
-  info: "border-slate-700 bg-slate-900 text-slate-100",
-  warning: "border-amber-500/30 bg-amber-900/30 text-amber-300",
+  default: "border border-border bg-card text-foreground",
+  destructive: "border border-destructive/20 bg-destructive/5 text-destructive",
+  success: "border border-success/20 bg-success/5 text-success",
+  info: "border border-primary/20 bg-primary/5 text-primary",
+  warning: "border border-warning/20 bg-warning/5 text-warning",
+}
+
+const VARIANT_ICON_BG: Record<ToastVariant, string> = {
+  default: "bg-card/50",
+  destructive: "bg-destructive/20",
+  success: "bg-success/20",
+  info: "bg-primary/20",
+  warning: "bg-warning/20",
+}
+const VARIANT_ICON_TEXT: Record<ToastVariant, string> = {
+  default: "text-foreground",
+  destructive: "text-destructive",
+  success: "text-success",
+  info: "text-primary",
+  warning: "text-warning",
 }
 
 export function ToastItem({ toast, onDismiss }: { toast: Toast; onDismiss: () => void }) {
   const Icon = VARIANT_ICON[toast.variant]
   return (
-    <Card className={cn("border border-slate-800 rounded-lg p-4 shadow-lg", VARIANT_CLASS[toast.variant])} role="status" aria-label={toast.title}>
-      <CardHeader className="flex flex-row items-center gap-3 py-0">
-        <Icon className="size-5 shrink-0" aria-hidden />
-        <div className="flex-1">
+    <Card
+      className={cn(
+        "border rounded-xl p-4 shadow-xl animate-sc-toast-slide",
+        VARIANT_CLASS[toast.variant],
+      )}
+      role="status"
+      aria-label={toast.title}
+    >
+      <CardHeader className="flex flex-row items-start gap-3 py-0">
+        <div className={cn(
+          "flex size-7 shrink-0 items-center justify-center rounded-lg",
+          VARIANT_ICON_BG[toast.variant],
+        )}>
+          <Icon className={cn("size-5 shrink-0", VARIANT_ICON_TEXT[toast.variant])} aria-hidden />
+        </div>
+        <div className="flex-1 min-w-0">
           <CardTitle className="text-sm font-medium leading-none">{toast.title}</CardTitle>
           {toast.description && (
-            <CardDescription className="text-xs text-muted-foreground">{toast.description}</CardDescription>
+            <CardDescription className="mt-0.5 text-xs text-muted-foreground">{toast.description}</CardDescription>
           )}
         </div>
         <Button
@@ -113,9 +141,9 @@ export function ToastProvider({ children }: ToastProviderProps) {
   return (
     <ToastContext.Provider value={value}>
       {children}
-      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none">
+      <div className="fixed top-4 right-4 z-50 flex flex-col gap-2 pointer-events-none sm:top-6 sm:right-6">
         {toasts.map((t) => (
-          <div key={t.id} className="pointer-events-auto w-full max-w-xs">
+          <div key={t.id} className="pointer-events-auto w-full max-w-sm">
             <ToastItem toast={t} onDismiss={() => dismissToast(t.id)} />
           </div>
         ))}

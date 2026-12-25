@@ -4,6 +4,7 @@ import { useEffect, useState } from "react"
 import { useAuth } from "@/lib/auth"
 import { api } from "@/lib/api"
 import { formatMoney } from "@/lib/money-format"
+import { formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from "@/components/ui/card"
@@ -237,7 +238,7 @@ export default function ApplicantInvoicesPage() {
           {
             key: "dueDate",
             label: "Due Date",
-            render: (inv) => inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "-",
+            render: (inv) => inv.dueDate ? formatDate(inv.dueDate) : "-",
           },
         ]}
       />

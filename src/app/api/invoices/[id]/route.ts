@@ -91,7 +91,9 @@ export const GET = withAuth(
       createdAt: doc.createdAt,
       updatedAt: doc.updatedAt,
     };
-    return NextResponse.json(applyFinancialVisibility(auth as any, invoice));
+    return NextResponse.json({
+      invoice: applyFinancialVisibility(auth as any, invoice),
+    });
   },
 );
 

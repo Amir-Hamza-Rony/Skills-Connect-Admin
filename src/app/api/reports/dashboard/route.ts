@@ -154,7 +154,7 @@ export const GET = withAuth("reports.view",
 
     const qualName = new Map(allQualifications.map((q: any) => [String(q._id), q.code ?? q.title ?? q.name ?? "Unqualified"]));
     const rtoName = new Map(allRtos.map((r: any) => [String(r._id), r.legalName ?? r.tradingName ?? r.name ?? r.rtoCode ?? "Unassigned RTO"]));
-    const agentName = new Map(allAgents.map((a: any) => [String(a._id), a.name ?? a.email ?? "Unknown agent"]));
+    const agentName = new Map(allAgents.map((a: any) => [String(a._id), a.name ?? a.email ?? "—"]));
     const clientName = new Map(allClients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unnamed client"]));
 
     /* ---------------- KPI groups ---------------- */
@@ -320,7 +320,7 @@ export const GET = withAuth("reports.view",
         const id = String(rawId);
         const stat = agentStats.get(id) ?? {
           id,
-          name: String(agentName.get(id) ?? "Unknown agent"),
+          name: String(agentName.get(id) ?? "—"),
           responsibility,
           orders: 0,
           completed: 0,

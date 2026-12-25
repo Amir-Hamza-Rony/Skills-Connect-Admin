@@ -173,6 +173,12 @@ export const GET = withAuth(
       )
     }
     if (status) filtered = filtered.filter((i) => i.status === status)
+    // Payables (amount > 0) first, then the rest.
+    filtered = [...filtered].sort((a, b) => {
+      const pa = a.amountPayable > 0 ? 0 : 1
+      const pb = b.amountPayable > 0 ? 0 : 1
+      return pa - pb
+    })
 
     const filteredTotals: RtoTotal[] = Array.from(buildTotals(filtered)).sort(
       (a: RtoTotal, b: RtoTotal) => b.total - a.total,

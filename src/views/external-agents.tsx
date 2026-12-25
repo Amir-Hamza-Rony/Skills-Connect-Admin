@@ -16,7 +16,7 @@ import {
   updateAgent,
 } from "@/lib/store"
 import type { Agent } from "@/lib/types"
-import { recoverNameFromContact, unobject } from "@/lib/format"
+import { recoverAgentName, unobject } from "@/lib/format"
 import { useToast } from "@/components/toast"
 
 const TIER_BADGE: Record<string, "success" | "info" | "secondary"> = {
@@ -40,7 +40,7 @@ export function ExternalAgentsPage() {
   const [name, setName] = useState("")
   const [contact, setContact] = useState("")
   const [commission, setCommission] = useState("")
-  const [b2bTier, setB2bTier] = useState<"SILVER" | "GOLD" | "PLATINUM">("SILVER")
+  const [b2bTier, setB2bTier] = useState<"SILVER" | "GOLD" | "PLATINUM" | "">("")
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [deletingAgentId, setDeletingAgentId] = useState<string | null>(null)
@@ -70,7 +70,7 @@ export function ExternalAgentsPage() {
     return list.filter((a) => {
       if (
         q &&
-        !`${recoverNameFromContact(a.name, "")} ${unobject(a.contact, "")}`
+        !`${recoverAgentName(a.name, "")} ${unobject(a.contact, "")}`
           .toLowerCase()
           .includes(q)
       )
@@ -78,6 +78,31 @@ export function ExternalAgentsPage() {
       return true
     })
   }, [rows, search])
+
+  function resetCreateForm() {
+    setName("")
+    setContact("")
+    setCommission("")
+    setB2bTier("")
+  }
+
+  function openCreateDialog() {
+    resetCreateForm()
+    setCreating(true)
+  }
+
+  function openEditDialog(a: Agent) {
+    setName(a.name)
+    setContact(a.contact)
+    setCommission(a.commissionRule ?? "")
+    setB2bTier((a.b2b_tier ?? "") as "SILVER" | "GOLD" | "PLATINUM" | "")
+    setEditing(a)
+  }
+
+  function closeEditDialog() {
+    setEditing(null)
+    resetCreateForm()
+  }
 
   function deleteExternalAgent(a: Agent) {
     setDeleteTarget(a)
@@ -118,14 +143,11 @@ export function ExternalAgentsPage() {
         contact: contact.trim(),
         commissionRule: commission.trim() || "N/A",
         active: true,
-        b2b_tier: b2bTier,
+        b2b_tier: b2bTier || undefined,
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
-      setName("")
-      setContact("")
-      setCommission("")
-      setB2bTier("SILVER")
+      resetCreateForm()
       addToast({ title: "External agent created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create external agent.")
@@ -148,12 +170,12 @@ export function ExternalAgentsPage() {
         name: name.trim(),
         contact: contact.trim(),
         commissionRule: commission.trim() || "N/A",
-        b2b_tier: b2bTier,
+        b2b_tier: b2bTier || undefined,
       })
       setRows((prev) =>
         prev?.map((r) => (r.id === updated.id ? updated : r)) ?? null,
       )
-      setEditing(null)
+      closeEditDialog()
       addToast({ title: "External agent updated", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to update external agent.")
@@ -197,7 +219,7 @@ export function ExternalAgentsPage() {
           >
             {isExternalBroker ? "Open broker portal" : "Assign agent tiers"}
           </Link>
-          <Button size="sm" onClick={() => setCreating(true)}>Add External Agent</Button>
+          <Button size="sm" onClick={openCreateDialog}>Add External Agent</Button>
         </div>
       </div>
 
@@ -227,9 +249,9 @@ export function ExternalAgentsPage() {
       <DataTable<Agent>
         rows={visible}
         emptyMessage="No external agents match the current filters."
-        rowLabel={(a) => recoverNameFromContact(a.name, "—")}
+        rowLabel={(a) => recoverAgentName(a.name, "—")}
         columns={[
-          { key: "name", label: "Agent Name", render: (a) => <span>{recoverNameFromContact(a.name, "—")}</span> },
+          { key: "name", label: "Agent Name", sticky: "left", render: (a) => <span>{recoverAgentName(a.name, "—")}</span> },
           {
             key: "contact",
             label: "Contact",
@@ -271,13 +293,7 @@ export function ExternalAgentsPage() {
                 <Button
                   size="sm"
                   variant="outline"
-                  onClick={() => {
-                    setName(a.name)
-                    setContact(a.contact)
-                    setCommission(a.commissionRule ?? "")
-                    setB2bTier((a.b2b_tier ?? "SILVER") as "SILVER" | "GOLD" | "PLATINUM")
-                    setEditing(a)
-                  }}
+                  onClick={() => openEditDialog(a)}
                 >
                   Edit
                 </Button>
@@ -308,13 +324,7 @@ export function ExternalAgentsPage() {
 
       <Dialog
         open={creating}
-        onClose={() => {
-          setCreating(false)
-          setName("")
-          setContact("")
-          setCommission("")
-          setB2bTier("SILVER")
-        }}
+        onClose={() => setCreating(false)}
         title="Add External Agent"
         description="Add a new external broker partner with an agent tier."
       >
@@ -346,7 +356,7 @@ export function ExternalAgentsPage() {
                 id="ea-comm"
                 value={commission}
                 onChange={(e) => setCommission(e.target.value)}
-                placeholder="10% of margin"
+                placeholder="Optional"
                 className={inputCls}
               />
             </div>
@@ -355,9 +365,10 @@ export function ExternalAgentsPage() {
               <select
                 id="ea-tier"
                 value={b2bTier}
-                onChange={(e) => setB2bTier(e.target.value as "SILVER" | "GOLD" | "PLATINUM")}
+                onChange={(e) => setB2bTier(e.target.value as "SILVER" | "GOLD" | "PLATINUM" | "")}
                 className={inputCls}
               >
+                {b2bTier === "" && <option value="">Select tier</option>}
                 <option value="SILVER">Silver</option>
                 <option value="GOLD">Gold</option>
                 <option value="PLATINUM">Platinum</option>
@@ -384,15 +395,9 @@ export function ExternalAgentsPage() {
 
       <Dialog
         open={editing !== null}
-        onClose={() => {
-          setEditing(null)
-          setName("")
-          setContact("")
-          setCommission("")
-          setB2bTier("SILVER")
-        }}
+        onClose={closeEditDialog}
         title="Edit External Agent"
-        description={editing ? `Editing ${recoverNameFromContact(editing.name, "—")}` : undefined}
+        description={editing ? `Editing ${recoverAgentName(editing.name, "—")}` : undefined}
       >
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
@@ -422,7 +427,7 @@ export function ExternalAgentsPage() {
                 id="ee-comm"
                 value={commission}
                 onChange={(e) => setCommission(e.target.value)}
-                placeholder="10% of margin"
+                placeholder="Optional"
                 className={inputCls}
               />
             </div>
@@ -431,9 +436,10 @@ export function ExternalAgentsPage() {
               <select
                 id="ee-tier"
                 value={b2bTier}
-                onChange={(e) => setB2bTier(e.target.value as "SILVER" | "GOLD" | "PLATINUM")}
+                onChange={(e) => setB2bTier(e.target.value as "SILVER" | "GOLD" | "PLATINUM" | "")}
                 className={inputCls}
               >
+                {b2bTier === "" && <option value="">Select tier</option>}
                 <option value="SILVER">Silver</option>
                 <option value="GOLD">Gold</option>
                 <option value="PLATINUM">Platinum</option>
@@ -447,7 +453,7 @@ export function ExternalAgentsPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setEditing(null)}
+              onClick={closeEditDialog}
             >
               Cancel
             </Button>
@@ -468,7 +474,7 @@ export function ExternalAgentsPage() {
         title="Delete external agent"
         description={
           deleteTarget
-            ? `Delete external agent "${recoverNameFromContact(deleteTarget.name, "—")}"? This cannot be undone.`
+            ? `Delete external agent "${recoverAgentName(deleteTarget.name, "—")}"? This cannot be undone.`
             : undefined
         }
         confirmLabel="Delete agent"

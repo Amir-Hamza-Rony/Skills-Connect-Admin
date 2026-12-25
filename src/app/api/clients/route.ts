@@ -46,6 +46,7 @@ export const GET = withAuth("clients.view",
               { surname: rx },
               { email: rx },
               { phone: rx },
+              { courseName: rx },
             ],
           };
         });

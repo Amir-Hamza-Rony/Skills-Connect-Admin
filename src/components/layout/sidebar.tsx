@@ -12,14 +12,14 @@ import { cn } from "@/lib/utils"
 
 export function initialsOf(name: string | null | undefined): string {
   if (!name || !name.trim()) {
-    return "?";
+    return "?"
   }
   return name
     .split(/\s+/)
     .map((p) => p.replace(/[^A-Za-z]/g, "").charAt(0))
     .join("")
     .slice(0, 2)
-    .toUpperCase() || "?";
+    .toUpperCase() || "?"
 }
 
 function Brand({ collapsed }: { collapsed?: boolean }) {
@@ -30,15 +30,15 @@ function Brand({ collapsed }: { collapsed?: boolean }) {
         collapsed ? "justify-center px-0" : "px-4",
       )}
     >
-      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-lg font-bold text-primary-foreground">
+      <span className="flex size-9 shrink-0 items-center justify-center rounded-lg bg-primary text-primary-foreground text-lg font-bold">
         S
       </span>
       {!collapsed && (
         <span className="min-w-0">
-          <span className="block truncate text-sm font-semibold leading-tight">
+          <span className="block truncate text-sm font-semibold leading-tight text-sidebar-foreground">
             Skills Connect
           </span>
-          <span className="block truncate text-xs text-muted-foreground">
+          <span className="block truncate text-xs text-sidebar-muted">
             Admin Portal
           </span>
         </span>
@@ -70,7 +70,7 @@ function NavList({
         return (
           <div key={`${section.title}-${idx}`}>
             {!collapsed && (
-              <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-muted-foreground">
+              <p className="px-2 pb-1.5 text-[11px] font-semibold uppercase tracking-wider text-sidebar-muted">
                 {section.title}
               </p>
             )}
@@ -89,12 +89,12 @@ function NavList({
                       aria-label={collapsed ? item.label : undefined}
                       aria-current={isActive ? "page" : undefined}
                       className={cn(
-                        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors outline-none",
+                        "flex items-center gap-2.5 rounded-lg px-2.5 py-2 text-sm font-medium transition-colors outline-none hairline-line",
                         "focus-visible:ring-2 focus-visible:ring-ring",
                         collapsed && "justify-center px-0",
                         isActive
-                          ? "bg-accent text-accent-foreground"
-                          : "text-muted-foreground hover:bg-accent/60 hover:text-foreground",
+                          ? "bg-primary text-primary-foreground shadow-sm"
+                          : "text-sidebar-foreground hover:text-sidebar-foreground",
                       )}
                     >
                       <Icon className="size-4 shrink-0" aria-hidden />
@@ -119,7 +119,7 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
       <div className="flex flex-col items-center gap-2">
         <span
           title={`${user.name} — ${user.email}`}
-          className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary"
+          className="flex size-8 shrink-0 items-center justify-center rounded-full border border-sidebar-border bg-white/10 text-xs font-bold text-sidebar-foreground"
         >
           {initialsOf(user.name)}
         </span>
@@ -128,7 +128,7 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
           onClick={logout}
           aria-label="Sign out"
           title="Sign out"
-          className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+          className="rounded-md p-1.5 text-sidebar-foreground/80 outline-none hover:bg-white/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-white"
         >
           <LogOut className="size-4" aria-hidden />
         </button>
@@ -136,13 +136,13 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
     )
   }
   return (
-    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5">
-      <span className="flex size-8 shrink-0 items-center justify-center rounded-full bg-primary/15 text-xs font-bold text-primary">
+    <div className="flex items-center gap-2.5 rounded-lg px-2 py-1.5 border border-sidebar-border bg-white/10">
+      <span className="flex size-8 shrink-0 items-center justify-center rounded-full border border-sidebar-border bg-white/20 text-xs font-bold text-sidebar-foreground">
         {initialsOf(user.name)}
       </span>
       <span className="min-w-0 flex-1">
-        <span className="block truncate text-sm font-medium">{user.name}</span>
-        <span className="block truncate text-xs text-muted-foreground">
+        <span className="block truncate text-sm font-medium text-sidebar-foreground">{user.name}</span>
+        <span className="block truncate text-xs text-sidebar-muted">
           {user.email}
         </span>
       </span>
@@ -151,7 +151,7 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
         onClick={logout}
         aria-label="Sign out"
         title="Sign out"
-        className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+        className="rounded-md p-1.5 text-sidebar-foreground/80 outline-none hover:bg-white/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-white"
       >
         <LogOut className="size-4" aria-hidden />
       </button>
@@ -161,22 +161,24 @@ function UserCard({ collapsed }: { collapsed?: boolean }) {
 
 /**
  * Desktop sidebar: fixed full-height column, collapsible to icon-only.
- * Brand (top, static) + nav (middle, OWN scroll) + user card (bottom, static).
+ * Deep Slate surface; subtle slate→teal gradient on the sidebar header
+ * (Brand strip). Nav scrolls independently; user card at the bottom.
  */
 export function Sidebar({ collapsed }: { collapsed?: boolean }) {
   return (
     <aside
       className={cn(
-        "hidden h-dvh shrink-0 flex-col border-r border-sidebar-border bg-sidebar transition-[width] duration-200 lg:flex",
+        "hidden h-dvh shrink-0 flex-col border-r border-sidebar-border transition-[width] duration-200 lg:flex",
+        "bg-sidebar text-sidebar-foreground",
         collapsed ? "w-[68px]" : "w-72",
       )}
     >
       <div className="shrink-0 pt-5">
         <Brand collapsed={collapsed} />
       </div>
-      <Separator className="mx-4 my-4 w-auto shrink-0" />
+      <Separator className="mx-4 my-4 w-auto shrink-0 border-sidebar-border" />
       {/* Independent scroll container #1 — sidebar nav only. */}
-      <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+      <div className="min-h-0 flex-1 overflow-y-auto pb-4 sidebar-scroll">
         <NavList collapsed={collapsed} />
       </div>
       <div className="shrink-0 border-t border-sidebar-border p-3">
@@ -227,15 +229,15 @@ export function SidebarDrawer({
             type="button"
             onClick={onClose}
             aria-label="Close navigation"
-            className="rounded-md p-2 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-md p-2 text-sidebar-foreground/80 outline-none hover:bg-white/10 hover:text-sidebar-foreground focus-visible:ring-2 focus-visible:ring-ring focus-visible:ring-white"
             // Auto-focus so Tab order starts inside the drawer.
             ref={(el) => el?.focus()}
           >
             ✕
           </button>
         </div>
-        <Separator className="mx-4 mb-4 w-auto shrink-0" />
-        <div className="min-h-0 flex-1 overflow-y-auto pb-4">
+        <Separator className="mx-4 mb-4 w-auto shrink-0 border-sidebar-border" />
+        <div className="min-h-0 flex-1 overflow-y-auto pb-4 sidebar-scroll">
           <NavList onNavigate={onClose} />
         </div>
         <div className="shrink-0 border-t border-sidebar-border p-3">

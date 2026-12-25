@@ -86,6 +86,23 @@ export function QualificationsPage() {
   // Section 4: price entries state
   const [priceEntries, setPriceEntries] = useState<QualificationPriceEntry[]>([])
   const [viewScopes, setViewScopes] = useState<RtoQualificationScope[] | null>(null)
+
+  /* P0-2: the Add and Edit qualification forms must never share prefilled
+   * values. Reset the create-form state whenever the Add dialog opens (and on
+   * close) so "Add" always opens EMPTY, even after an Edit. */
+  function resetCreateForm() {
+    setCode("")
+    setTitle("")
+    setPkg("")
+    setStatus("current")
+    setIsBundle(false)
+    setBundledCodes([])
+    setDeliveryModes([])
+    setNotes("")
+    setEntryRequirement("")
+    setPriceEntries([])
+    setProviderDetail(null)
+  }
   const [viewKits, setViewKits] = useState<EnrolmentKit[] | null>(null)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -506,8 +523,8 @@ export function QualificationsPage() {
       qualificationId: s.qualificationId,
       issuingRtoId: s.issuingRtoId,
       intermediaryPartnerId: s.intermediaryPartnerId ?? "",
-      deliveryMode: s.deliveryMode,
-      trueRtoCost: String(s.trueRtoCost),
+      deliveryMode: s.deliveryMode ?? "RPL",
+      trueRtoCost: s.trueRtoCost != null ? String(s.trueRtoCost) : "",
       approvedInternalCost: s.approvedInternalCost != null ? String(s.approvedInternalCost) : "",
       status: s.status,
     })
@@ -537,7 +554,7 @@ export function QualificationsPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">Live data</Badge>
           {canManageQualifications() && (
-            <Button onClick={() => setCreating(true)}>
+            <Button onClick={() => { resetCreateForm(); setCreating(true) }}>
               Add qualification
             </Button>
           )}
@@ -554,15 +571,21 @@ export function QualificationsPage() {
             className={inputCls}
           />
         </div>
-        <select
-          value={statusFilter}
-          onChange={(e) => setStatusFilter(e.target.value as QualificationStatus | "")}
-          className={inputCls}
-        >
-          <option value="">All statuses</option>
-          <option value="current">Current</option>
-          <option value="superseded">Superseded</option>
-        </select>
+        <div className="relative w-full md:w-64">
+          <SearchableSelect
+            value={statusFilter}
+            options={[
+              { id: "", label: "All statuses" },
+              { id: "current", label: "Current" },
+              { id: "superseded", label: "Superseded" },
+            ]}
+            onChange={(v) => {
+              const next = v === null || v === undefined ? "" : (Array.isArray(v) ? (v[0] ?? "") : String(v))
+              setStatusFilter(next as QualificationStatus | "")
+            }}
+            placeholder="All statuses…"
+          />
+        </div>
       </div>
 
       <DataTable<Qualification>
@@ -578,17 +601,21 @@ export function QualificationsPage() {
           }
         }}
         columns={[
-          { key: "code", label: "Course Code", sortable: true },
-          { key: "title", label: "Title", sortable: true },
+          { key: "code", label: "Course Code", sortable: true, minWidth: "130px", sticky: "left" },
+          { key: "title", label: "Title", sortable: true, minWidth: "180px" },
           {
             key: "trainingPackage",
             label: "Training Package",
             sortable: true,
+            minWidth: "150px",
+            hideBelow: "lg",
           },
           {
             key: "deliveryModes",
             label: "Mode of Delivery",
             sortable: true,
+            minWidth: "140px",
+            hideBelow: "lg",
             render: (q) => (
               <span className="text-muted-foreground text-sm">
                 {(q.deliveryModes ?? []).map((m) => m.charAt(0) + m.slice(1).toLowerCase()).join(", ") || "—"}
@@ -599,25 +626,29 @@ export function QualificationsPage() {
             key: "compliance",
             label: "Compliance",
             sortable: true,
+            minWidth: "110px",
             render: (q) => <span className="text-muted-foreground text-sm">{qualificationCompliance(q) ?? "—"}</span>,
           },
           {
             key: "notes",
             label: "Notes",
             sortable: true,
+            minWidth: "200px",
             render: (q) => <span className="text-muted-foreground text-sm">{q.notes ?? "—"}</span>,
           },
           {
             key: "entryRequirement",
             label: "Entry Requirement",
             sortable: true,
+            minWidth: "200px",
             render: (q) => <span className="text-muted-foreground text-sm">{q.entryRequirement ?? "—"}</span>,
           },
-          { key: "isBundle", label: "Bundle", sortable: true },
+          { key: "isBundle", label: "Bundle", sortable: true, minWidth: "70px" },
           {
             key: "status",
             label: "Status",
             sortable: true,
+            minWidth: "90px",
             render: (q) => (
               <Badge variant={STATUS_VARIANT[q.status]}>
                 {q.status === "current" ? "Current" : "Superseded"}
@@ -627,13 +658,16 @@ export function QualificationsPage() {
           {
             key: "licensing",
             label: "Licensing refs",
+            minWidth: "100px",
+            hideBelow: "lg",
             render: (q) => (
-              <Badge variant="secondary">{q.licensingRefs.length}</Badge>
+              <Badge variant="secondary">{q.licensingRefs?.length ?? 0}</Badge>
             ),
           },
           {
             key: "actions",
             label: "Actions",
+            minWidth: "150px",
             render: (q) => (
               <div className="flex items-center gap-2">
                 {canManageQualifications() && (
@@ -657,8 +691,8 @@ export function QualificationsPage() {
                       Edit
                     </Button>
                     <Button
-                      
-                      variant={q.status === "current" ? "destructive" : "default"}
+                      size="sm"
+                      variant="outline"
                       onClick={() => toggleStatus(q)}
                     >
                       {q.status === "current" ? "Supersede" : "Activate"}
@@ -689,8 +723,8 @@ export function QualificationsPage() {
       <Dialog
         open={creating}
         onClose={() => {
+          resetCreateForm()
           setCreating(false)
-          setBundledCodes([])
         }}
         title="Add Qualification"
         description="Add a qualification to the catalogue, including its pricing."
@@ -991,7 +1025,7 @@ export function QualificationsPage() {
             <Button
               type="button"
               variant="outline"
-              onClick={() => setCreating(false)}
+              onClick={() => { resetCreateForm(); setCreating(false) }}
             >
               Cancel
             </Button>
@@ -1345,18 +1379,18 @@ export function QualificationsPage() {
           </div>
 
           <h3 className="pb-2 text-sm font-medium">Licensing & skills assessment</h3>
-          {!viewing || viewing.licensingRefs.length === 0 ? (
+          {!viewing || (viewing.licensingRefs?.length ?? 0) === 0 ? (
             <p className="text-sm text-muted-foreground">
               No licensing references recorded for this qualification.
             </p>
           ) : (
             <ul className="space-y-2.5">
-              {viewing.licensingRefs.map((ref, i) => (
+              {viewing.licensingRefs?.map((ref, i) => (
                 <li key={i} className="rounded-lg border p-3 text-sm">
-                  <p className="font-medium">{ref.authority}</p>
-                  <p className="text-muted-foreground">Industry: {ref.industry}</p>
-                  <p className="text-muted-foreground">Prerequisites: {ref.prerequisites}</p>
-                  <p className="text-muted-foreground">Outcome: {ref.outcome}</p>
+                  <p className="font-medium">{ref.authority ?? "—"}</p>
+                  <p className="text-muted-foreground">Industry: {ref.industry ?? "—"}</p>
+                  <p className="text-muted-foreground">Prerequisites: {ref.prerequisites ?? "—"}</p>
+                  <p className="text-muted-foreground">Outcome: {ref.outcome ?? "—"}</p>
                 </li>
               ))}
             </ul>
@@ -1364,7 +1398,7 @@ export function QualificationsPage() {
 
           {/* Section 4: Price entries maintained inside this qualification */}
           <h3 className="pb-2 text-sm font-medium">Price Entries</h3>
-          {(!viewing || viewing.priceEntries?.length === 0) ? (
+          {(!viewing || (viewing.priceEntries?.length ?? 0) === 0) ? (
             <p className="text-sm text-muted-foreground">
               No price entries recorded for this qualification yet. Add entries
               in the Add / Edit qualification form.
@@ -1398,23 +1432,23 @@ export function QualificationsPage() {
                   </tr>
                 </thead>
                 <tbody>
-                  {viewing!.priceEntries!.map((e) => (
+                  {viewing.priceEntries?.map((e) => (
                     <tr key={e.id} className="border-t">
                       <td className="px-3 py-2">{e.providerName}</td>
                       <td className="px-3 py-2 text-muted-foreground">
                         {e.providerType === "RTO" ? "RTO" : "RTO Partner"}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        AUD {e.basePrice.toLocaleString()}
+                        AUD {(e.basePrice ?? 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        AUD {e.standardPrice.toLocaleString()}
+                        AUD {(e.standardPrice ?? 0).toLocaleString()}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        {e.b2bAgentPrice !== null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}
+                        {e.b2bAgentPrice != null ? `AUD ${e.b2bAgentPrice.toLocaleString()}` : "—"}
                       </td>
                       <td className="px-3 py-2 text-right font-mono text-muted-foreground">
-                        {e.rtoPartnerPrice !== null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}
+                        {e.rtoPartnerPrice != null ? `AUD ${e.rtoPartnerPrice.toLocaleString()}` : "—"}
                       </td>
                       <td className="px-3 py-2">
                         <Badge
@@ -1438,13 +1472,13 @@ export function QualificationsPage() {
             View this qualification's pricing from each provider's perspective.
             Select a provider tab to see their price entry.
           </p>
-          {!viewing || viewing.priceEntries?.length === 0 ? (
+          {!viewing || (viewing.priceEntries?.length ?? 0) === 0 ? (
             <p className="text-sm text-muted-foreground">
               No price entries available for connected access.
             </p>
           ) : (
             <div className="flex flex-wrap gap-2">
-              {viewing.priceEntries!.map((e) => (
+              {viewing.priceEntries?.map((e) => (
                 <Button
                   key={e.id}
                   size="sm"
@@ -1562,13 +1596,19 @@ export function QualificationsPage() {
                   )
                   return (
                     <tr key={s.id} className="border-t hover:bg-muted/40">
-                      <td className="px-3 py-2 font-medium">{rto ? `${safeString(rto.tradingName ?? rto.legalName, "—")} (${safeString(rto.rtoCode, "—")})` : "Unknown RTO"}</td>
-                      <td className="px-3 py-2 text-muted-foreground">{s.intermediaryPartnerId ?? "Direct"}</td>
+                      <td className="px-3 py-2 font-medium">{rto ? `${safeString(rto.tradingName ?? rto.legalName, "—")} (${safeString(rto.rtoCode, "—")})` : "—"}</td>
+                      <td className="px-3 py-2 text-muted-foreground">
+                        {s.intermediaryPartnerId
+                          ? (allRtoPartners.find((p) => p.id === s.intermediaryPartnerId)
+                              ? safeString(allRtoPartners.find((p) => p.id === s.intermediaryPartnerId)?.companyName, "—")
+                              : "—")
+                          : "Direct"}
+                      </td>
                       <td className="px-3 py-2">
-                        <Badge variant="secondary">{s.deliveryMode}</Badge>
+                        <Badge variant="secondary">{s.deliveryMode ?? "—"}</Badge>
                       </td>
                       {canViewTrueRtoCost() && (
-                        <td className="px-3 py-2 text-right font-mono">AUD {s.trueRtoCost.toLocaleString()}</td>
+                        <td className="px-3 py-2 text-right font-mono">AUD {(s.trueRtoCost ?? 0).toLocaleString()}</td>
                       )}
                       {canViewApprovedInternal() && (
                         <td className="px-3 py-2 text-right font-mono">
@@ -1638,16 +1678,16 @@ export function QualificationsPage() {
           <dl className="grid grid-cols-1 gap-2 text-sm sm:grid-cols-2">
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">Base Price</dt>
-              <dd className="font-mono">AUD {providerDetail.basePrice.toLocaleString()}</dd>
+              <dd className="font-mono">AUD {(providerDetail.basePrice ?? 0).toLocaleString()}</dd>
             </div>
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">Standard Price</dt>
-              <dd className="font-mono">AUD {providerDetail.standardPrice.toLocaleString()}</dd>
+              <dd className="font-mono">AUD {(providerDetail.standardPrice ?? 0).toLocaleString()}</dd>
             </div>
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">B2B Agent Price</dt>
               <dd className="font-mono">
-                {providerDetail.b2bAgentPrice !== null
+                {providerDetail.b2bAgentPrice != null
                   ? `AUD ${providerDetail.b2bAgentPrice.toLocaleString()}`
                   : "—"}
               </dd>
@@ -1655,7 +1695,7 @@ export function QualificationsPage() {
             <div className="rounded-lg border p-3">
               <dt className="text-xs text-muted-foreground">RTO Partner Price</dt>
               <dd className="font-mono">
-                {providerDetail.rtoPartnerPrice !== null
+                {providerDetail.rtoPartnerPrice != null
                   ? `AUD ${providerDetail.rtoPartnerPrice.toLocaleString()}`
                   : "—"}
               </dd>

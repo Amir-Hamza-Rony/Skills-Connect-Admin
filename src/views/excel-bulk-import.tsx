@@ -136,17 +136,17 @@ export function ExcelBulkStudentsPage() {
               </div>
               <div className="text-2xl font-bold text-success">{result.ordersCreated}</div>
             </div>
-            <div className="p-4 rounded-xl border bg-blue/10 border-blue/20">
-              <div className="text-xs font-semibold text-blue uppercase tracking-wider mb-1">
+            <div className="p-4 rounded-xl border bg-primary/10 border-primary/20">
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
                 Invoices Created
               </div>
-              <div className="text-2xl font-bold text-blue">{result.invoicesCreated}</div>
+              <div className="text-2xl font-bold text-primary">{result.invoicesCreated}</div>
             </div>
-            <div className="p-4 rounded-xl border bg-blue/10 border-blue/20">
-              <div className="text-xs font-semibold text-blue uppercase tracking-wider mb-1">
+            <div className="p-4 rounded-xl border bg-primary/10 border-primary/20">
+              <div className="text-xs font-semibold text-primary uppercase tracking-wider mb-1">
                 Payments Created
               </div>
-              <div className="text-2xl font-bold text-blue">{result.paymentsCreated}</div>
+              <div className="text-2xl font-bold text-primary">{result.paymentsCreated}</div>
             </div>
             <div className="p-4 rounded-xl border bg-warning/10 border-warning/20">
               <div className="text-xs font-semibold text-warning uppercase tracking-wider mb-1">

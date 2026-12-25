@@ -1,5 +1,5 @@
 import { apiFetch, uploadFile } from "@/lib/api"
-import { recoverNameFromContact, safeString, unobject } from "@/lib/format"
+import { recoverAgentName, safeString, unobject } from "@/lib/format"
 import type {
   Agent,
   EnrolmentKit,
@@ -510,7 +510,7 @@ export function qualificationLabel(q: Qualification | null | undefined): string 
 
 export function agentLabel(a: Agent | null | undefined): string {
   if (!a) return "—"
-  const name = recoverNameFromContact(a.name, "—")
+  const name = recoverAgentName(a.name, "—")
   if (name !== "—") return name
   // Fall back to the contact (email / phone) so entries remain distinguishable.
   // Never invents a name or a classification; the id suffix is the record's own id.
@@ -1010,13 +1010,20 @@ export async function createCertificateDelivery(
 
 export async function updateCertificateDelivery(
   id: string,
-  patch: Partial<Pick<CertificateDelivery, "deliveryStatus" | "deliveryDate" | "recipient" | "deliveryMethod" | "trackingNumber" | "confirmationDetails" | "deliveryNotes">>,
+  patch: Partial<Pick<CertificateDelivery, "deliveryStatus" | "deliveryDate" | "recipient" | "deliveryMethod" | "trackingNumber" | "confirmationDetails" | "deliveryNotes" | "certificateReference">>,
 ): Promise<CertificateDelivery> {
   const data = await apiFetch<{ certificateDelivery: CertificateDelivery }>(
     `/certificate-deliveries/${id}`,
     { method: "PATCH", body: patch },
   )
   return data.certificateDelivery
+}
+
+export async function deleteCertificateDelivery(id: string): Promise<void> {
+  await apiFetch<{ ok: boolean }>(
+    `/certificate-deliveries/${id}`,
+    { method: "DELETE" },
+  )
 }
 
 /* ---------- Price Matrix Import ---------- */

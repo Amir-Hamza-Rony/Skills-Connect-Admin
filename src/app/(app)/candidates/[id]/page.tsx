@@ -13,6 +13,7 @@ import { Skeleton } from "@/components/ui/skeleton"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
 import { useAuth } from "@/lib/auth"
+import { formatDate } from "@/lib/format"
 import { getClient } from "@/lib/ops-store"
 import { listOrders } from "@/lib/ops-store"
 import { applicantName } from "@/views/clients"
@@ -327,7 +328,7 @@ export default function ClientDetailPage() {
               {
                 key: "createdAt",
                 label: "Created",
-                render: (o) => new Date(o.createdAt).toLocaleDateString(),
+                render: (o) => formatDate(o.createdAt),
               },
             ]}
           />

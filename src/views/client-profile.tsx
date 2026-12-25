@@ -457,7 +457,7 @@ export function ClientProfilePage() {
                 <p role="alert" className="pt-2 text-sm text-destructive">{uploadDocError}</p>
               )}
               {uploadDocSuccess && (
-                <p role="status" className="pt-2 text-sm text-emerald-700 dark:text-emerald-400">{uploadDocSuccess}</p>
+                <p role="status" className="pt-2 text-sm text-primary dark:text-primary">{uploadDocSuccess}</p>
               )}
               <div className="flex justify-end pt-3">
                 <Button type="submit" size="sm" disabled={uploadingDoc || !uploadDocFile}>

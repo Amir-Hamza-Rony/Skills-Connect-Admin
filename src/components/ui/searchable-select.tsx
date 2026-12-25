@@ -334,10 +334,12 @@ const dedupedOptions = useMemo(() => {
           </>
         ) : (
           <>
-            <span className="truncate flex-1 pr-2">
-              {selected.length
-                ? labelById.get(String(selected[0])) ?? String(selected[0])
-                : placeholder}
+            <span className="min-w-0 flex-1 pr-2">
+              <span className="block break-words">
+                {selected.length
+                  ? labelById.get(String(selected[0])) ?? String(selected[0])
+                  : placeholder}
+              </span>
             </span>
             <ChevronDown
               className={`ml-auto size-4 text-muted-foreground shrink-0 ${
@@ -364,7 +366,7 @@ const dedupedOptions = useMemo(() => {
               maxHeight: panelPos.maxHeight,
               zIndex: 100,
             }}
-            className="rounded-xl border border-input bg-background shadow-lg flex flex-col overflow-hidden"
+            className="rounded-xl border border-input bg-background shadow-lg flex flex-col overflow-hidden animate-sc-fade-in animate-sc-slide-up"
           >
             <div className="shrink-0 px-3 py-2 border-b border-input">
               <Search className="size-4 text-muted-foreground mr-2" />
@@ -427,10 +429,10 @@ const dedupedOptions = useMemo(() => {
                               )}
                             </div>
                           )}
-                          <div className="truncate flex-1">
-                            <span className="block">{opt.label}</span>
+                          <div className="min-w-0 flex-1">
+                            <span className="block break-words">{opt.label}</span>
                             {opt.secondaryText && (
-                              <span className="block text-[10px] text-muted-foreground">
+                              <span className="block break-words text-[10px] text-muted-foreground">
                                 {opt.secondaryText}
                               </span>
                             )}

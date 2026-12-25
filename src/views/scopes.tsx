@@ -98,16 +98,16 @@ export function ScopesPage() {
 
   const qualDisplay = (id: string) => {
     const q = qualById.get(id)
-    return q ? qualificationLabel(q) : "Unknown qualification"
+    return q ? qualificationLabel(q) : "—"
   }
   const rtoDisplay = (id: string) => {
     const r = rtoById.get(id)
-    return r ? rtoLabel(r) : "Unknown RTO"
+    return r ? rtoLabel(r) : "—"
   }
   const partnerDisplay = (id: string | null) => {
     if (!id) return "—"
     const p = partnerById.get(id)
-    return p ? rtoPartnerLabel(p) : "Unknown partner"
+    return p ? rtoPartnerLabel(p) : "—"
   }
 
   const visible = useMemo(() => {
@@ -383,9 +383,9 @@ export function ScopesPage() {
                     setPartnerId(s.intermediaryPartnerId ?? "")
                     setRtoId(s.issuingRtoId)
                     setDeliveryMode(s.deliveryMode)
-                    setTrueRtoCost(String(s.trueRtoCost))
-                    setEffectiveFrom(s.effectiveFrom ?? "")
-                    setEffectiveTo(s.effectiveTo ?? "")
+                    setTrueRtoCost(String(s.trueRtoCost ?? ""))
+                    setEffectiveFrom(s.effectiveFrom ? String(s.effectiveFrom).slice(0, 10) : "")
+                    setEffectiveTo(s.effectiveTo ? String(s.effectiveTo).slice(0, 10) : "")
                     setEditStatus(s.status)
                     setEditing(s)
                   }}

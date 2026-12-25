@@ -64,7 +64,7 @@ export const POST = withAuth("finance.manage",
       );
     }
 
-    const existingInstalments: Array<{ amount: number; paidAmount: number }> = plan.instalments ?? [];
+    const existingInstalments: Array<{ amount: number; paidAmount: number; dueDate: any; status: string; createdAt: any }> = plan.instalments ?? [];
     const scheduledTotal = existingInstalments.reduce((s, i) => s + (i.amount ?? 0), 0);
     if (scheduledTotal + body.amount > Number(plan.total ?? 0)) {
       return NextResponse.json(
@@ -108,8 +108,17 @@ export const POST = withAuth("finance.manage",
       after: { total: planTotal, scheduledTotal: newScheduled, paidTotal },
     });
 
+    // Return the full updated PaymentPlan so the UI can refetch state
+    const updated = await plans.findOne({ _id: planOid });
     return NextResponse.json({
-      plan: { id: id, total: planTotal, scheduledTotal: newScheduled, outstanding: Math.max(0, planTotal - paidTotal), instalment },
+      plan: {
+        id: String(updated!._id),
+        orderId: String(updated!.orderId),
+        total: updated!.total,
+        instalments: updated!.instalments ?? [],
+        createdAt: updated!.createdAt,
+        updatedAt: updated!.updatedAt,
+      },
     }, { status: 201 });
   },
 );

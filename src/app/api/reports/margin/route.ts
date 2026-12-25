@@ -37,14 +37,14 @@ export const GET = withAuth("reports.view",
     const qualMap = new Map<string, string>(
       qualifications.map((q: any) => [
         String(q._id),
-        q.code ?? q.title ?? q.name ?? "Unknown qualification",
+        q.code ?? q.title ?? q.name ?? "—",
       ]),
     );
     const byQual = new Map<string, { orders: number; revenue: number; cost: number; margin: number }>();
 
     for (const o of orders) {
       const name = labelForId(qualMap, o.qualificationId, {
-        unknownLabel: "Unknown qualification",
+        unknownLabel: "—",
         unassignedLabel: "Unassigned qualification",
       });
       const margin = (o.sellingPrice ?? 0) - (o.supplierCostSnapshot ?? 0) - (o.otherCost ?? 0);

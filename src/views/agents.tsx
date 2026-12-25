@@ -16,7 +16,7 @@ import {
 } from "@/lib/store"
 import type { Agent, AgentType } from "@/lib/types"
 import { cn } from "@/lib/utils"
-import { recoverNameFromContact, unobject } from "@/lib/format"
+import { recoverAgentName, unobject } from "@/lib/format"
 import { useToast } from "@/components/toast"
 
 const inputCls =
@@ -57,6 +57,17 @@ export function AgentsPage() {
   const [deletingAgentId, setDeletingAgentId] = useState<string | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<Agent | null>(null)
 
+  /* P0-2: Add agent (In-House / External) must always open EMPTY. Reset the
+   * create-form state when the Add dialog opens (and on close) so editing an
+   * agent never leaks into Add. */
+  function resetAgentForm() {
+    setName("")
+    setType("sales_closing")
+    setContact("")
+    setCommission("")
+    setError(null)
+  }
+
   useEffect(() => {
     void (async () => setRows(await listAgents()))()
   }, [])
@@ -67,7 +78,7 @@ export function AgentsPage() {
     return list.filter((a) => {
       if (tab !== "all" && a.type !== tab) return false
       if (q) {
-        const haystack = `${recoverNameFromContact(a.name, "")} ${unobject(a.contact, "")}`.toLowerCase()
+        const haystack = `${recoverAgentName(a.name, "")} ${unobject(a.contact, "")}`.toLowerCase()
         if (!haystack.includes(q)) return false
       }
       return true
@@ -193,7 +204,7 @@ export function AgentsPage() {
         </div>
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => { resetAgentForm(); setCreating(true) }}>
             Add agent
           </Button>
         </div>
@@ -234,7 +245,7 @@ export function AgentsPage() {
         emptyMessage="No agents match the current filters."
         rowLabel={agentLabel}
         columns={[
-          { key: "name", label: "Name", render: (a) => <span>{recoverNameFromContact(a.name, "—")}</span> },
+          { key: "name", label: "Name", sticky: "left", render: (a) => <span>{recoverAgentName(a.name, "—")}</span> },
           {
             key: "type",
             label: "Type",
@@ -293,7 +304,7 @@ export function AgentsPage() {
 
       <Dialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => { resetAgentForm(); setCreating(false) }}
         title="Add agent"
         description="Pick the correct type — roles are never merged."
       >
@@ -445,7 +456,7 @@ export function AgentsPage() {
         title="Delete agent"
         description={
           deleteTarget
-            ? `Delete agent "${recoverNameFromContact(deleteTarget.name, "—")}"? This cannot be undone.`
+            ? `Delete agent "${recoverAgentName(deleteTarget.name, "—")}"? This cannot be undone.`
             : undefined
         }
         confirmLabel="Delete agent"

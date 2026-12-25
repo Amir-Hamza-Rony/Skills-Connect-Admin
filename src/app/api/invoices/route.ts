@@ -101,6 +101,7 @@ export const GET = withAuth(
     const currency = searchParams.get("currency");
     const status = searchParams.get("status");
     const qbSyncStatus = searchParams.get("qbSyncStatus");
+    const search = (searchParams.get("search") ?? "").trim();
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
     const pageSize = Math.min(Math.max(1, Number(searchParams.get("pageSize") ?? 50)), 200);
 
@@ -128,15 +129,10 @@ export const GET = withAuth(
       roleNames.includes("CANDIDATE");
 
     const coll = await collection("invoices");
-    const [docs, total] = await Promise.all([
-      coll
-        .find(filter)
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .toArray(),
-      coll.countDocuments(filter),
-    ]);
+    // Search is applied in memory (same pattern as /api/payments) so a
+    // substring can match across invoice number, order id and status.
+    // Paging is then applied to the searched result set.
+    const docs = await coll.find(filter).sort({ createdAt: -1 }).toArray();
 
     let orderIds: Set<string> | null = null;
     if (isScoped) {
@@ -170,15 +166,26 @@ export const GET = withAuth(
     // Apply record-level scoping: drop invoices on orders the user doesn't own.
     let filteredInvoices = invoices;
     if (orderIds) {
-      filteredInvoices = invoices.filter((inv: any) => orderIds.has(String(inv.orderId)));
+      filteredInvoices = filteredInvoices.filter((inv: any) => orderIds.has(String(inv.orderId)));
+    }
+    if (search) {
+      const q = search.toLowerCase();
+      filteredInvoices = filteredInvoices.filter((inv: any) =>
+        [inv.id, inv.orderId, inv.invoiceNumber, inv.status, inv.currency, inv.dueDate, inv.issueDate]
+          .filter((v) => v != null)
+          .some((v) => String(v).toLowerCase().includes(q)),
+      );
     }
 
+    const total = filteredInvoices.length;
+    const pagedInvoices = filteredInvoices.slice((page - 1) * pageSize, page * pageSize);
+
     return NextResponse.json({
-      invoices: applyFinancialVisibility(auth as any, filteredInvoices),
-      total: orderIds ? filteredInvoices.length : total,
+      invoices: applyFinancialVisibility(auth as any, pagedInvoices),
+      total,
       page,
       pageSize,
-      pages: Math.max(1, Math.ceil((orderIds ? filteredInvoices.length : total) / pageSize)),
+      pages: Math.max(1, Math.ceil(total / pageSize)),
     });
   },
 );
