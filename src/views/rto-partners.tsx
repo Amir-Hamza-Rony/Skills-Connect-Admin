@@ -29,7 +29,7 @@ const inputCls =
 
 /** Section 6 columns — exactly these 9 fields, every one sortable + searchable. */
 const COLUMNS = [
-  { key: "companyName", label: "Company Name", sortable: true },
+  { key: "companyName", label: "Company Name", sortable: true, sticky: "left" },
   { key: "tradingName", label: "Trading Name", sortable: true },
   { key: "abn", label: "ABN", sortable: true },
   { key: "contactPerson", label: "Contact Person", sortable: true },

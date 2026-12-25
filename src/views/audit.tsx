@@ -166,7 +166,7 @@ function ChangeSummary({
   return (
     <div className="space-y-0.5 text-xs">
       {created && (
-        <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        <div className="text-[11px] font-medium text-primary dark:text-primary">
           Created ({entries.length} field{entries.length === 1 ? "" : "s"})
         </div>
       )}

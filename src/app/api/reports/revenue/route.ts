@@ -48,12 +48,12 @@ export const GET = withAuth("reports.view",
     const qualMap = new Map<string, string>(
       qualifications.map((q: any) => [
         String(q._id),
-        publicLabel(q, "code", "title", "name") ?? "Unknown qualification",
+        publicLabel(q, "code", "title", "name") ?? "—",
       ]),
     );
     const agentMap = new Map<string, string>();
     for (const a of [...agents, ...users] as any[]) {
-      agentMap.set(String(a._id), publicLabel(a, "name", "full_name", "email") ?? "Unknown agent");
+      agentMap.set(String(a._id), publicLabel(a, "name", "full_name", "email") ?? "—");
     }
 
     const byQual = new Map<string, { orders: number; revenue: number }>();
@@ -61,11 +61,11 @@ export const GET = withAuth("reports.view",
 
     for (const o of orders) {
       const qName = labelForId(qualMap, o.qualificationId, {
-        unknownLabel: "Unknown qualification",
+        unknownLabel: "—",
         unassignedLabel: "Unassigned qualification",
       });
       const aName = labelForId(agentMap, o.salesAgentId, {
-        unknownLabel: "Unknown agent",
+        unknownLabel: "—",
         unassignedLabel: "Unassigned agent",
       });
 

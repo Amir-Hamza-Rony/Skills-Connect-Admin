@@ -154,7 +154,7 @@ export default function ApplicantLayout({ children }: { children: ReactNode }) {
                 <Menu className="size-5" aria-hidden />
               </button>
               <h1 className="text-sm font-semibold">{pageTitle(pathname)}</h1>
-              <span className="h-3 w-3 rounded-full bg-emerald-500" />
+              <span className="h-3 w-3 rounded-full bg-primary" />
             </div>
             <div className="flex items-center gap-3">
               <span className="hidden text-xs text-muted-foreground sm:inline">{user.email}</span>

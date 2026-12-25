@@ -27,7 +27,7 @@ function displayPhone(phone: string | null | undefined): string {
   return raw
 }
 
-function PageHeader({ count }: { count: number | null }) {
+function PageHeader({ count, action }: { count: number | null; action?: React.ReactNode }) {
   return (
     <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
       <div>
@@ -37,7 +37,10 @@ function PageHeader({ count }: { count: number | null }) {
           {count !== null && ` · ${count} users`}
         </p>
       </div>
-      <Badge variant="info">Live data</Badge>
+      <div className="flex items-center gap-2">
+        <Badge variant="info">Live data</Badge>
+        {action}
+      </div>
     </div>
   )
 }
@@ -203,18 +206,20 @@ export function UsersPage() {
 
   return (
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
-      <PageHeader count={users.length} />
-      <div className="flex justify-end">
-        <Button onClick={openCreate} disabled={saving}>
-          {saving ? "Creating…" : "Add User"}
-        </Button>
-      </div>
+      <PageHeader
+        count={users.length}
+        action={
+          <Button onClick={openCreate} disabled={saving}>
+            {saving ? "Creating…" : "Add User"}
+          </Button>
+        }
+      />
       <DataTable<User>
         rows={users}
         emptyMessage="No staff accounts yet."
         rowLabel={(u) => u.name}
         columns={[
-          { key: "name", label: "Name" },
+          { key: "name", label: "Name", sticky: "left" },
           { key: "email", label: "Email" },
           {
             key: "phone",

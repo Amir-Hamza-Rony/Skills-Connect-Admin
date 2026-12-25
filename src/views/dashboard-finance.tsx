@@ -20,10 +20,7 @@ import { financeSummary, listInvoices, listPayments, listQBSync } from "@/lib/fi
 import { revenueByMonth } from "@/lib/queues"
 import { grossMargin, listOrders } from "@/lib/ops-store"
 
-const aud = (n: number) =>
-  n >= 1000
-    ? `AUD ${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k`
-    : `AUD ${Math.round(n)}`
+const aud = (n: number) => `AUD ${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`
 
 const k = (
   label: string,

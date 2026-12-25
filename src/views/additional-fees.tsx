@@ -263,6 +263,7 @@ export function AdditionalFeesPage() {
           {
             key: "applicability",
             label: "Applicability",
+            sticky: "left",
             render: (f) => f.applicability === "qualification" ? "Qualification" : "Price category",
           },
           {
@@ -374,7 +375,7 @@ export function AdditionalFeesPage() {
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="500"
+                placeholder="0.00"
                 className={inputCls}
               />
             </div>

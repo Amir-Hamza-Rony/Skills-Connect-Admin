@@ -44,8 +44,9 @@ export function AppShell({ children }: { children: ReactNode }) {
           onToggleCollapse={toggleCollapse}
           collapsed={collapsed}
         />
-        {/* Independent scroll container #2 — main content only. */}
-        <main className="min-h-0 flex-1 overflow-y-auto overflow-x-hidden">
+        {/* Main content scroll container — vertical and, when a table is
+            wider than the viewport, horizontal. */}
+        <main className="min-h-0 flex-1 overflow-auto" data-scrollbar-visible>
           {children}
         </main>
       </div>

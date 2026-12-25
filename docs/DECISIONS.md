@@ -2,6 +2,70 @@
 
 Durable decisions, newest first. Update only when a decision changes.
 
+## D-020 — New Application qualification label format, options endpoint referential integrity, B2C/B2B price list seeding, dropdown truncation (2026-12-25)
+
+- New Application qualification labels use "Display Name (CODE)" (title first, then code) in `src/views/orders.tsx` and `src/app/(app)/applications/new/page.tsx`, for dropdown options and the selected value.
+- `GET /api/orders/options` filters mappings/routes to referential integrity: a mapping is returned only when its qualificationId and rtoId exist; a route only when qualificationId, rtoId and sourceAgentId exist. Live result: 3 mappings (all valid), 0 routes.
+- B2C price list amount = max order sellingPrice per qualification (only for qualifications with ≥1 order and max > 0); B2B price list amount = supplier route wholesaleCost. 102 B2C + 1 B2B list seeded; 2 price categories.
+- Price lists / price categories GETs apply channel visibility: B2C only for roles with `canViewPriceAndRevenue`, B2B only for roles with `canViewB2BWholesale` (server-side, on top of `pricing.manage`).
+- SearchableSelect option rows and the single-select trigger no longer truncate; labels wrap (`min-w-0 flex-1`, `block break-words`).
+- Dangling data (missing qualification/rto/agent ids referenced by routes/scopes/mappings and the B2B price list) is left as-is (owner decision); dangling mappings/routes are dropped from `/api/orders/options`.
+- Cleanup: 91 test-prefixed (`TEST-2026-12-20`) audit log entries removed; no test strings remain in any collection.
+
+## D-019 — KPI value wrapping, main scroll container, Status column nowrap, Certificates module, orders edit prefill, delete dialog (2026-12-24)
+
+- KpiCard: the Card no longer has `overflow-hidden`; the value uses
+  `text-[18px] sm:text-[24px]` with `whitespace-normal break-words` (label and
+  caption also `break-words`), so long values like `$568,496.00` are fully
+  visible at 980px instead of being clipped.
+- DataTable: the inner `overflow-x-auto` wrapper was removed; horizontal
+  overflow is handled by the main scroll container (`main` is
+  `overflow-auto` with `data-scrollbar-visible`; the `[data-scrollbar-visible]`
+  scrollbar width is 10px), so the sticky thead resolves against the main
+  scroll container.
+- Orders Status column: `minWidth: "140px"` and `className: "whitespace-nowrap"`
+  (header + cells).
+- Nav/global search/header: a `Certificates` item (href
+  `/certificate-deliveries`, icon `FileText`) was added under Provider
+  Module; global search emits a synthetic `Certificates` / `Certificate
+  Deliveries` hit when the query matches `certificat`; header breadcrumbs map
+  `/certificate-deliveries` to `Provider Module / Certificates`.
+- Orders edit prefill: `splitLegalName` backfills given name(s) and surname
+  from `legalName` when the client record lacks them; status options are
+  deduped case-insensitively (`uniqueStatusOptions`); agent options are deduped
+  by id.
+- Delete dialog description uses the applicant name; `deleteApplication`
+  sets `drawerOrder` to null.
+- Baseline counts recorded from live API: Applications 962, Qualifications 191,
+  RTOs 18, Agents 27, Users 13, Applicants 895 (docs text says 192 and 894).
+
+## D-018 — Search before paging; wrapped single-entity GET responses (2026-12-23)
+
+- `search` params on `/api/invoices`, `/api/commission-records` and
+  `/api/reports/agent-commission` filter before paging (fetch-all → JS
+  filter → in-memory slice), matching the existing `/api/payments` pattern.
+- Single-entity GET routes return wrapped objects (`{ invoice }`,
+  `{ payment }`) for consistency with list routes and PATCH responses.
+- Payments expose View only (new `GET /api/payments/[id]`); no edit
+  endpoint exists.
+- Invoice Edit is available only while the invoice is Draft or Sent
+  (`PATCH /api/invoices/[id]` allows `dueDate` and status ∈ {Draft, Sent}).
+- Orders list Edit button is gated on `orders.manage || clients.manage`
+  and reuses the drawer-edit prefill.
+
+## D-017 — DataTable sticky semantics + unresolved-ref label policy (2026-12-22)
+
+- `src/components/data-table.tsx`: the bottom sticky scroll rail and its
+  onScroll sync are removed; only the identity column is pinned
+  (`sticky: "left"`). The Actions column is reserved via a default
+  `minWidth: 150px` on its header and cells instead of sticky-right, so
+  middle columns are not covered at scroll-0 and no double scrollbar
+  appears.
+- Unresolved reference ids render "—" (em dash), not "Unknown X" labels,
+  in views and report APIs (revenue, margin, dashboard, orders,
+  outstanding, agent-commission) and in order-detail's qualification
+  heading.
+
 ## D-016 — B2B price list channel validation (2026-12-22)
 
 - The External Broker (B2B) price list UI only offers price categories with

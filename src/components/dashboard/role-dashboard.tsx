@@ -2,6 +2,7 @@
 
 import { useCallback, useEffect, useMemo, useState } from "react"
 import {
+  Archive,
   BarChart3,
   ClipboardList,
   LayoutDashboard,
@@ -14,7 +15,10 @@ import {
 import { BarChart, ChartFrame, DonutChart, LineChart } from "@/components/dashboard/charts"
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
+import { cn } from "@/lib/utils"
+import { formatDate } from "@/lib/format"
 import { useAuth } from "@/lib/auth"
 import {
   getDashboardData,
@@ -122,7 +126,7 @@ const TAB_ICONS = {
 }
 
 const inputCls =
-  "h-9 rounded-lg border border-slate-700 bg-slate-900 px-3 text-sm text-slate-100 outline-none focus:border-emerald-500"
+  "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
 function formatValue(kpi: DashboardKpi): string {
   if (kpi.value === null || kpi.value === undefined) return "Unavailable"
@@ -145,24 +149,24 @@ function formatValue(kpi: DashboardKpi): string {
 }
 
 function StatusBadge({ value }: { value: string | null }) {
-  if (!value) return <span className="text-slate-500">—</span>
+  if (!value) return <span className="text-muted-foreground">—</span>
   const v = value.toLowerCase()
   const tone = v.includes("cancel") || v.includes("reject") || v.includes("fail") || v.includes("missing")
-    ? "bg-rose-500/15 text-rose-300"
+    ? "bg-destructive/10 text-destructive border border-destructive/20"
     : v.includes("complete") || v.includes("deliver") || v.includes("approve") || v.includes("paid") || v.includes("issued")
-      ? "bg-emerald-500/15 text-emerald-300"
+      ? "bg-success/10 text-success border border-success/20"
       : v.includes("await") || v.includes("pending") || v.includes("under") || v.includes("review")
-        ? "bg-amber-500/15 text-amber-300"
-        : "bg-slate-700/60 text-slate-300"
-  return <span className={`inline-flex rounded-full px-2 py-0.5 text-[11px] ${tone}`}>{value}</span>
+        ? "bg-primary/10 text-primary border border-primary/20"
+        : "bg-muted text-muted-foreground"
+  return <span className={`inline-flex rounded-full border px-2 py-0.5 text-[11px] ${tone}`}>{value}</span>
 }
 
 function KpiTile({ kpi }: { kpi: DashboardKpi }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/70 p-4 transition-colors hover:border-emerald-500/40">
-      <p className="truncate text-xs text-slate-400">{kpi.label}</p>
-      <p className="mt-2 text-xl font-semibold tabular-nums text-emerald-300">{formatValue(kpi)}</p>
-      <p className="mt-1 truncate text-[11px] text-slate-500">{kpi.caption}</p>
+    <div className="rounded-xl border border-border bg-card p-4 min-h-[112px] flex flex-col transition-colors duration-200 hover:border-primary/40">
+      <p className="truncate text-xs text-muted-foreground">{kpi.label}</p>
+      <p className="mt-2 text-xl font-bold tabular-nums text-foreground">{formatValue(kpi)}</p>
+      <p className="mt-1 truncate text-[11px] text-muted-foreground">{kpi.caption}</p>
     </div>
   )
 }
@@ -171,7 +175,7 @@ function Section({ title, kpis }: { title: string; kpis: DashboardKpi[] }) {
   if (!kpis.length) return null
   return (
     <section className="space-y-3">
-      <h2 className="text-sm font-semibold uppercase tracking-wide text-slate-400">{title}</h2>
+      <h2 className="text-sm font-semibold uppercase tracking-[0.08em] text-muted-foreground">{title}</h2>
       <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-4">
         {kpis.map((k) => <KpiTile key={k.id} kpi={k} />)}
       </div>
@@ -181,22 +185,25 @@ function Section({ title, kpis }: { title: string; kpis: DashboardKpi[] }) {
 
 function Unavailable({ title, reason }: { title: string; reason?: string }) {
   return (
-    <div className="rounded-xl border border-dashed border-slate-700 bg-slate-900/40 p-6 text-center">
-      <p className="text-sm font-medium text-slate-300">{title}</p>
-      <p className="mt-1 text-xs text-slate-500">{reason ?? "This section is not available."}</p>
+    <div className="rounded-xl border border-dashed border-primary/30 bg-primary/5 p-6 text-center animate-sc-fade-in">
+      <div className="flex size-14 shrink-0 items-center justify-center rounded-full bg-primary/10 text-primary mx-auto mb-3">
+        <Archive className="size-6" aria-hidden />
+      </div>
+      <p className="text-sm font-medium text-foreground">{title}</p>
+      <p className="mt-1 text-xs text-muted-foreground">{reason ?? "This section is not available."}</p>
     </div>
   )
 }
 
 function TablePanel({ title, children, count }: { title: string; children: React.ReactNode; count: number }) {
   return (
-    <div className="rounded-xl border border-slate-800 bg-slate-900/60">
-      <div className="flex items-center justify-between border-b border-slate-800 px-4 py-3">
-        <h3 className="text-sm font-semibold text-slate-100">{title}</h3>
-        <Badge variant="secondary">{count}</Badge>
+    <div className="rounded-xl border border-border bg-card">
+      <div className="flex items-center justify-between border-b border-border px-4 py-3">
+        <h3 className="text-sm font-semibold text-foreground">{title}</h3>
+        <Badge variant="outline">{count}</Badge>
       </div>
       {count === 0 ? (
-        <p className="p-6 text-center text-sm text-slate-500">No records match the current filters.</p>
+        <p className="p-6 text-center text-sm text-muted-foreground">No records match the current filters.</p>
       ) : (
         <div className="overflow-x-auto">{children}</div>
       )}
@@ -204,8 +211,8 @@ function TablePanel({ title, children, count }: { title: string; children: React
   )
 }
 
-const th = "whitespace-nowrap px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wide text-slate-400"
-const td = "whitespace-nowrap px-4 py-2.5 text-xs text-slate-300"
+const th = "whitespace-nowrap px-4 py-2 text-left text-[11px] font-semibold uppercase tracking-wider text-white"
+const td = "whitespace-nowrap px-4 py-2.5 text-xs text-foreground"
 
 export function RoleDashboard() {
   const { user, authLoading } = useAuth()
@@ -314,17 +321,21 @@ export function RoleDashboard() {
   const renderClients = () => (
     <TablePanel title="Applicant tracking" count={data?.tables.clients.length ?? 0}>
       <table className="w-full min-w-[720px]">
-        <thead className="border-b border-slate-800"><tr>
+        <thead className="border-b border-border"><tr>
           <th className={th}>Applicant</th><th className={th}>Status</th><th className={th}>Enrolments</th>
           <th className={th}>Missing docs</th><th className={th}>Qualification</th><th className={th}>Contact</th>
         </tr></thead>
         <tbody>
           {(data?.tables.clients ?? []).map((c) => (
-            <tr key={c.id} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+            <tr key={c.id} className="border-b border-border/50 hover:bg-primary/5">
               <td className={td}>{c.name}</td>
               <td className={td}><StatusBadge value={c.status} /></td>
               <td className={td}>{c.orderCount}</td>
-              <td className={td}>{c.missingDocuments > 0 ? <span className="text-rose-300">{c.missingDocuments} missing</span> : <span className="text-emerald-300">Complete</span>}</td>
+              <td className={td}>{c.missingDocuments > 0 ? (
+                <span className="text-destructive">{c.missingDocuments} missing</span>
+              ) : (
+                <span className="text-success">Complete</span>
+              )}</td>
               <td className={td}>{c.qualification ?? "—"}</td>
               <td className={td}>{c.email ?? c.phone ?? "—"}</td>
             </tr>
@@ -337,15 +348,15 @@ export function RoleDashboard() {
   const renderOrders = () => (
     <TablePanel title="Enrolment pipeline" count={data?.tables.orders.length ?? 0}>
       <table className="w-full min-w-[900px]">
-        <thead className="border-b border-slate-800"><tr>
+        <thead className="border-b border-border"><tr>
           <th className={th}>Enrolment</th><th className={th}>Applicant</th><th className={th}>Qualification</th>
           <th className={th}>Status</th><th className={th}>RTO</th><th className={th}>Evidence</th>
           <th className={th}>Certificate</th>{data?.tables.orders.some((o) => o.amount !== undefined) && <th className={th}>Amount</th>}
         </tr></thead>
         <tbody>
           {(data?.tables.orders ?? []).map((o) => (
-            <tr key={o.id} className="border-b border-slate-800/60 hover:bg-slate-800/30">
-              <td className={td}><span className="font-mono text-[11px] text-slate-400">{o.id.slice(0, 8)}</span></td>
+            <tr key={o.id} className="border-b border-border/50 hover:bg-primary/5">
+              <td className={td}><span className="font-mono text-[11px] text-muted-foreground">{o.id.slice(0, 8)}</span></td>
               <td className={td}>{o.client}</td>
               <td className={td}>{o.qualification}</td>
               <td className={td}><StatusBadge value={o.status} /></td>
@@ -373,27 +384,27 @@ export function RoleDashboard() {
         <Section title="Invoiced, collected and outstanding by currency" kpis={data.kpis.finance ?? []} />
         <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
           {(data.currencyTotals ?? []).map((c) => (
-            <div key={c.currency} className="rounded-xl border border-slate-800 bg-slate-900/70 p-4">
-              <p className="text-xs uppercase tracking-wide text-slate-400">{c.currency} balance</p>
-              <p className="mt-2 text-lg font-semibold text-emerald-300">{formatValue({ id: c.currency, label: c.currency, caption: "", value: c.outstanding, unit: "money", currency: c.currency })}</p>
-              <p className="mt-1 text-[11px] text-slate-500">Overdue: {formatValue({ id: `o-${c.currency}`, label: "", caption: "", value: c.overdue, unit: "money", currency: c.currency })}</p>
+            <div key={c.currency} className="rounded-xl border border-border bg-card p-4">
+              <p className="text-xs uppercase tracking-[0.08em] text-muted-foreground">{c.currency} balance</p>
+              <p className="mt-2 text-lg font-bold tabular-nums text-foreground">{formatValue({ id: c.currency, label: c.currency, caption: "", value: c.outstanding, unit: "money", currency: c.currency })}</p>
+              <p className="mt-1 text-[11px] text-muted-foreground">Overdue: {formatValue({ id: `o-${c.currency}`, label: "", caption: "", value: c.overdue, unit: "money", currency: c.currency })}</p>
             </div>
           ))}
           {!data.currencyTotals.length && <Unavailable title="No finance records" reason="No invoices or payments are available in scope." />}
         </div>
         <TablePanel title="Invoices" count={data.tables.invoices.length}>
           <table className="w-full min-w-[720px]">
-            <thead className="border-b border-slate-800"><tr>
+            <thead className="border-b border-border"><tr>
               <th className={th}>Invoice</th><th className={th}>Applicant</th><th className={th}>Status</th>
               <th className={th}>Due</th><th className={th}>Total</th>
             </tr></thead>
             <tbody>
               {data.tables.invoices.map((inv) => (
-                <tr key={inv.id} className="border-b border-slate-800/60 hover:bg-slate-800/30">
+                <tr key={inv.id} className="border-b border-border/50 hover:bg-primary/5">
                   <td className={td}>{inv.invoiceNumber}</td>
                   <td className={td}>{inv.client}</td>
                   <td className={td}><StatusBadge value={inv.status} /></td>
-                  <td className={td}>{inv.dueDate ? new Date(inv.dueDate).toLocaleDateString() : "—"}</td>
+                  <td className={td}>{inv.dueDate ? formatDate(inv.dueDate) : "—"}</td>
                   <td className={td}>{formatValue({ id: inv.id, label: "", caption: "", value: inv.total, unit: "money", currency: inv.currency })}</td>
                 </tr>
               ))}
@@ -450,73 +461,86 @@ export function RoleDashboard() {
   }
 
   return (
-    <div className="dark min-h-screen bg-background text-foreground">
-      <div className="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
-        <div className="flex flex-wrap items-start justify-between gap-3 border-b border-slate-800 pb-4">
-          <div>
-            <h1 className="text-xl font-bold tracking-tight sm:text-2xl">{config.title}</h1>
-            <p className="mt-0.5 text-sm text-muted-foreground">{config.subtitle} · {roleDisplayName(role)}</p>
-            {data && (
-              <p className="mt-1 text-xs text-slate-500">
-                {data.scope.scoped ? "Scoped to your assignments" : "Business-wide scope"} · {data.scope.orders} enrolments · updated {new Date(data.generatedAt).toLocaleTimeString()}
-              </p>
-            )}
-          </div>
-          <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
-            <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden />
-            Refresh
-          </Button>
+    <div className="mx-auto w-full max-w-7xl space-y-5 p-4 sm:p-6">
+      <div className="flex flex-wrap items-start justify-between gap-3 border-b border-border pb-4">
+        <div>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl text-foreground">{config.title}</h1>
+          <p className="mt-0.5 text-sm text-muted-foreground">{config.subtitle} · {roleDisplayName(role)}</p>
+          {data && (
+            <p className="mt-1 text-xs text-muted-foreground">
+              {data.scope.scoped ? "Scoped to your assignments" : "Business-wide scope"} · {data.scope.orders} enrolments · updated {new Date(data.generatedAt).toLocaleTimeString()}
+            </p>
+          )}
         </div>
+        <Button variant="outline" size="sm" onClick={() => setReloadKey((k) => k + 1)} disabled={loading}>
+          <RefreshCw className={`h-4 w-4 ${loading ? "animate-spin" : ""}`} aria-hidden />
+          Refresh
+        </Button>
+      </div>
 
-        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-slate-800 bg-slate-900/50 p-3">
-          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+        <div className="flex flex-wrap items-end gap-3 rounded-xl border border-border bg-card/80 backdrop-blur-sm p-3">
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
             From
             <input type="date" className={inputCls} value={draft.from ?? ""} onChange={(e) => setDraft({ ...draft, from: e.target.value || undefined, period: undefined })} />
           </label>
-          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
             To
             <input type="date" className={inputCls} value={draft.to ?? ""} onChange={(e) => setDraft({ ...draft, to: e.target.value || undefined, period: undefined })} />
           </label>
-          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
             Period
-            <select className={inputCls} value={draft.period ?? ""} onChange={(e) => setDraft({ ...draft, period: (e.target.value || undefined) as DashboardFilters["period"], from: undefined, to: undefined })}>
-              <option value="">Custom</option>
-              <option value="week">Last 7 days</option>
-              <option value="month">Last month</option>
-              <option value="quarter">Last quarter</option>
-              <option value="year">Last year</option>
-            </select>
+            <SearchableSelect
+              value={(draft.period ?? "") as DashboardFilters["period"]}
+              options={[
+                { id: "week", label: "Last 7 days" },
+                { id: "month", label: "Last month" },
+                { id: "quarter", label: "Last quarter" },
+                { id: "year", label: "Last year" },
+              ]}
+              onChange={(v) => setDraft({ ...draft, period: (Array.isArray(v) ? (v[0] ?? "") : (v ?? "")) as DashboardFilters["period"], from: undefined, to: undefined })}
+              placeholder="Custom period"
+            />
           </label>
-          <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+          <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
             Status
-            <select className={inputCls} value={draft.status ?? ""} onChange={(e) => setDraft({ ...draft, status: e.target.value || undefined })}>
-              <option value="">All statuses</option>
-              {statusOptions.map((s) => <option key={s} value={s}>{s}</option>)}
-            </select>
+            <SearchableSelect
+              value={draft.status ?? ""}
+              options={statusOptions.map((s) => ({ id: s, label: s }))}
+              onChange={(v) => setDraft({ ...draft, status: Array.isArray(v) ? (v[0] ?? "") : (v ?? "") })}
+              placeholder="All statuses"
+            />
           </label>
           {(role === "SUPER_ADMIN" || role === "ADMIN") && (
-            <label className="flex flex-col gap-1 text-[11px] text-slate-400">
+            <label className="flex flex-col gap-1 text-[11px] font-medium text-muted-foreground">
               Agent
-              <select className={inputCls} value={draft.agentId ?? ""} onChange={(e) => setDraft({ ...draft, agentId: e.target.value || undefined })}>
-                <option value="">All agents</option>
-                {agentOptions.map((a) => <option key={a.id} value={a.id}>{a.name}</option>)}
-              </select>
+              <SearchableSelect
+                value={draft.agentId ?? ""}
+                options={agentOptions.map((a) => ({ id: a.id, label: a.name }))}
+                onChange={(v) => setDraft({ ...draft, agentId: Array.isArray(v) ? (v[0] ?? "") : (v ?? "") })}
+                placeholder="All agents"
+              />
             </label>
           )}
           <Button size="sm" onClick={applyFilters}>Apply filters</Button>
-          <Button variant="ghost" size="sm" onClick={resetFilters}>Reset</Button>
+          <Button variant="outline" size="sm" onClick={resetFilters}>Reset</Button>
         </div>
 
-        <div role="tablist" aria-label="Dashboard sections" className="flex flex-wrap gap-1 rounded-lg border border-slate-800 bg-slate-900/60 p-1">
+        <div role="tablist" aria-label="Dashboard sections" className="flex flex-wrap gap-1 rounded-lg border border-border bg-card/80 p-1">
           {config.tabs.map((id) => {
             const Icon = TAB_ICONS[id]
+            const isActive = tab === id
             return (
               <button
                 key={id}
                 role="tab"
-                aria-selected={tab === id}
+                aria-selected={isActive}
                 onClick={() => setTab(id)}
-                className={`inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors ${tab === id ? "bg-emerald-500/15 text-emerald-300" : "text-slate-400 hover:text-slate-100"}`}
+                className={cn(
+                  "inline-flex items-center gap-2 rounded-md px-3 py-1.5 text-sm font-medium transition-colors duration-200 border-b-2",
+                  isActive
+                    ? "border-primary text-foreground bg-primary/10 shadow-sm"
+                    : "border-transparent text-muted-foreground hover:text-foreground hover:bg-primary/5",
+                )}
               >
                 <Icon className="h-4 w-4" aria-hidden />
                 {TAB_LABELS[id]}
@@ -541,9 +565,8 @@ export function RoleDashboard() {
         )}
 
         {loading && data && (
-          <p className="flex items-center gap-2 text-xs text-slate-500"><RefreshCw className="h-3 w-3 animate-spin" /> Refreshing…</p>
+          <p className="flex items-center gap-2 text-xs text-muted-foreground"><RefreshCw className="h-3 w-3 animate-spin" /> Refreshing…</p>
         )}
       </div>
-    </div>
   )
 }

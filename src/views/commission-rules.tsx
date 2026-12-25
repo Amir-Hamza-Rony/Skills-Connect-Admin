@@ -121,7 +121,7 @@ export function CommissionRulesPage() {
   }, [tiers])
 
   function addTier() {
-    setTiers([...tiers, { minDeals: 0, maxDeals: null, commissionPerDeal: 0 }])
+    setTiers([...tiers, { minDeals: 1, maxDeals: null, commissionPerDeal: 0 }])
   }
 
   function removeTier(i: number) {
@@ -448,9 +448,9 @@ export function CommissionRulesPage() {
             <label className="text-sm font-medium">Tiers (deals → commission per deal)</label>
             <div className="space-y-2">
               {tiers.map((t, i) => (
-                <div key={i} className="grid gap-6 sm:grid-cols-3 items-end">
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                <div key={i} className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Min deals
                     </label>
                     <input
@@ -465,8 +465,8 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Max deals (blank = unlimited)
                     </label>
                     <input
@@ -481,8 +481,8 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Commission per deal
                     </label>
                     <input
@@ -579,7 +579,7 @@ export function CommissionRulesPage() {
                 step="0.01"
                 value={additionalIncentiveAmount}
                 onChange={(e) => setAdditionalIncentiveAmount(e.target.value)}
-                placeholder="4000"
+                placeholder="0.00"
                 className={inputCls}
               />
             </div>
@@ -600,8 +600,7 @@ export function CommissionRulesPage() {
               </select>
             </div>
           </div>
-          <p className="text-xs text-muted-foreground">
-            Example tiers (BDT 4,000 / 6,000 / 8,000 per deal) are business material only — not activated as production rules until management approves them.
+          <p className="text-xs text-muted-foreground">
           </p>
           {error && (
             <p role="alert" className="text-sm text-destructive">{error}</p>
@@ -666,9 +665,9 @@ export function CommissionRulesPage() {
             <label className="text-sm font-medium">Tiers (deals → commission per deal)</label>
             <div className="space-y-2">
               {tiers.map((t, i) => (
-                <div key={i} className="grid gap-6 sm:grid-cols-3 items-end">
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                <div key={i} className="grid gap-3 sm:grid-cols-3">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Min deals
                     </label>
                     <input
@@ -683,8 +682,8 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Max deals (blank = unlimited)
                     </label>
                     <input
@@ -699,8 +698,8 @@ export function CommissionRulesPage() {
                       className={inputCls}
                     />
                   </div>
-                  <div className="relative min-w-0">
-                    <label className="absolute -top-2 left-2 text-[10px] text-muted-foreground bg-background px-1">
+                  <div className="space-y-1.5">
+                    <label className="text-sm font-medium">
                       Commission per deal
                     </label>
                     <input

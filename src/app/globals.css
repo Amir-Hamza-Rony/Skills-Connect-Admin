@@ -4,105 +4,158 @@
 
 /*
  * Skills Connect Admin — semantic design tokens.
- * Light + Dark fully supported; components must use these tokens only.
- * Brand accent: teal (matches Smart Hospital reference dashboard).
+ *
+ * Single cool-temp slate/blue/teal accent (sky-700 light / sky-400 dark),
+ * applied small: primary buttons, active states, icon chips, top borders.
+ * Everything else is slate neutrals. One accent hue only — no muddy cream,
+ * no mustard, no terracotta, no multicolor borders, no gradient noise.
+ *
+ * Contrast (both themes): body text AAA, muted AA, primary text AA+.
+ * Motion scale: 150–250ms ease-out. Respects prefers-reduced-motion.
+ * Hairline line animation: sidebar/header hover only.
  */
-:root {
-  --radius: 0.625rem;
 
-  --background: oklch(0.985 0.002 247);
-  --foreground: oklch(0.22 0.02 260);
-  --card: oklch(1 0 0);
-  --card-foreground: oklch(0.22 0.02 260);
-  --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.22 0.02 260);
-  --primary: oklch(0.63 0.13 178);
-  --primary-foreground: oklch(0.99 0 0);
-  --secondary: oklch(0.95 0.005 250);
-  --secondary-foreground: oklch(0.3 0.02 260);
-  --muted: oklch(0.95 0.005 250);
-  --muted-foreground: oklch(0.5 0.02 260);
-  --accent: oklch(0.95 0.01 180);
-  --accent-foreground: oklch(0.3 0.05 180);
-  --destructive: oklch(0.577 0.245 27.325);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.62 0.15 160);
-  --success-foreground: oklch(0.99 0 0);
-  --warning: oklch(0.7 0.15 75);
-  --warning-foreground: oklch(0.25 0.03 75);
-  --info: oklch(0.62 0.14 250);
-  --info-foreground: oklch(0.99 0 0);
-  --border: oklch(0.9 0.008 250);
-  --input: oklch(0.9 0.008 250);
-  --ring: oklch(0.63 0.13 178);
-  --sidebar: oklch(0.975 0.003 250);
-  --sidebar-foreground: oklch(0.3 0.02 260);
-  --sidebar-border: oklch(0.9 0.008 250);
+/* ┌──────────────────────────────────────────────────────────────┐
+   │ LIGHT                                                        │
+   └──────────────────────────────────────────────────────────────┘ */
+:root {
+  --radius: 0.75rem;   /* 12px cards */
+  --radius-control: 0.5rem; /* 8px controls */
+
+  /* Page surface */
+  --background: #F8FAFC;
+  /* Body copy */
+  --body: #0F172A;
+  /* Muted secondary text */
+  --muted: #475569;
+
+  --heading: #0F172A;
+  --foreground: #0F172A;
+
+  --card: #FFFFFF;
+  --card-foreground: #0F172A;
+  --popover: #FFFFFF;
+  --popover-foreground: #0F172A;
+
+  /* Single cool-temp slate/blue/teal accent (primary buttons / active states). */
+  --primary: #0369A1;
+  --primary-foreground: #FFFFFF;
+  /* Accent surface: tinted single-hue secondary badges / chips. */
+  --accent: #F1F5F9;
+  --accent-foreground: #0F172A;
+  /* Brand surface (sidebar). */
+  --brand: #0F172A;
+  --brand-foreground: #F8FAFC;
+
+  /* Functional: destructive only (delete / danger), used sparingly — not a brand accent. */
+  --danger: #B91C1C;
+  --danger-foreground: #FFFFFF;
+
+  /* Monochromatic: success / info / warning reuse the single accent hue. */
+  --success: #0369A1;
+  --success-foreground: #FFFFFF;
+  --warning: #0369A1;
+  --warning-foreground: #FFFFFF;
+  --info: #0369A1;
+  --info-foreground: #FFFFFF;
+
+  --secondary: #F1F5F9;
+  --secondary-foreground: #0F172A;
+
+  --border: #E2E8F0;
+  --input: #E2E8F0;
+  --ring: #0369A1;
+
+  /* Sidebar: slate brand surface, light text. */
+  --sidebar: #0F172A;
+  --sidebar-foreground: #F8FAFC;
+  --sidebar-muted: #94A3B8;
+  --sidebar-border: rgba(148, 163, 184, 0.14);
 }
 
+/* ┌──────────────────────────────────────────────────────────────┐
+   │ DARK                                                         │
+   └──────────────────────────────────────────────────────────────┘ */
 .dark {
-  --background: oklch(0.16 0.02 265);
-  --foreground: oklch(0.93 0.01 250);
-  --card: oklch(0.2 0.025 265);
-  --card-foreground: oklch(0.93 0.01 250);
-  --popover: oklch(0.2 0.025 265);
-  --popover-foreground: oklch(0.93 0.01 250);
-  --primary: oklch(0.72 0.13 178);
-  --primary-foreground: oklch(0.15 0.03 200);
-  --secondary: oklch(0.25 0.03 265);
-  --secondary-foreground: oklch(0.9 0.01 250);
-  --muted: oklch(0.25 0.03 265);
-  --muted-foreground: oklch(0.65 0.02 260);
-  --accent: oklch(0.25 0.04 180);
-  --accent-foreground: oklch(0.85 0.08 178);
-  --destructive: oklch(0.65 0.2 27);
-  --destructive-foreground: oklch(0.99 0 0);
-  --success: oklch(0.7 0.14 160);
-  --success-foreground: oklch(0.15 0.03 160);
-  --warning: oklch(0.75 0.14 75);
-  --warning-foreground: oklch(0.2 0.03 75);
-  --info: oklch(0.7 0.13 250);
-  --info-foreground: oklch(0.15 0.03 250);
-  --border: oklch(0.28 0.03 265);
-  --input: oklch(0.28 0.03 265);
-  --ring: oklch(0.72 0.13 178);
-  --sidebar: oklch(0.14 0.02 265);
-  --sidebar-foreground: oklch(0.85 0.01 250);
-  --sidebar-border: oklch(0.24 0.03 265);
+  --background: #0F172A;
+  --body: #F8FAFC;
+  --muted: #94A3B8;
+
+  --heading: #F8FAFC;
+  --foreground: #F8FAFC;
+
+  --card: #1E293B;
+  --card-foreground: #F8FAFC;
+  --popover: #1E293B;
+  --popover-foreground: #F8FAFC;
+
+  --primary: #38BDF8;
+  --primary-foreground: #0F172A;
+  --accent: #1E293B;
+  --accent-foreground: #F8FAFC;
+  --brand: #0F172A;
+  --brand-foreground: #F8FAFC;
+
+  --danger: #F87171;
+  --danger-foreground: #0F172A;
+
+  --success: #38BDF8;
+  --success-foreground: #0F172A;
+  --warning: #38BDF8;
+  --warning-foreground: #0F172A;
+  --info: #38BDF8;
+  --info-foreground: #0F172A;
+
+  --secondary: #1E293B;
+  --secondary-foreground: #F8FAFC;
+
+  --border: #334155;
+  --input: #334155;
+  --ring: #38BDF8;
+
+  --sidebar: #0F172A;
+  --sidebar-foreground: #F8FAFC;
+  --sidebar-muted: #94A3B8;
+  --sidebar-border: rgba(148, 163, 184, 0.14);
 }
 
 @theme inline {
   --color-background: var(--background);
   --color-foreground: var(--foreground);
+  --color-body: var(--body);
+  --color-heading: var(--heading);
   --color-card: var(--card);
   --color-card-foreground: var(--card-foreground);
   --color-popover: var(--popover);
   --color-popover-foreground: var(--popover-foreground);
   --color-primary: var(--primary);
   --color-primary-foreground: var(--primary-foreground);
-  --color-secondary: var(--secondary);
-  --color-secondary-foreground: var(--secondary-foreground);
-  --color-muted: var(--muted);
-  --color-muted-foreground: var(--muted-foreground);
   --color-accent: var(--accent);
   --color-accent-foreground: var(--accent-foreground);
-  --color-destructive: var(--destructive);
-  --color-destructive-foreground: var(--destructive-foreground);
+  --color-brand: var(--brand);
+  --color-brand-foreground: var(--brand-foreground);
+  --color-danger: var(--danger);
+  --color-danger-foreground: var(--danger-foreground);
   --color-success: var(--success);
   --color-success-foreground: var(--success-foreground);
   --color-warning: var(--warning);
   --color-warning-foreground: var(--warning-foreground);
   --color-info: var(--info);
   --color-info-foreground: var(--info-foreground);
+  --color-secondary: var(--secondary);
+  --color-secondary-foreground: var(--secondary-foreground);
+  --color-muted: var(--muted);
+  --color-muted-foreground: var(--muted);
   --color-border: var(--border);
   --color-input: var(--input);
   --color-ring: var(--ring);
   --color-sidebar: var(--sidebar);
   --color-sidebar-foreground: var(--sidebar-foreground);
+  --color-sidebar-muted: var(--sidebar-muted);
   --color-sidebar-border: var(--sidebar-border);
   --radius-lg: var(--radius);
-  --radius-md: calc(var(--radius) - 2px);
-  --radius-sm: calc(var(--radius) - 4px);
+  --radius-md: var(--radius-control);
+  --radius-sm: calc(var(--radius-control) - 2px);
 }
 
 @layer base {
@@ -113,8 +166,6 @@
   body {
     height: 100%;
   }
-  /* The app shell owns scrolling (sidebar + content regions);
-     the page itself must never scroll sideways. */
   body {
     @apply bg-background text-foreground antialiased;
     overflow-x: clip;
@@ -122,11 +173,18 @@
       "rlig" 1,
       "calt" 1;
   }
+  h1, h2, h3, h4, h5, h6 {
+    color: var(--heading);
+  }
+  p, span, div, td, th, li {
+    color: inherit;
+  }
 }
 
 /* Visible horizontal scrollbars on overflow containers (data tables) */
 [data-scrollbar-visible]::-webkit-scrollbar {
-  height: 12px;
+  height: 10px;
+  width: 10px;
 }
 [data-scrollbar-visible]::-webkit-scrollbar-track {
   background: var(--muted);
@@ -140,4 +198,128 @@
 }
 [data-scrollbar-visible]::-webkit-scrollbar-thumb:hover {
   background: var(--primary-foreground);
+}
+
+/* Thin vertical scrollbar for sidebar nav */
+.sidebar-scroll::-webkit-scrollbar {
+  width: 8px;
+}
+.sidebar-scroll::-webkit-scrollbar-track {
+  background: transparent;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb {
+  background: rgba(148, 163, 184, 0.14);
+  border-radius: 4px;
+}
+.sidebar-scroll::-webkit-scrollbar-thumb:hover {
+  background: rgba(148, 163, 184, 0.28);
+}
+
+/* --- Motion scale: 150–250ms ease-out, respects prefers-reduced-motion --- */
+@keyframes sc-fade-in {
+  from {
+    opacity: 0;
+  }
+  to {
+    opacity: 1;
+  }
+}
+@keyframes sc-slide-up {
+  from {
+    opacity: 0;
+    transform: translatey(6px);
+  }
+  to {
+    opacity: 1;
+    transform: translatey(0);
+  }
+}
+@keyframes sc-shimmer {
+  0% {
+    background-position: -200% 0;
+  }
+  100% {
+    background-position: 200% 0;
+  }
+}
+@keyframes sc-toast-slide {
+  from {
+    opacity: 0;
+    transform: translatex(12px) translatey(4px);
+  }
+  to {
+    opacity: 1;
+    transform: translatex(0) translatey(0);
+  }
+}
+
+/* Hairline subtle line animation — sidebar/header hover ONLY (not everywhere). */
+.hairline-line {
+  position: relative;
+  overflow: hidden;
+}
+.hairline-line::after {
+  content: "";
+  position: absolute;
+  left: 0;
+  bottom: 0;
+  right: 0;
+  height: 1px;
+  background: var(--ring);
+  transform: scale(0);
+  transform-origin: center;
+  opacity: 0;
+  transition: transform 180ms ease-out, opacity 180ms ease-out;
+}
+.hairline-line:hover::after {
+  transform: scale(1);
+  opacity: 1;
+}
+
+.sc-reduce-motion *,
+.sc-reduce-motion *::before,
+.sc-reduce-motion *::after {
+  animation-duration: 0.01ms !important;
+  animation-iteration-count: 1 !important;
+  transition-duration: 0.01ms !important;
+  scroll-behavior: auto !important;
+}
+
+.animate-sc-fade-in {
+  animation: sc-fade-in 200ms ease-out both;
+}
+.animate-sc-slide-up {
+  animation: sc-slide-up 200ms ease-out both;
+}
+.animate-sc-shimmer {
+  animation: sc-shimmer 2.4s ease-in-out infinite;
+}
+.animate-sc-toast-slide {
+  animation: sc-toast-slide 180ms ease-out both;
+}
+
+/* Shimmer skeleton — neutral tint, never a grey slab. Subtle shimmer, no blink on data swap. */
+.bg-sc-shimmer {
+  background: linear-gradient(
+    90deg,
+    var(--muted) 0%,
+    var(--border) 50%,
+    var(--muted) 100%
+  );
+  background-size: 200% 100%;
+  color: transparent;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .animate-sc-fade-in,
+  .animate-sc-slide-up,
+  .animate-sc-shimmer,
+  .animate-sc-toast-slide {
+    animation-duration: 0.01ms !important;
+  }
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0.01ms !important;
+  }
 }

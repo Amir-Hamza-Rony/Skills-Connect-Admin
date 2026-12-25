@@ -1,10 +1,12 @@
 "use client"
 import { useEffect, type ReactNode } from "react"
 
+import { cn } from "@/lib/utils"
+
 /**
- * Minimal accessible dialog (shadcn-style, no extra dependency):
+ * Accessible dialog (shadcn-style, no extra dependency):
  * overlay click + Escape to close, initial focus on close button,
- * body scroll locked while open.
+ * body scroll locked while open, fade-in + slide-up entrance.
  */
 export function Dialog({
   open,
@@ -41,8 +43,14 @@ export function Dialog({
       aria-modal="true"
       aria-label={title}
     >
-      <div className="absolute inset-0 bg-black/60" onClick={onClose} aria-hidden />
-      <div className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border bg-card p-5 shadow-lg sm:p-6">
+      <div
+        className="absolute inset-0 bg-black/60 backdrop-blur-sm animate-sc-fade-in"
+        onClick={onClose}
+        aria-hidden
+      />
+      <div
+        className="relative max-h-[90dvh] w-full max-w-lg overflow-y-auto rounded-xl border bg-card p-5 shadow-xl sm:p-6 animate-sc-slide-up"
+      >
         <div className="flex items-start justify-between gap-3 pb-3">
           <div>
             <h2 className="text-base font-semibold leading-tight">{title}</h2>
@@ -54,7 +62,7 @@ export function Dialog({
             type="button"
             onClick={onClose}
             aria-label="Close dialog"
-            className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring"
+            className="rounded-md p-1.5 text-muted-foreground outline-none hover:bg-accent hover:text-foreground focus-visible:ring-2 focus-visible:ring-ring transition-colors duration-200"
           >
             ✕
           </button>

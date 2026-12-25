@@ -86,10 +86,10 @@ export function Tabs({
             aria-controls={`tabpanel-${String(t.href).replace(/\W/g, "-")}`}
             onClick={onClick}
             className={cn(
-              "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "whitespace-nowrap border-b-2 border-b-transparent rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring",
               isActive
-                ? "border-primary text-foreground bg-accent/40"
-                : "border-transparent text-muted-foreground hover:text-foreground hover:bg-accent/40",
+                ? "border-b-primary text-primary bg-primary/10 shadow-sm"
+                : "border-b-transparent text-muted-foreground hover:text-foreground hover:bg-primary/5",
             )}
           >
             {t.label}
@@ -103,10 +103,10 @@ export function Tabs({
             aria-controls={`tabpanel-${String(t.href).replace(/\W/g, "-")}`}
             onClick={onClick}
             className={cn(
-              "whitespace-nowrap border-b-2 px-3 py-2 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring",
+              "whitespace-nowrap border-b-2 border-b-transparent rounded-xl px-3 py-2 text-sm font-medium outline-none transition-colors duration-200 ease-out focus-visible:ring-2 focus-visible:ring-ring",
               isActive
-                ? "border-primary text-foreground"
-                : "border-transparent text-muted-foreground hover:text-foreground",
+                ? "border-b-primary text-primary bg-primary/10 shadow-sm"
+                : "border-b-transparent text-muted-foreground hover:text-foreground hover:bg-primary/5",
             )}
           >
             {t.label}

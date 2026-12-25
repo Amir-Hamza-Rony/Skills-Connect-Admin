@@ -42,6 +42,18 @@ export function BundlesPage() {
   const [viewing, setViewing] = useState<Qualification | null>(null)
   const [editingBundle, setEditingBundle] = useState<Qualification | null>(null)
 
+  /* P0-2: Add bundle must always open EMPTY. Reset the create-form state when
+   * the Add dialog opens (and on close) so editing a bundle never leaks into Add. */
+  function resetBundleCreateForm() {
+    setCode("")
+    setTitle("")
+    setPkg("")
+    setIndustry("")
+    setDeliveryModes([])
+    setBundledCodes([])
+    setError(null)
+  }
+
   const handleDeliveryModesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setDeliveryModes(Array.from(e.target.selectedOptions).map((o) => o.value as DeliveryMode))
   }
@@ -177,7 +189,7 @@ export function BundlesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">Live data</Badge>
           {canManage() && (
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" onClick={() => { resetBundleCreateForm(); setCreating(true) }}>
               Add bundle
             </Button>
           )}
@@ -274,12 +286,8 @@ export function BundlesPage() {
         <Dialog
           open={creating || editingBundle !== null}
           onClose={() => {
+            resetBundleCreateForm()
             setCreating(false)
-            setCode("")
-            setTitle("")
-            setPkg("")
-            setIndustry("")
-            setDeliveryModes([])
             setEditingBundle(null)
           }}
           title={editingBundle ? "Edit dual-course bundle" : "Add dual-course bundle"}
@@ -297,7 +305,7 @@ export function BundlesPage() {
                   id="b-code"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder="CHC33021-CHC43121"
+                  placeholder="Bundle code"
                   className={inputCls}
                 />
               </div>
@@ -320,7 +328,7 @@ export function BundlesPage() {
                 id="b-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Dual Qualification title"
+                placeholder="Bundle title"
                 className={inputCls}
               />
             </div>
@@ -331,7 +339,7 @@ export function BundlesPage() {
                   id="b-pkg"
                   value={pkg}
                   onChange={(e) => setPkg(e.target.value)}
-                  placeholder="CHC Community Services"
+                  placeholder="Training package"
                   className={inputCls}
                 />
               </div>
@@ -341,7 +349,7 @@ export function BundlesPage() {
                   id="b-ind"
                   value={industry}
                   onChange={(e) => setIndustry(e.target.value)}
-                  placeholder="Community Services"
+                  placeholder="Industry"
                   className={inputCls}
                 />
               </div>

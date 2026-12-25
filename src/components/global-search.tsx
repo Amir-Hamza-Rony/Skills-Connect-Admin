@@ -7,9 +7,9 @@ import { Badge } from "@/components/ui/badge"
 import { Dialog } from "@/components/dialog"
 import { clientDisplayName, listClients, listOrders, primaryPhone } from "@/lib/ops-store"
 import { listInvoices } from "@/lib/fin-store"
-import { listAgents, listQualifications, listRtos, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
+import { listAgents, listQualifications, listRtos, listCertificateDeliveries, agentLabel, qualificationLabel, rtoLabel } from "@/lib/store"
 import { safeString, unobject } from "@/lib/format"
-import type { Agent, Client, Invoice, Order, Qualification, Rto } from "@/lib/types"
+import type { Agent, Client, Invoice, Order, Qualification, Rto, CertificateDelivery } from "@/lib/types"
 
 interface Hit {
   kind: string
@@ -31,6 +31,7 @@ export function GlobalSearch() {
   const [quals, setQuals] = useState<Qualification[]>([])
   const [rtos, setRtos] = useState<Rto[]>([])
   const [agents, setAgents] = useState<Agent[]>([])
+  const [certDeliveries, setCertDeliveries] = useState<CertificateDelivery[]>([])
   const [loading, setLoading] = useState(false)
   const [loadError, setLoadError] = useState<string | null>(null)
 
@@ -42,13 +43,14 @@ export function GlobalSearch() {
     void (async () => {
       // Load each source independently: a 403 on one (e.g. /invoices for some
       // roles) must not reject the whole search or crash the dialog.
-      const [c, o, i, q, r, a] = await Promise.allSettled([
+      const [c, o, i, q, r, a, cd] = await Promise.allSettled([
         listClients(),
         listOrders(),
         listInvoices(),
         listQualifications(),
         listRtos(),
         listAgents(),
+        listCertificateDeliveries(),
       ])
       if (cancelled) return
       const failed: string[] = []
@@ -64,6 +66,8 @@ export function GlobalSearch() {
       else failed.push("rtos")
       if (a.status === "fulfilled") setAgents(a.value ?? [])
       else failed.push("agents")
+      if (cd.status === "fulfilled") setCertDeliveries(cd.value ?? [])
+      else failed.push("certificate deliveries")
       if (failed.length) setLoadError(`Some sources could not be searched: ${failed.join(", ")}.`)
       setLoading(false)
     })()
@@ -88,6 +92,14 @@ export function GlobalSearch() {
     const q = query.trim().toLowerCase()
     if (q.length < 2) return []
     const out: Hit[] = []
+    if (/certificat/i.test(q)) {
+      out.push({
+        kind: "Module",
+        label: "Certificates",
+        sub: "Certificate Deliveries",
+        to: "/certificate-deliveries",
+      })
+    }
     for (const c of clients) {
       const phone = primaryPhone(c)
       const displayName = clientDisplayName(c)
@@ -97,6 +109,7 @@ export function GlobalSearch() {
         unobject(c.preferredName, ""),
         phone,
         unobject(c.email, ""),
+        unobject(c.courseName, ""),
       ].map(text)
       if (searchable.some((f) => f.toLowerCase().includes(q))) {
         out.push({
@@ -155,8 +168,20 @@ export function GlobalSearch() {
         })
       }
     }
+    for (const cd of certDeliveries) {
+      const ref = text(cd.certificateReference ?? "")
+      const orderId = text(cd.orderId)
+      if (ref.toLowerCase().includes(q) || orderId.toLowerCase().includes(q)) {
+        out.push({
+          kind: "Certificate Delivery",
+          label: ref || `Delivery ${cd.id.slice(-6)}`,
+          sub: `Enrolment ${orderId.slice(-8)} · ${text(cd.deliveryStatus)}`,
+          to: "/certificate-deliveries",
+        })
+      }
+    }
     return out.slice(0, 12)
-  }, [query, clients, orders, invoices, quals, rtos, agents])
+  }, [query, clients, orders, invoices, quals, rtos, agents, certDeliveries])
 
   return (
     <>
@@ -180,7 +205,7 @@ export function GlobalSearch() {
           className="h-10 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
         />
         {loadError && (
-          <p role="status" className="pt-2 text-xs text-amber-600 dark:text-amber-400">
+          <p role="status" className="pt-2 text-xs text-primary dark:text-primary">
             {loadError}
           </p>
         )}

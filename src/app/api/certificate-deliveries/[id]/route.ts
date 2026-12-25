@@ -1,8 +1,9 @@
 /**
  * GET /api/certificate-deliveries/[id] — get a certificate delivery record
  * PATCH /api/certificate-deliveries/[id] — update delivery status with transition validation
+ * DELETE /api/certificate-deliveries/[id] — delete a certificate delivery record
  *
- * Requires `rplPartners.view` (get) or `rplPartners.manage` (update).
+ * Requires `rplPartners.view` (get) or `rplPartners.manage` (update/delete).
  */
 
 import { NextResponse } from "next/server";
@@ -74,7 +75,16 @@ export const PATCH = withAuth(WRITE_PERM,
       );
     }
 
-    const before = { deliveryStatus: existing.deliveryStatus };
+    const before = {
+      deliveryStatus: existing.deliveryStatus,
+      certificateReference: existing.certificateReference,
+      deliveryDate: existing.deliveryDate,
+      recipient: existing.recipient,
+      deliveryMethod: existing.deliveryMethod,
+      trackingNumber: existing.trackingNumber,
+      confirmationDetails: existing.confirmationDetails,
+      deliveryNotes: existing.deliveryNotes,
+    };
     const update: Record<string, unknown> = { updatedAt: new Date(), updatedBy: auth.userId };
 
     if (body.deliveryStatus !== undefined) {
@@ -103,6 +113,7 @@ export const PATCH = withAuth(WRITE_PERM,
       }
     }
 
+    if (body.certificateReference !== undefined) update.certificateReference = String(body.certificateReference ?? "").trim() || null;
     if (body.recipient !== undefined) update.recipient = String(body.recipient ?? "").trim() || null;
     if (body.deliveryMethod !== undefined) update.deliveryMethod = String(body.deliveryMethod ?? "").trim() || null;
     if (body.trackingNumber !== undefined) update.trackingNumber = String(body.trackingNumber ?? "").trim() || null;
@@ -119,9 +130,54 @@ export const PATCH = withAuth(WRITE_PERM,
       entityId: String(id),
       action: "update",
       before,
-      after: { deliveryStatus: updated?.deliveryStatus, deliveryDate: updated?.deliveryDate },
+      after: {
+        deliveryStatus: updated?.deliveryStatus,
+        deliveryDate: updated?.deliveryDate,
+        certificateReference: updated?.certificateReference,
+        recipient: updated?.recipient,
+        deliveryMethod: updated?.deliveryMethod,
+        trackingNumber: updated?.trackingNumber,
+        confirmationDetails: updated?.confirmationDetails,
+        deliveryNotes: updated?.deliveryNotes,
+      },
     });
 
     return NextResponse.json({ certificateDelivery: { id: String(updated?._id), ...updated } });
+  },
+);
+
+export const DELETE = withAuth(WRITE_PERM,
+  async (req: AuthedRequest, { params }: { params?: Promise<{ id?: string }> | { id?: string } | undefined }) => {
+    const resolvedParams = await (params ?? {});
+    const id = safeObjectId(resolvedParams?.id);
+    if (!id) return invalidId();
+
+    const auth = req.auth!;
+
+    const coll = await collection("certificate_deliveries");
+    const existing = await coll.findOne({ _id: id });
+    if (!existing) {
+      return NextResponse.json(
+        { error: { code: "NOT_FOUND", message: "Certificate delivery not found." } },
+        { status: 404 },
+      );
+    }
+
+    await coll.deleteOne({ _id: id });
+
+    await writeAudit({
+      actorId: auth.userId,
+      actorEmail: auth.email,
+      entityType: "certificate_delivery",
+      entityId: String(id),
+      action: "delete",
+      before: {
+        orderId: String(existing.orderId),
+        deliveryStatus: existing.deliveryStatus,
+        certificateReference: existing.certificateReference,
+      },
+    });
+
+    return NextResponse.json({ ok: true });
   },
 );

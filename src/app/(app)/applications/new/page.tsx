@@ -20,6 +20,14 @@ import type { Qualification, Rto } from "@/lib/types"
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
+/** New Application qualification label: display name first, then course code. */
+function newApplicationQualLabel(q: Qualification): string {
+  const title = safeString(q.title)
+  const code = safeString(q.code)
+  if (title && code) return `${title} (${code})`
+  return title !== "" ? title : code
+}
+
 export default function Level1IntakePage() {
   const { user } = useAuth()
   const router = useRouter()
@@ -330,7 +338,7 @@ export default function Level1IntakePage() {
                         value={interestedQualification}
                         options={quals.map((q) => ({
                           id: q.id,
-                          label: `${safeString(q.code)} — ${safeString(q.title)}`,
+                          label: newApplicationQualLabel(q),
                         }))}
                         onChange={(v) => {
                           const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
@@ -403,7 +411,7 @@ export default function Level1IntakePage() {
                     step="1"
                     value={sellingPrice}
                     onChange={(e) => setSellingPrice(e.target.value)}
-                    placeholder="2500"
+                    placeholder="0.00"
                     className={inputCls}
                   />
                   <p className="text-xs text-muted-foreground">

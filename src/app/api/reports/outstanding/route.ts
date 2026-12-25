@@ -56,7 +56,7 @@ export const GET = withAuth("reports.view",
     ]);
 
     const clientMap = new Map<string, string>(
-      clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unknown client"]),
+      clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "—"]),
     );
     const orderMap = new Map<string, string>(
       allOrderDocs.map((o: any) => [String(o._id), String(o.clientId)]),
@@ -95,7 +95,7 @@ export const GET = withAuth("reports.view",
       const outstanding = Math.max(0, Number(inv.total ?? 0) - paid);
       if (outstanding <= 0) continue;
       currenciesSeen.add(cur);
-      const clientName = clientMap.get(orderClientId) ?? "Unknown client";
+      const clientName = clientMap.get(orderClientId) ?? "—";
 
       const entry = (() => {
         const existing = customerMap.get(orderClientId);

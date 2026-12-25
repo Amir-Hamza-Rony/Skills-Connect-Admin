@@ -109,7 +109,7 @@ export const GET = withAuth("reports.view",
       (await collection("commission_payouts")).find({}).toArray(),
     ]);
 
-    const agentMap = new Map(agents.map((a: any) => [String(a._id), a.name ?? a.email ?? "Unknown agent"]));
+    const agentMap = new Map(agents.map((a: any) => [String(a._id), a.name ?? a.email ?? "—"]));
     const recordCurrencyById = new Map(
       records.map((rec: any) => [String(rec._id), String(rec.commissionCurrency || "AUD")]),
     );
@@ -138,7 +138,7 @@ export const GET = withAuth("reports.view",
 
       const row = byAgent.get(key) ?? {
         agentId,
-        agentName: String(agentMap.get(agentId) ?? "Unknown agent"),
+        agentName: String(agentMap.get(agentId) ?? "—"),
         eligibleDeals: 0,
         commissionEarned: 0,
         commissionCurrency: currency,
@@ -159,10 +159,22 @@ export const GET = withAuth("reports.view",
     }
 
     const rows = Array.from(byAgent.values());
+    // Server-side search (same pattern as /api/payments): filter the grouped
+    // rows by agent id/name or currency before paging.
+    const search = (searchParams.get("search") ?? "").trim();
+    let filteredRows = rows;
+    if (search) {
+      const q = search.toLowerCase();
+      filteredRows = rows.filter((r: Row) =>
+        [r.agentId, r.agentName, r.commissionCurrency].some((v) =>
+          String(v ?? "").toLowerCase().includes(q),
+        ),
+      );
+    }
     const page = Math.max(1, Number(searchParams.get("page") ?? 1));
     const pageSize = Math.min(Math.max(1, Number(searchParams.get("pageSize") ?? 50)), 200);
     const start = (page - 1) * pageSize;
-    const paged = rows.slice(start, start + pageSize);
+    const paged = filteredRows.slice(start, start + pageSize);
 
     const currencies = Object.keys(byCurrency);
     const totals = currencies.length === 1
@@ -173,16 +185,16 @@ export const GET = withAuth("reports.view",
 
     return NextResponse.json({
       agentCommission: paged,
-      total: rows.length,
+      total: filteredRows.length,
       page,
       pageSize,
-      pages: Math.max(1, Math.ceil(rows.length / pageSize)),
+      pages: Math.max(1, Math.ceil(filteredRows.length / pageSize)),
       totals,
       totalsByCurrency: byCurrency,
       mixedCurrency: currencies.length > 1,
       availability: {
-        commission: rows.length > 0,
-        reason: rows.length === 0
+        commission: filteredRows.length > 0,
+        reason: filteredRows.length === 0
           ? "No approved or paid commission records are available for the selected filters."
           : undefined,
       },

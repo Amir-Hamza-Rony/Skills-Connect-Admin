@@ -311,6 +311,7 @@ export function ClientsPage() {
           {
             key: "applicant",
             label: "Applicant",
+            sticky: "left",
             render: (c) => (
               <span>
                 <Link

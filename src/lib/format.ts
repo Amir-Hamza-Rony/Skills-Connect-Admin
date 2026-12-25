@@ -195,6 +195,27 @@ export function recoverNameFromContact(value: unknown, fallback = "—"): string
 }
 
 /**
+ * Recover a display identity from an agent name field that may contain a
+ * contact string (pipe-separated phone | email | url). Prefers the first
+ * email part, then the first name-like part. Never invents a name.
+ */
+export function recoverAgentName(value: unknown, fallback = "—"): string {
+  if (typeof value !== "string") return fallback
+  const trimmed = value.trim()
+  if (!trimmed || LITERAL_OBJECT_RE.test(trimmed)) return fallback
+  const parts = trimmed.split(/\s*\|\s*/)
+  for (const raw of parts) {
+    const p = raw.trim()
+    if (!p) continue
+    if (EMAIL_PART_RE.test(p)) return p
+    if (isNameLikePart(p)) return p
+  }
+  // Whole string is name-like (no pipes).
+  if (isNameLikePart(trimmed)) return trimmed
+  return fallback
+}
+
+/**
  * Resolve a display label for an id joined against a name map.
  * - null / missing id  -> `unassignedLabel` (record exists but not assigned)
  * - present id, no match in map -> `unknownLabel` (dangling reference)

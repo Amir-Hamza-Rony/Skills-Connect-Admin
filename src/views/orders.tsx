@@ -1,4 +1,5 @@
 "use client"
+import { Plus } from "lucide-react"
 import { useEffect, useMemo, useRef, useState, type FormEvent } from "react"
 import Link from "next/link"
 import { usePathname, useRouter, useSearchParams } from "next/navigation"
@@ -17,7 +18,7 @@ import { hasPermission } from "@/lib/permissions"
 import { useToast } from "@/components/toast"
 import { OrderStatusBadge } from "@/components/status-badge"
 import { SavedViewsBar, type PresetView, type ViewFilter } from "@/components/saved-views"
-import { createOrder, deleteOrder, grossMargin, listAllDocuments, listClients, listOrderPrerequisites, listOrdersPage, updateClient, updateOrder, type OrderPrerequisites } from "@/lib/ops-store"
+import { createOrder, deleteOrder, getClient, grossMargin, listAllDocuments, listClients, listOrderPrerequisites, listOrdersPage, updateClient, updateOrder, type OrderPrerequisites } from "@/lib/ops-store"
 import { syncPrimaryContacts } from "@/lib/client-edit"
 import { channelLabel, safeString, humanizeEnum, unobject } from "@/lib/format"
 import {
@@ -34,6 +35,41 @@ import { applicantName } from "@/views/clients"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+/** Split a full legal name into given name(s) and surname. Missing fields
+ * are backfilled from the legal name (legacy records only store legalName). */
+function splitLegalName(value: string): { givenNames: string; surname: string } {
+  const trimmed = safeString(value, "").trim()
+  if (!trimmed) return { givenNames: "", surname: "" }
+  const parts = trimmed.split(/\s+/)
+  if (parts.length <= 1) return { givenNames: parts[0] ?? "", surname: "" }
+  return { givenNames: parts.slice(0, -1).join(" "), surname: parts[parts.length - 1] }
+}
+
+/**
+ * New Application dialog qualification label: display name first, then the
+ * course code (e.g. "Certificate IV in Fitness (SIS40221)").
+ */
+function newApplicationQualLabel(q: Qualification): string {
+  const title = safeString(q.title)
+  const code = safeString(q.code)
+  if (title && code) return `${title} (${code})`
+  return title !== "" ? title : code
+}
+
+/** Deduplicate status options case-insensitively (first spelling wins). */
+function uniqueStatusOptions(values: Array<string | undefined>): string[] {
+  const seen = new Set<string>()
+  const out: string[] = []
+  for (const value of values) {
+    if (!value) continue
+    const key = value.toLowerCase()
+    if (seen.has(key)) continue
+    seen.add(key)
+    out.push(value)
+  }
+  return out
+}
 
 const aud = (n: number) => `AUD ${n.toLocaleString("en-AU")}`
 
@@ -196,6 +232,21 @@ export function OrdersPage() {
   const agentById = useMemo(() => new Map(agents.map((a) => [a.id, a])), [agents])
   const rtoById = useMemo(() => new Map(rtos.map((r) => [r.id, r])), [rtos])
 
+  // Deduplicate agent options by id and normalized label (first wins).
+  const dedupedAgents = useMemo(() => {
+    const seenIds = new Set<string>()
+    const seenLabels = new Set<string>()
+    return agents.filter((a) => {
+      if (seenIds.has(a.id)) return false
+      seenIds.add(a.id)
+      const label = agentLabel(a)
+      const labelKey = label.toLowerCase()
+      if (seenLabels.has(labelKey)) return false
+      seenLabels.add(labelKey)
+      return true
+    })
+  }, [agents])
+
   const salesAgents = useMemo(() => agents.filter((a) => a.active), [agents])
   const sources = useMemo(() => agents.filter((a) => a.type === "certificate_source" && a.active), [agents])
 
@@ -346,18 +397,22 @@ export function OrdersPage() {
   const drawerIdPoints = drawerClient?.idPointsVerified ?? drawerClient?.id_points_verified ?? 0
   const drawerIdPercent = Math.min((drawerIdPoints / 100) * 100, 100)
 
-  function openDrawerEdit() {
-    if (!drawerOrder) return
-    const c = drawerClient
-    setDeGivenNames(c?.givenNames ?? "")
-    setDeSurname(c?.surname ?? "")
+  async function openDrawerEdit(target?: Order) {
+    const ord = target ?? drawerOrder
+    if (!ord) return
+    // Load full client detail to ensure name/phone are always populated
+    const fullClient = await getClient(ord.clientId)
+    const c = fullClient ?? clientById.get(ord.clientId)
+    const split = splitLegalName(safeString(c?.legalName, ""))
+    setDeGivenNames(c?.givenNames?.trim() || split.givenNames)
+    setDeSurname(c?.surname?.trim() || split.surname)
     setDeEmail(c?.email ?? "")
     setDePhone(c?.phone ?? "")
     setDeStatus(c?.status || "Active")
     setDeSourceAgentId(c?.sourceAgentId ?? "")
-    setDeRtoContactName(drawerOrder.rtoContactName ?? "")
-    setDeRtoContactId(drawerOrder.rtoContactId ?? "")
-    setDeNotes(drawerOrder.notes ?? "")
+    setDeRtoContactName(ord.rtoContactName ?? "")
+    setDeRtoContactId(ord.rtoContactId ?? "")
+    setDeNotes(ord.notes ?? "")
     setDrawerEditError(null)
     setDrawerEditing(true)
   }
@@ -510,6 +565,7 @@ export function OrdersPage() {
   }
 
   function deleteApplication(o: Order) {
+    setDrawerOrder(null)
     setDeleteOrderTarget(o)
   }
 
@@ -548,7 +604,9 @@ export function OrdersPage() {
     <div className="mx-auto w-full max-w-7xl p-4 sm:p-6">
       <div className="flex flex-wrap items-center justify-between gap-3 pb-4">
         <div>
-          <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Applications</h1>
+          <h1 className="text-xl font-bold tracking-tight sm:text-2xl text-foreground">
+            Applications
+          </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
             Certificate / application records · {visible.length} of {total} shown
             {listLoading ? " · updating…" : ""}
@@ -557,6 +615,7 @@ export function OrdersPage() {
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => setCreating(true)}>
+            <Plus className="size-4" aria-hidden />
             New Application
           </Button>
         </div>
@@ -572,16 +631,17 @@ export function OrdersPage() {
             className={inputCls}
           />
         </div>
-        <select aria-label="Filter by status" value={fStatus} onChange={(e) => setFStatus(e.target.value)} className={inputCls}>
-          <option value="">All statuses</option>
-          {ORDER_STATUS_GROUPS.map((g) => (
-            <optgroup key={g.group} label={g.group}>
-              {g.statuses.map((s) => (
-                <option key={s} value={s}>{humanizeEnum(s)}</option>
-              ))}
-            </optgroup>
-          ))}
-        </select>
+        <SearchableSelect
+          aria-label="Filter by status"
+          value={fStatus}
+          options={
+            ORDER_STATUS_GROUPS.flatMap((g) =>
+              g.statuses.map((s) => ({ id: s, label: humanizeEnum(s), secondaryText: g.group })),
+            )
+          }
+          onChange={(v) => setFStatus(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All statuses…"
+        />
         <SearchableSelect
           aria-label="Filter by qualification"
           value={fQual}
@@ -592,7 +652,7 @@ export function OrdersPage() {
         <SearchableSelect
           aria-label="Filter by agent"
           value={fAgent}
-          options={agents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
+          options={dedupedAgents.map((a) => ({ id: a.id, label: agentLabel(a) }))}
           onChange={(v) => setFAgent(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           placeholder="All agents…"
         />
@@ -603,17 +663,23 @@ export function OrdersPage() {
           onChange={(v) => setFRto(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           placeholder="All RTOs…"
         />
-        <select aria-label="Filter by payment status" value={fPay} onChange={(e) => setFPay(e.target.value)} className={inputCls}>
-          <option value="">All payment statuses</option>
-          {["Unpaid", "Part Paid", "Paid", "Overdue", "Refunded"].map((s) => (
-            <option key={s} value={s}>{s}</option>
-          ))}
-        </select>
-        <select aria-label="Filter by channel" value={fChannel} onChange={(e) => setFChannel(e.target.value)} className={inputCls}>
-          <option value="">All channels</option>
-          <option value="IN_HOUSE_B2C">In-house (B2C)</option>
-          <option value="EXTERNAL_B2B">External broker (B2B)</option>
-        </select>
+        <SearchableSelect
+          aria-label="Filter by payment status"
+          value={fPay}
+          options={["Unpaid", "Part Paid", "Paid", "Overdue", "Refunded"].map((s) => ({ id: s, label: s }))}
+          onChange={(v) => setFPay(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All payment statuses…"
+        />
+        <SearchableSelect
+          aria-label="Filter by channel"
+          value={fChannel}
+          options={[
+            { id: "IN_HOUSE_B2C", label: "In-house (B2C)" },
+            { id: "EXTERNAL_B2B", label: "External broker (B2B)" },
+          ]}
+          onChange={(v) => setFChannel(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
+          placeholder="All channels…"
+        />
       </div>
 
       <SavedViewsBar
@@ -650,6 +716,7 @@ export function OrdersPage() {
             key: "client",
             label: "Applicant",
             sortable: true,
+            sticky: "left",
             render: (o) => (
               <Link href={`/clients/${o.clientId}`} className="font-medium text-primary underline-offset-4 hover:underline outline-none focus-visible:ring-2 focus-visible:ring-ring rounded">
                 {applicantName(clientById.get(o.clientId))}
@@ -693,7 +760,12 @@ export function OrdersPage() {
               const margin = grossMargin(o)
               const price = Number.isFinite(o.sellingPrice) ? aud(o.sellingPrice) : "—"
               const marginText = Number.isFinite(margin) ? ` / ${aud(margin)}` : ""
-              return <span className="tabular-nums" title="Selling price / gross margin">{price}<span className="text-muted-foreground">{marginText}</span></span>
+              return (
+                <span className="whitespace-nowrap tabular-nums" title="Selling price / gross margin">
+                  {price}
+                  <span className="text-muted-foreground">{marginText}</span>
+                </span>
+              )
             },
           },
           {
@@ -720,29 +792,53 @@ export function OrdersPage() {
             key: "status",
             label: "Status",
             sortable: true,
+            minWidth: "140px",
+            className: "whitespace-nowrap",
             render: (o) => <OrderStatusBadge status={o.status} />,
           },
           {
             key: "countryOfOrigin",
             label: "Country of Origin",
             sortable: true,
+            minWidth: "130px",
+            hideBelow: "lg",
             render: (o) => <span className="text-muted-foreground">{o.countryOfOrigin ?? "—"}</span>,
           },
           {
             key: "leadSource",
             label: "Lead Source",
             sortable: true,
+            minWidth: "120px",
+            hideBelow: "lg",
             render: (o) => <span className="text-muted-foreground">{o.leadSource ?? "—"}</span>,
           },
           {
             key: "actions",
             label: "Actions",
+            minWidth: "110px",
             render: (o) => (
               <div className="flex items-center gap-2">
+                {(canManageOrders || canManageClients) && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={(e) => {
+                      e.stopPropagation()
+                      setDrawerOrder(o)
+                      openDrawerEdit(o)
+                    }}
+                    aria-label="Edit application"
+                  >
+                    Edit
+                  </Button>
+                )}
                 <Button
                   size="sm"
                   variant="destructive"
-                  onClick={() => deleteApplication(o)}
+                  onClick={(e) => {
+                    e.stopPropagation()
+                    deleteApplication(o)
+                  }}
                   disabled={deletingOrderId === o.id}
                 >
                   {deletingOrderId === o.id ? "Deleting…" : "Delete"}
@@ -756,7 +852,7 @@ export function OrdersPage() {
       {pages > 1 && (
         <div className="mt-4 flex flex-wrap items-center justify-between gap-2 text-sm">
           <span className="text-muted-foreground">
-            Page {page} of {pages} · {total} applications
+            Page {page} of {pages} · {total} application{total !== 1 ? "s" : ""}
           </span>
           <div className="flex items-center gap-2">
             <Button size="sm" variant="outline" disabled={page <= 1 || listLoading} onClick={() => setPage((p) => Math.max(1, p - 1))}>
@@ -796,7 +892,7 @@ export function OrdersPage() {
               <SearchableSelect
                 id="o-qual"
                 value={qualificationId}
-                options={quals.map((q) => ({ id: q.id, label: qualificationLabel(q) }))}
+                options={quals.map((q) => ({ id: q.id, label: newApplicationQualLabel(q) }))}
                 onChange={(v) => setQualificationId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                 placeholder="Select qualification…"
               />
@@ -862,9 +958,9 @@ export function OrdersPage() {
                 disabled={Boolean(prereqs) && (!qualificationId || !rtoId)}
               />
               {prereqs && qualificationId && rtoId && routeSources.length === 0 && (
-                <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+                <p role="status" className="text-xs text-destructive">
                   No active supplier route for this qualification and RTO.{" "}
-                  <Link href="/pricing/pricing" className="underline">Create a supplier route</Link>{" "}
+                  <Link href="/pricing/pricing" className="underline text-primary">Create a supplier route</Link>{" "}
                   (it automatically activates the Qualification–RTO mapping).
                 </p>
               )}
@@ -886,11 +982,11 @@ export function OrdersPage() {
                 disabled={Boolean(prereqs) && !qualificationId}
               />
               {prereqs && qualificationId && qualificationRtos.length === 0 && (
-                <p role="status" className="text-xs text-amber-600 dark:text-amber-400">
+                <p role="status" className="text-xs text-destructive">
                   No active Qualification–RTO mapping for this qualification.{" "}
-                  <Link href="/qualification-rto-mappings" className="underline">Add a mapping</Link>{" "}
+                  <Link href="/qualification-rto-mappings" className="underline text-primary">Add a mapping</Link>{" "}
                   or create a supplier route in{" "}
-                  <Link href="/pricing/pricing" className="underline">Pricing</Link>.
+                  <Link href="/pricing/pricing" className="underline text-primary">Pricing</Link>.
                 </p>
               )}
             </div>
@@ -898,7 +994,7 @@ export function OrdersPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="o-price" className="text-sm font-medium">Selling price (AUD)</label>
-              <input id="o-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="2500" className={inputCls} />
+              <input id="o-price" type="number" min="0" step="1" value={price} onChange={(e) => setPrice(e.target.value)} placeholder="0.00" className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="o-other" className="text-sm font-medium">Other cost (AUD)</label>
@@ -945,7 +1041,7 @@ export function OrdersPage() {
                   <Button
                     size="sm"
                     variant="outline"
-                    onClick={openDrawerEdit}
+                    onClick={() => openDrawerEdit()}
                     aria-label="Edit application"
                   >
                     Edit
@@ -1131,13 +1227,12 @@ export function OrdersPage() {
                   onChange={(e) => setDeStatus(e.target.value)}
                   className={inputCls}
                 >
-                  {Array.from(
-                    new Set([
-                      "Active",
-                      "Prospect",
-                      ...(drawerClient?.status ? [drawerClient.status] : []),
-                    ]),
-                  ).map((s) => (
+                  {uniqueStatusOptions([
+                    "Active",
+                    "Prospect",
+                    "Inactive",
+                    ...(drawerClient?.status ? [drawerClient.status] : []),
+                  ]).map((s) => (
                     <option key={s} value={s}>{s}</option>
                   ))}
                 </select>
@@ -1150,7 +1245,7 @@ export function OrdersPage() {
                   value={deSourceAgentId}
                   options={[
                     { id: "", label: "Unassigned" },
-                    ...agents.map((a) => ({ id: a.id, label: agentLabel(a) })),
+                    ...dedupedAgents.map((a) => ({ id: a.id, label: agentLabel(a) })),
                   ]}
                   onChange={(v) =>
                     setDeSourceAgentId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))
@@ -1228,7 +1323,7 @@ export function OrdersPage() {
         title="Delete application"
         description={
           deleteOrderTarget
-            ? `Delete application ${safeString(deleteOrderTarget.enrollmentCode ?? deleteOrderTarget.id.slice(-8), "—")}? This cannot be undone.`
+            ? `Delete application ${applicantName(clientById.get(deleteOrderTarget.clientId))}? This cannot be undone.`
             : undefined
         }
         confirmLabel="Delete application"

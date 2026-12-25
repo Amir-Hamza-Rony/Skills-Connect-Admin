@@ -42,11 +42,9 @@ export interface NavSection {
 }
 
 /**
- * Manual v6.0 "Rule of 9" sidebar: exactly 9 clickable links across 6
- * unique section headers. Duplicate section headers removed. Every one of the
- * previous 28 sidebar destinations still resolves — either as a canonical
- * link above, a horizontal tab on its parent page, or an existing legacy
- * route (recorded in legacyFrom).
+ * Sidebar navigation: every one of the previous 28 sidebar destinations still
+ * resolves — either as a canonical link above, a horizontal tab on its
+ * parent page, or an existing legacy route (recorded in legacyFrom).
  */
 export const NAV_SECTIONS: NavSection[] = [
   {
@@ -80,6 +78,11 @@ export const NAV_SECTIONS: NavSection[] = [
         icon: Building2,
         href: "/provider/rtos",
         legacyFrom: ["/rtos"],
+      },
+      {
+        label: "Certificates",
+        icon: FileText,
+        href: "/certificate-deliveries",
       },
     ],
   },

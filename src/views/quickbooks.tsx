@@ -215,12 +215,12 @@ export function QuickBooksPage() {
                 if (r.entityType === "invoice") {
                   return invoiceLabels[r.entityId]
                     ? `Invoice ${invoiceLabels[r.entityId]}`
-                    : "Unknown invoice"
+                    : "—"
                 }
                 if (r.entityType === "payment") {
                   return paymentLabels[r.entityId]
                     ? `Payment ${paymentLabels[r.entityId]}`
-                    : "Unknown payment"
+                    : "—"
                 }
                 return r.entityType === "customer" ? "Customer" : "Unknown record"
               },
