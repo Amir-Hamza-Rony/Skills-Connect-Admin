@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react"
 
 import { Badge } from "@/components/ui/badge"
 import { Button } from "@/components/ui/button"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { useToast } from "@/components/toast"
 import { api } from "@/lib/api"
 import { cn } from "@/lib/utils"
@@ -22,33 +23,33 @@ const DEFAULT_SETTINGS: Settings = {
 }
 
 const CHECKS = [
-  { item: "MongoDB connection", status: "Live — verified", tone: "success" as const },
-  { item: "Object storage / S3-compatible bucket", status: "Not provisioned — documents stored in MongoDB", tone: "warning" as const },
-  { item: "Redis / job queue", status: "Not provisioned — background jobs unavailable", tone: "warning" as const },
-  { item: "QuickBooks sandbox + credentials", status: "Blocked — no credentials configured", tone: "destructive" as const },
-  { item: "Source workbook (RTO & Onboarding Master Hub.xlsx)", status: "Not provided", tone: "warning" as const },
-  { item: "QuickBooks export for reconciliation", status: "Not provided", tone: "warning" as const },
-  { item: "Production hosting access", status: "Not confirmed", tone: "warning" as const },
+  { item: "Database connection", status: "Live — verified", tone: "success" as const },
+  { item: "Document storage", status: "Stored in the database (no separate file store)", tone: "secondary" as const },
+  { item: "Background jobs", status: "Running in-memory on this server", tone: "warning" as const },
+  { item: "QuickBooks", status: "Not connected — awaiting sandbox credentials", tone: "warning" as const },
+  { item: "Source data workbook", status: "Not yet provided", tone: "warning" as const },
+  { item: "Reconciliation export", status: "Not yet provided", tone: "warning" as const },
+  { item: "Production hosting", status: "Not confirmed", tone: "warning" as const },
 ]
 
 const MIGRATION_STEPS = [
-  "Import RTO Directory into providers and qualifications — deduplicate names/codes first.",
-  "Import Price Matrix into supplier routes — normalize column-spread providers.",
-  "Import Onboarding Tracker into clients and orders — manual duplicate review.",
-  "Import Financial Tracker into orders, invoices, plans, payments — convert fixed instalment columns.",
-  "Import Licensing & Skills Assessment into qualification references.",
-  "Freeze the workbook as read-only archive; reconcile totals against QuickBooks.",
-  "Duplicate-client report before enabling order creation; cutover only after reconciliation.",
+  "Import the RTO directory into providers and qualifications — deduplicate names and codes first.",
+  "Import the price matrix into supplier routes.",
+  "Import the onboarding tracker into clients and applications — review duplicates manually.",
+  "Import the financial tracker into orders, invoices, plans and payments — convert fixed instalment columns.",
+  "Import licensing and skills assessment into qualification references.",
+  "Archive the source workbook as read-only and reconcile totals against QuickBooks.",
+  "Run a duplicate-client report before enabling application creation; switch over only after reconciliation.",
 ]
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
 const BLOCKED_INTEGRATIONS = [
-  { item: "QuickBooks sync", reason: "No sandbox credentials configured — owner decision." },
-  { item: "Outbound email notifications", reason: "No SMTP provider configured — owner decision." },
-  { item: "Payment gateway", reason: "No merchant account linked — owner decision." },
-  { item: "Object storage (S3)", reason: "Bucket not provisioned — documents stay in MongoDB." },
+  { item: "Connect QuickBooks", reason: "No sandbox credentials configured — awaiting owner decision." },
+  { item: "Email notifications", reason: "No SMTP provider configured — awaiting owner decision." },
+  { item: "Payment gateway", reason: "No merchant account linked — awaiting owner decision." },
+  { item: "File storage", reason: "Not provisioned — documents stay in the database." },
 ]
 
 export function SettingsPage() {
@@ -133,16 +134,18 @@ export function SettingsPage() {
           </div>
           <div className="space-y-1.5">
             <label htmlFor="s-currency" className="text-sm font-medium">Currency display</label>
-            <select
+            <SearchableSelect
               id="s-currency"
+              aria-label="Currency display"
               value={form.currency}
-              onChange={(e) => setForm({ ...form, currency: e.target.value })}
-              className={inputCls}
-            >
-              <option value="AUD">AUD — Australian Dollar</option>
-              <option value="USD">USD — US Dollar</option>
-              <option value="NZD">NZD — New Zealand Dollar</option>
-            </select>
+              options={[
+                { id: "AUD", label: "AUD — Australian Dollar (approved base)" },
+                { id: "USD", label: "USD — US Dollar" },
+                { id: "NZD", label: "NZD — New Zealand Dollar" },
+              ]}
+              onChange={(v) => setForm({ ...form, currency: Array.isArray(v) ? (v[0] ?? "AUD") : (v ?? "AUD") })}
+              placeholder="Select currency…"
+            />
             <p className="text-xs text-muted-foreground">
               Used for money display across the portal.
             </p>
@@ -198,8 +201,8 @@ export function SettingsPage() {
       <div className="rounded-xl border bg-card p-4">
         <h2 className="pb-3 text-sm font-semibold">External dependencies</h2>
         <p className="text-sm text-muted-foreground mb-3">
-          The following integrations are intentionally not writable here — they require
-          external accounts and are owner decisions.
+          The following connections need external accounts and are owner decisions —
+          they are shown for visibility and cannot be configured from this screen.
         </p>
         <ul className="divide-y">
           {CHECKS.map((c) => (

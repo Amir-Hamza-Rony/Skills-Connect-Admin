@@ -7,7 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { useAuth } from "@/lib/auth"
 import { listAgents, updateAgent } from "@/lib/store"
-import { recoverNameFromContact, unobject } from "@/lib/format"
+import { recoverAgentName, unobject } from "@/lib/format"
 import type { Agent } from "@/lib/types"
 
 const TIERS: Array<{ value: "SILVER" | "GOLD" | "PLATINUM" | null; label: string }> = [
@@ -100,12 +100,12 @@ export function WholesaleTierAssignmentsPage() {
       <DataTable<Agent>
         rows={visible}
         emptyMessage="No external agents found."
-        rowLabel={(a) => recoverNameFromContact(a.name, "—")}
+        rowLabel={(a) => recoverAgentName(a.name, "—")}
         columns={[
           {
             key: "name",
             label: "External Agent",
-            render: (a) => recoverNameFromContact(a.name, "—"),
+            render: (a) => recoverAgentName(a.name, "—"),
           },
           {
             key: "contact",

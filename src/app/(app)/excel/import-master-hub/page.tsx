@@ -142,17 +142,17 @@ export default function ImportMasterHubPage() {
             <StatCard
               title="Agents Created"
               value={result.agentsCreated}
-              variant="blue"
+              variant="primary"
             />
             <StatCard
               title="Supplier Routes Created"
               value={result.routesCreated}
-              variant="blue"
+              variant="primary"
             />
             <StatCard
               title="Qual↔RTO Mappings"
               value={result.mappingsCreated}
-              variant="blue"
+              variant="primary"
             />
             <StatCard
               title="Skipped"
@@ -206,18 +206,18 @@ export default function ImportMasterHubPage() {
   )
 }
 
-function StatCard({ title, value, variant = "default" }: { title: string; value: number; variant?: "default" | "success" | "blue" | "warning" | "destructive" }) {
+function StatCard({ title, value, variant = "default" }: { title: string; value: number; variant?: "default" | "success" | "primary" | "warning" | "destructive" }) {
   const variants: Record<string, string> = {
     default: "border-muted bg-muted",
     success: "border-success/10 bg-success/10",
-    blue: "border-blue/10 bg-blue/10",
+    primary: "border-primary/10 bg-primary/10",
     warning: "border-warning/10 bg-warning/10",
     destructive: "border-destructive/10 bg-destructive/10",
   }
   const colorMap: Record<string, string> = {
     default: "text-muted-foreground",
     success: "text-success",
-    blue: "text-blue",
+    primary: "text-primary",
     warning: "text-warning",
     destructive: "text-destructive",
   }

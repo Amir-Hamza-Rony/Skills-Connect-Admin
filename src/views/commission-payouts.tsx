@@ -174,7 +174,7 @@ export function CommissionPayoutsPage() {
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="8000"
+                placeholder="0.00"
                 className={inputCls}
               />
             </div>

@@ -67,7 +67,7 @@ export const GET = withAuth("reports.view",
 
     const orders = filterOrdersByRole(auth, allOrders);
 
-    const clientMap = new Map(clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "Unknown client"]));
+    const clientMap = new Map(clients.map((c: any) => [String(c._id), c.legalName ?? c.companyName ?? c.name ?? "—"]));
     const qualMap = new Map(qualifications.map((q: any) => [String(q._id), q.code ?? q.title ?? q.name ?? "Unqualified"]));
     const rtoMap = new Map(rtos.map((r: any) => [String(r._id), r.legalName ?? r.tradingName ?? r.rtoCode ?? "Unassigned RTO"]));
 
@@ -117,7 +117,7 @@ export const GET = withAuth("reports.view",
       const margin = Number(o.sellingPrice ?? 0) - Number(o.supplierCostSnapshot ?? 0) - Number(o.otherCost ?? 0);
       return {
         id: String(o._id),
-        clientName: clientMap.get(String(o.clientId)) ?? "Unknown client",
+        clientName: clientMap.get(String(o.clientId)) ?? "—",
         qualificationCode: qualMap.get(String(o.qualificationId)) ?? "Unqualified",
         rtoName: rtoMap.get(String(o.rtoId)) ?? "Unassigned RTO",
         status: o.status,

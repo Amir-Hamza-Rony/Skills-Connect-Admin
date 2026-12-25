@@ -16,6 +16,7 @@ import {
 } from "@/lib/master-validation";
 import { generateDemoContact } from "@/lib/demo-contact";
 import { writeAudit } from "@/lib/audit";
+import { ensureActiveQualificationRtoMapping } from "@/lib/qualification-mapping";
 
 const PERMISSION_MAP: Record<string, string> = {
   qualifications: "qualifications.manage",
@@ -127,6 +128,13 @@ export const PATCH = withAuth(
           body.complaint === "Average"
             ? body.complaint
             : null;
+      if (body.compliance !== undefined)
+        update.compliance =
+          body.compliance === "Good" ||
+          body.compliance === "Moderate" ||
+          body.compliance === "Average"
+            ? body.compliance
+            : null;
       if (body.entryRequirement !== undefined)
         update.entryRequirement = body.entryRequirement
           ? String(body.entryRequirement).trim() || null
@@ -142,6 +150,10 @@ export const PATCH = withAuth(
               standardPrice: Number(e.standardPrice) || 0,
               b2bAgentPrice: e.b2bAgentPrice !== undefined && e.b2bAgentPrice !== null ? Number(e.b2bAgentPrice) : null,
               rtoPartnerPrice: e.rtoPartnerPrice !== undefined && e.rtoPartnerPrice !== null ? Number(e.rtoPartnerPrice) : null,
+              compliance:
+                e.compliance === "Good" || e.compliance === "Moderate" || e.compliance === "Average"
+                  ? e.compliance
+                  : null,
               currency: e.currency || "AUD",
               effectiveFrom: e.effectiveFrom || new Date().toISOString(),
               effectiveTo: e.effectiveTo || null,
@@ -338,6 +350,16 @@ export const PATCH = withAuth(
 
     await coll.updateOne({ _id: masterId }, { $set: update });
     const updated = await coll.findOne({ _id: masterId });
+    // Keep the Qualification–RTO mapping in sync when a supplier route is
+    // updated to (or remains) active for a pair that has no active mapping.
+    if (type === "supplier-routes" && updated && String(updated.status ?? "") === "active") {
+      await ensureActiveQualificationRtoMapping({
+        qualificationId: updated.qualificationId,
+        rtoId: updated.rtoId,
+        effectiveFrom: updated.effectiveFrom,
+        effectiveTo: updated.effectiveTo,
+      });
+    }
     const entityType =
       type === "qualifications" ? "qualification"
       : type === "rtos" ? "rto"

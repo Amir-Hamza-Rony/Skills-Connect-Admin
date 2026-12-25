@@ -51,11 +51,23 @@ export const POST = withAuth("orders.manage",
       issuingRtoId,
       countryOfOrigin,
       leadSource,
+      sellingPrice,
     } = body;
 
     if (!legalGivenNames || !familyName || !email || !mobile) {
       return NextResponse.json(
         { error: { code: "BAD_REQUEST", message: "Legal Given Names, Family Name, Email and Mobile are required." } },
+        { status: 400 },
+      );
+    }
+
+    const submittedPrice =
+      sellingPrice === undefined || sellingPrice === null || sellingPrice === ""
+        ? 0
+        : Number(sellingPrice);
+    if (!Number.isFinite(submittedPrice) || submittedPrice < 0) {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Selling price must be a non-negative number." } },
         { status: 400 },
       );
     }
@@ -148,7 +160,7 @@ export const POST = withAuth("orders.manage",
           evidenceStatus: "Not Started",
           rtoSubmissionStatus: "Not Ready",
           certificateStatus: "Not Issued",
-          sellingPrice: 0,
+          sellingPrice: submittedPrice,
           supplierCostSnapshot: 0,
           otherCost: 0,
           currency: "AUD",
@@ -251,6 +263,7 @@ export const POST = withAuth("orders.manage",
         enrollmentCode,
         countryOfOrigin,
         leadSource,
+        sellingPrice: submittedPrice,
       },
     });
 
@@ -265,6 +278,7 @@ export const POST = withAuth("orders.manage",
         channelType,
         countryOfOrigin: countryOfOrigin ? String(countryOfOrigin).trim() || null : null,
         leadSource: leadSource ? String(leadSource).trim() || null : null,
+        sellingPrice: submittedPrice,
       },
       magicLink: {
         purpose: "Level 1 lead intake — complete Level 2 AVETMISS in /applicant",

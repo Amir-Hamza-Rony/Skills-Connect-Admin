@@ -15,7 +15,7 @@ import {
   priceListOverlaps,
 } from "@/lib/pricing-validation";
 import { writeAudit } from "@/lib/audit";
-import { applyFinancialVisibility } from "@/lib/financial-visibility";
+import { applyFinancialVisibility, canViewPriceAndRevenue, canViewB2BWholesale } from "@/lib/financial-visibility";
 
 const PERMISSION = "pricing.manage";
 
@@ -26,6 +26,7 @@ function mapDoc(d: any) {
     priceCategoryId: String(d.priceCategoryId),
     amount: d.amount,
     currency: d.currency,
+    channel: d.channel ?? null,
     effectiveFrom: d.effectiveFrom,
     effectiveTo: d.effectiveTo,
     status: d.status,
@@ -76,6 +77,19 @@ export const GET = withAuth(
       filter.priceCategoryId = oid;
     }
     if (status) filter.status = status;
+
+    // Channel (tier) filtering: B2C lists are only visible to roles that may
+    // view B2C retail prices; B2B lists only to roles that may view B2B
+    // wholesale prices (4-layer controlled pricing visibility).
+    const authUser = auth as any;
+    const allowedChannels: string[] = [];
+    if (canViewPriceAndRevenue(authUser)) allowedChannels.push("B2C");
+    if (canViewB2BWholesale(authUser)) allowedChannels.push("B2B");
+    if (allowedChannels.length === 0) {
+      filter.channel = { $in: [] };
+    } else if (allowedChannels.length === 1) {
+      filter.channel = { $in: allowedChannels };
+    }
 
     const coll = await collection("price_lists");
     const [docs, total] = await Promise.all([
@@ -149,6 +163,17 @@ export const POST = withAuth(
       return NextResponse.json(
         { error: { code: "NOT_FOUND", message: "Price category not found." } },
         { status: 404 },
+      );
+    }
+    if (body.channel !== undefined && cat.channel !== body.channel) {
+      return NextResponse.json(
+        {
+          error: {
+            code: "VALIDATION_ERROR",
+            message: `Price category channel mismatch: category ${String(cat.code ?? cat._id)} is channel ${cat.channel ?? "none"}, expected ${String(body.channel)}.`,
+          },
+        },
+        { status: 400 },
       );
     }
 
@@ -226,6 +251,7 @@ export const POST = withAuth(
       priceCategoryId,
       amount,
       currency: body.currency,
+      channel: cat.channel ?? null,
       effectiveFrom: effectiveFrom.toISOString(),
       effectiveTo: effectiveTo ? effectiveTo.toISOString() : null,
       status,

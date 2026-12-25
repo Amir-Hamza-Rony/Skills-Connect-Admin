@@ -20,6 +20,14 @@ import type { Qualification, Rto } from "@/lib/types"
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
 
+/** New Application qualification label: display name first, then course code. */
+function newApplicationQualLabel(q: Qualification): string {
+  const title = safeString(q.title)
+  const code = safeString(q.code)
+  if (title && code) return `${title} (${code})`
+  return title !== "" ? title : code
+}
+
 export default function Level1IntakePage() {
   const { user } = useAuth()
   const router = useRouter()
@@ -37,6 +45,7 @@ export default function Level1IntakePage() {
   const [intermediaryPartnerId, setIntermediaryPartnerId] = useState<string | null>(null)
   const [countryOfOrigin, setCountryOfOrigin] = useState("")
   const [leadSource, setLeadSource] = useState("")
+  const [sellingPrice, setSellingPrice] = useState("")
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
   const [success, setSuccess] = useState<{ id: string; enrollmentCode: string; channelType: string } | null>(null)
@@ -138,6 +147,11 @@ export default function Level1IntakePage() {
       setError("Legal Given Names, Family Name, Email and Mobile are required.")
       return
     }
+    const priceNum = sellingPrice.trim() === "" ? 0 : Number(sellingPrice)
+    if (!Number.isFinite(priceNum) || priceNum < 0) {
+      setError("Selling price must be a non-negative number.")
+      return
+    }
     setSubmitting(true)
     try {
       const data = await api.post<{ application: { id: string; enrollmentCode: string; channelType: string } }>(
@@ -153,6 +167,7 @@ export default function Level1IntakePage() {
           intermediaryPartnerId: intermediaryPartnerId || undefined,
           countryOfOrigin: countryOfOrigin.trim() || undefined,
           leadSource: leadSource.trim() || undefined,
+          sellingPrice: priceNum,
         },
       )
       setSuccess(data.application)
@@ -323,7 +338,7 @@ export default function Level1IntakePage() {
                         value={interestedQualification}
                         options={quals.map((q) => ({
                           id: q.id,
-                          label: `${safeString(q.code)} — ${safeString(q.title)}`,
+                          label: newApplicationQualLabel(q),
                         }))}
                         onChange={(v) => {
                           const nv = Array.isArray(v) ? (v[0] ?? "") : (v ?? "")
@@ -387,6 +402,22 @@ export default function Level1IntakePage() {
                 )}
               </CardContent>
                 </Card>
+                <div className="space-y-2">
+                  <Label htmlFor="l1-price">Selling Price (AUD)</Label>
+                  <Input
+                    id="l1-price"
+                    type="number"
+                    min="0"
+                    step="1"
+                    value={sellingPrice}
+                    onChange={(e) => setSellingPrice(e.target.value)}
+                    placeholder="0.00"
+                    className={inputCls}
+                  />
+                  <p className="text-xs text-muted-foreground">
+                    Optional. Stored on the created application as its selling price.
+                  </p>
+                </div>
                 {error && (
                   <p role="alert" className="text-sm text-destructive">{error}</p>
                 )}

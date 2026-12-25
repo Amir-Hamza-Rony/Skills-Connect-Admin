@@ -38,6 +38,7 @@ export function PriceListsPage() {
   const [cats, setCats] = useState<PriceCategory[]>([])
   const [creating, setCreating] = useState(false)
   const [editing, setEditing] = useState<PriceList | null>(null)
+  const [viewing, setViewing] = useState<PriceList | null>(null)
   const [search, setSearch] = useState("")
   const [qualFilter, setQualFilter] = useState("")
   const [catFilter, setCatFilter] = useState("")
@@ -57,6 +58,19 @@ export function PriceListsPage() {
   const [loadError, setLoadError] = useState<string | null>(null)
   const [reloadKey, setReloadKey] = useState(0)
   const { toasts, addToast, dismissToast } = useToast()
+
+  /* P0-2: Add must always open EMPTY. Reset the create-form state when the Add
+   * dialog opens (and on close) so editing a price list never leaks into Add. */
+  function resetCreateForm() {
+    setQualificationId("")
+    setPriceCategoryId("")
+    setAmount("")
+    setCurrency("AUD")
+    setEffectiveFrom("")
+    setEffectiveTo("")
+    setStatus("active")
+    setError(null)
+  }
 
   const qualById = useMemo(() => new Map(quals.map((q) => [q.id, q])), [quals])
   const catById = useMemo(() => new Map(cats.map((c) => [c.id, c])), [cats])
@@ -91,6 +105,7 @@ export function PriceListsPage() {
     return list.filter((p) => {
       const q = qualById.get(p.qualificationId)
       const c = catById.get(p.priceCategoryId)
+      if ((p.channel ?? c?.channel) !== "B2C") return false
       const label = `${(q?.code ?? "")} ${(q?.title ?? "")} ${(c?.code ?? "")} ${(c?.name ?? "")}`.toLowerCase()
       if (search && !label.includes(search.toLowerCase())) return false
       if (qualFilter && p.qualificationId !== qualFilter) return false
@@ -119,6 +134,7 @@ export function PriceListsPage() {
         priceCategoryId,
         amount: amt,
         currency,
+        channel: "B2C",
         effectiveFrom,
         effectiveTo: effectiveTo || null,
         status,
@@ -225,7 +241,7 @@ export function PriceListsPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => { setError(null); setCreating(true) }}>
+          <Button size="sm" onClick={() => { resetCreateForm(); setError(null); setCreating(true) }}>
             Add price list
           </Button>
         </div>
@@ -264,9 +280,12 @@ export function PriceListsPage() {
         <SearchableSelect
           aria-label="Filter by price category"
           value={catFilter}
-          options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+          options={cats
+            .filter((c) => c.channel === "B2C")
+            .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
           onChange={(v) => setCatFilter(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
           placeholder="All categories…"
+          emptyMessage="No B2C price categories match your search"
           className={inputCls}
         />
         <select
@@ -291,6 +310,7 @@ export function PriceListsPage() {
           {
             key: "qualification",
             label: "Qualification",
+            sticky: "left",
             render: (p) =>
               qualificationLabel(qualById.get(p.qualificationId) ?? ({} as Qualification)),
           },
@@ -338,13 +358,20 @@ export function PriceListsPage() {
                 <Button
                   size="sm"
                   variant="outline"
+                  onClick={() => { setViewing(p); setError(null) }}
+                >
+                  View
+                </Button>
+                <Button
+                  size="sm"
+                  variant="outline"
                   onClick={() => {
                     setQualificationId(p.qualificationId)
                     setPriceCategoryId(p.priceCategoryId)
                     setAmount(String(p.amount))
                     setCurrency(p.currency)
-                    setEffectiveFrom(p.effectiveFrom)
-                    setEffectiveTo(p.effectiveTo ?? "")
+                    setEffectiveFrom(p.effectiveFrom ? p.effectiveFrom.slice(0, 10) : "")
+                    setEffectiveTo(p.effectiveTo ? p.effectiveTo.slice(0, 10) : "")
                     setStatus(p.status)
                     setEditing(p)
                   }}
@@ -366,7 +393,7 @@ export function PriceListsPage() {
 
       <Dialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => { resetCreateForm(); setCreating(false) }}
         title="Add price list"
         description="Applicant selling price — separate from supplier cost in supplier routes."
       >
@@ -389,9 +416,12 @@ export function PriceListsPage() {
                 id="pl-cat"
                 aria-label="Price category"
                 value={priceCategoryId}
-                options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+                options={cats
+                  .filter((c) => c.channel === "B2C")
+                  .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
                 onChange={(v) => setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))}
                 placeholder="Select category…"
+                emptyMessage="No B2C price categories match your search"
               />
             </div>
           </div>
@@ -405,7 +435,7 @@ export function PriceListsPage() {
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="5500"
+                placeholder="0.00"
                 className={inputCls}
               />
             </div>
@@ -495,7 +525,7 @@ export function PriceListsPage() {
                 step="0.01"
                 value={amount}
                 onChange={(e) => setAmount(e.target.value)}
-                placeholder="5500"
+                placeholder="0.00"
                 className={inputCls}
               />
             </div>
@@ -566,6 +596,74 @@ export function PriceListsPage() {
             </Button>
           </div>
         </form>
+      </Dialog>
+
+      <Dialog
+        open={viewing !== null}
+        onClose={() => setViewing(null)}
+        title="Price list"
+        description={viewing ? priceListLabel(viewing) : undefined}
+      >
+        <dl className="grid gap-2 text-sm sm:grid-cols-2">
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Qualification</dt>
+            <dd className="text-sm">
+              {viewing
+                ? qualificationLabel(
+                    qualById.get(viewing.qualificationId) ?? ({} as Qualification),
+                  )
+                : "—"}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Price category</dt>
+            <dd className="text-sm">
+              {viewing
+                ? (() => {
+                    const c = catById.get(viewing.priceCategoryId)
+                    return c ? `${c.code} — ${c.name}` : "—"
+                  })()
+                : "—"}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Channel</dt>
+            <dd className="text-sm">{viewing ? (viewing.channel ?? "B2C") : "—"}</dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Currency</dt>
+            <dd className="text-sm">{viewing ? viewing.currency : "—"}</dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Amount</dt>
+            <dd className="font-mono text-sm">
+              {viewing ? formatMoney(viewing.amount, viewing.currency) : "—"}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Effective from</dt>
+            <dd className="text-sm">
+              {viewing ? (viewing.effectiveFrom ? formatDate(viewing.effectiveFrom) : "—") : "—"}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Effective to</dt>
+            <dd className="text-sm">
+              {viewing ? (viewing.effectiveTo ? formatDate(viewing.effectiveTo) : "present") : "—"}
+            </dd>
+          </div>
+          <div className="rounded-lg border p-3">
+            <dt className="text-xs text-muted-foreground">Status</dt>
+            <dd className="text-sm">
+              {viewing ? viewing.status[0].toUpperCase() + viewing.status.slice(1) : "—"}
+            </dd>
+          </div>
+        </dl>
+        <div className="flex justify-end pt-3">
+          <Button type="button" variant="outline" onClick={() => setViewing(null)}>
+            Done
+          </Button>
+        </div>
       </Dialog>
 
       <ConfirmDialog

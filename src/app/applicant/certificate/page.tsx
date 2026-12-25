@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Download, FileText, AlertCircle, CheckCircle2, Clock } from "lucide-react"
 import { useAuth } from "@/lib/auth"
 import { api, downloadFile } from "@/lib/api"
+import { formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import {
   Card,
@@ -29,11 +30,11 @@ import { cn } from "@/lib/utils"
 
 function StatusPill({ status }: { status: string }) {
   const variants: Record<string, string> = {
-    "Not Issued": "bg-border text-muted-foreground",
-    Pending: "bg-amber-100 text-amber-700 border border-amber-200",
-    Issued: "bg-emerald-100 text-emerald-700 border border-emerald-200",
-    "Certificate File Received": "bg-blue-100 text-blue-700 border border-blue-200",
-    "Delivered to Client": "bg-emerald-100 text-emerald-700 border border-emerald-200",
+    "Not Issued": "bg-secondary text-secondary-foreground",
+    Pending: "bg-primary/10 text-primary",
+    Issued: "bg-primary/10 text-primary",
+    "Certificate File Received": "bg-primary/10 text-primary",
+    "Delivered to Client": "bg-primary/10 text-primary",
   }
   const label = status === "Delivered to Client" ? "Delivered to Applicant" : status
   return (
@@ -125,7 +126,7 @@ export default function CertificatePage() {
       </div>
 
       {channelB2B && (
-        <div className="rounded-md border border-amber-100 bg-amber-50 p-4 text-amber-800 text-sm">
+        <div className="rounded-md border border-primary/50 bg-primary/10 p-4 text-primary text-sm">
           <Clock className="h-4 w-4 mr-2" aria-hidden />
           Your broker manages invoicing and pricing. All fee and invoice details
           are handled through your broker portal.
@@ -163,12 +164,12 @@ export default function CertificatePage() {
               </div>
               {certificate.issueDate && (
                 <p className="text-xs text-muted-foreground">
-                  Issued {new Date(certificate.issueDate).toLocaleDateString()}
+                  Issued {formatDate(certificate.issueDate)}
                 </p>
               )}
               {certificate.deliveredAt && (
                 <p className="text-xs text-muted-foreground">
-                  Delivered {new Date(certificate.deliveredAt).toLocaleDateString()}
+                  Delivered {formatDate(certificate.deliveredAt)}
                 </p>
               )}
             </div>
@@ -203,16 +204,16 @@ export default function CertificatePage() {
         </CardHeader>
         <CardContent className="space-y-3 text-xs">
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-slate-500" /> DRAFT — Lead created, awaiting Level 2 completion.
+            <span className="w-2 h-2 rounded-full bg-muted-foreground" /> DRAFT — Lead created, awaiting Level 2 completion.
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-blue-500" /> RECEIVED — ID verified, invoice generated, price snapshots locked.
+            <span className="w-2 h-2 rounded-full bg-primary" /> RECEIVED — ID verified, invoice generated, price snapshots locked.
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-blue-500" /> IN_PROGRESS — Payment confirmed, lodged with Issuing RTO.
+            <span className="w-2 h-2 rounded-full bg-primary" /> IN_PROGRESS — Payment confirmed, lodged with Issuing RTO.
           </div>
           <div className="flex items-center gap-3">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> DELIVERED — Certificate uploaded, download unlocked, commission eligible.
+            <span className="w-2 h-2 rounded-full bg-primary" /> DELIVERED — Certificate uploaded, download unlocked, commission eligible.
           </div>
         </CardContent>
       </Card>

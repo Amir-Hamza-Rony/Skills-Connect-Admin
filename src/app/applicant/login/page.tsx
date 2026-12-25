@@ -194,7 +194,7 @@ export default function ApplicantLoginPage() {
               <CardDescription>Redirecting to your dashboard&hellip;</CardDescription>
             </CardHeader>
             <CardContent className="flex flex-col items-center justify-center py-8">
-              <CheckCircle2 className="h-12 w-12 text-emerald-500 mb-3" aria-hidden />
+              <CheckCircle2 className="h-12 w-12 text-primary mb-3" aria-hidden />
               <p className="text-sm font-medium">You&rsquo;re signed in.</p>
             </CardContent>
           </Card>

@@ -210,6 +210,11 @@ export async function apiFetch<T>(path: string, options: RequestOptions = {}): P
     const token = await refreshAccessToken()
     if (token) {
       res = await send(path, method, headers, body, token)
+      if (res.status === 401) {
+        // The refreshed token was rejected too: the session is dead.
+        // Drop it so the UI goes to login once instead of retrying forever.
+        clearSession()
+      }
     } else {
       clearSession()
     }

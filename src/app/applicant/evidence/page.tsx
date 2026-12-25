@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react"
 import { Upload, FileText, RefreshCw, AlertCircle, CheckCircle2 } from "lucide-react"
 import { useAuth } from "@/lib/auth"
 import { api, uploadFile } from "@/lib/api"
+import { formatDate } from "@/lib/format"
 import { Button } from "@/components/ui/button"
 import { Badge } from "@/components/ui/badge"
 import {
@@ -87,13 +88,13 @@ const EVIDENCE_ITEMS: Array<{
 
 function StatusPill({ status }: { status: string }) {
   const variants: Record<string, string> = {
-    Requested: "bg-border text-muted-foreground",
-    "Not Received": "bg-amber-100 text-amber-700 border border-amber-200",
-    Received: "bg-blue-100 text-blue-700 border border-blue-200",
-    "Under Review": "bg-blue-100 text-blue-700 border border-blue-200",
-    Approved: "bg-emerald-100 text-emerald-700 border border-emerald-200",
-    Rejected: "bg-rose-100 text-rose-700 border border-rose-200",
-    Superseded: "bg-slate-100 text-slate-700 border border-slate-200",
+    Requested: "bg-secondary text-secondary-foreground",
+    "Not Received": "bg-secondary text-secondary-foreground",
+    Received: "bg-primary/10 text-primary",
+    "Under Review": "bg-primary/10 text-primary",
+    Approved: "bg-primary/10 text-primary",
+    Rejected: "bg-destructive/10 text-destructive",
+    Superseded: "bg-secondary text-secondary-foreground",
   }
   return (
     <span className={cn("inline-flex items-center rounded-full px-2 py-0.5 text-xs font-semibold border", variants[status] || variants.Requested)}>
@@ -186,7 +187,7 @@ export default function EvidencePage() {
           variant={pendingRequired === 0 ? "default" : "secondary"}
           className={cn(
             "text-xs font-semibold px-3 py-1.5 rounded-full",
-            pendingRequired === 0 ? "bg-emerald-100 text-emerald-700" : "bg-amber-100 text-amber-700",
+            pendingRequired === 0 ? "bg-primary/10 text-primary" : "bg-secondary text-secondary-foreground",
           )}
         >
           {uploadedRequired} / {totalRequired} required complete
@@ -199,7 +200,7 @@ export default function EvidencePage() {
         </div>
       )}
       {success && (
-        <div className="rounded-md border border-emerald-500/50 bg-emerald-500/10 p-4 text-emerald-700 text-sm">
+        <div className="rounded-md border border-primary/50 bg-primary/10 p-4 text-primary text-sm">
           {success}
         </div>
       )}
@@ -216,7 +217,7 @@ export default function EvidencePage() {
                   <CardTitle className="text-sm leading-none">{item.label}</CardTitle>
                 </div>
                 {item.required && (
-                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-amber-100 text-amber-700">
+                  <span className="text-[10px] font-semibold px-1.5 py-0.5 rounded bg-secondary text-secondary-foreground">
                     Required
                   </span>
                 )}
@@ -227,18 +228,18 @@ export default function EvidencePage() {
                   <div className="space-y-2">
                     <div className="flex items-center justify-between">
                       <div className="flex items-center gap-2">
-                        <CheckCircle2 className="h-3 w-3 text-emerald-500" aria-hidden />
+                        <CheckCircle2 className="h-3 w-3 text-primary" aria-hidden />
                         <span className="text-sm">Uploaded</span>
                       </div>
                       <StatusPill status={current.status} />
                     </div>
                     {current.reviewedAt && (
                       <p className="text-[10px] text-muted-foreground">
-                        Reviewed {new Date(current.reviewedAt).toLocaleDateString()}
+                        Reviewed {formatDate(current.reviewedAt)}
                       </p>
                     )}
                     {current.rejectionReason && (
-                      <p className="text-[10px] text-rose-600">
+                      <p className="text-[10px] text-destructive">
                         Rejection reason: {current.rejectionReason}
                       </p>
                     )}
@@ -278,16 +279,16 @@ export default function EvidencePage() {
         </CardHeader>
         <CardContent className="grid gap-2 md:grid-cols-3 text-xs">
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-blue-500" /> Received
+            <span className="w-2 h-2 rounded-full bg-primary" /> Received
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-emerald-500" /> Approved
+            <span className="w-2 h-2 rounded-full bg-primary" /> Approved
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-rose-500" /> Rejected
+            <span className="w-2 h-2 rounded-full bg-destructive" /> Rejected
           </div>
           <div className="flex items-center gap-2">
-            <span className="w-2 h-2 rounded-full bg-amber-500" /> Under Review
+            <span className="w-2 h-2 rounded-full bg-primary" /> Under Review
           </div>
           <div className="flex items-center gap-2">
             <span className="w-2 h-2 rounded-full bg-border" /> Not Received

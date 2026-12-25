@@ -31,6 +31,42 @@ export async function listInvoices(orderId?: string): Promise<Invoice[]> {
   return data.invoices
 }
 
+export interface InvoiceQuery {
+  search?: string
+  page?: number
+  pageSize?: number
+}
+
+export interface InvoicePage {
+  items: Invoice[]
+  total: number
+  page: number
+  pageSize: number
+  pages: number
+}
+
+/** Server-side search, filtering and pagination for the Finance invoices list. */
+export async function listInvoicesPage(q: InvoiceQuery = {}): Promise<InvoicePage> {
+  const params = new URLSearchParams()
+  if (q.search?.trim()) params.set("search", q.search.trim())
+  if (q.page) params.set("page", String(q.page))
+  if (q.pageSize) params.set("pageSize", String(q.pageSize))
+  const data = await api.get<{
+    invoices: Invoice[]
+    total: number
+    page: number
+    pageSize: number
+    pages: number
+  }>(`/invoices${params.toString() ? `?${params.toString()}` : ""}`)
+  return {
+    items: data.invoices,
+    total: data.total ?? data.invoices.length,
+    page: data.page ?? 1,
+    pageSize: data.pageSize ?? data.invoices.length,
+    pages: data.pages ?? 1,
+  }
+}
+
 export async function createInvoice(
   o: {
     orderId: string
@@ -57,6 +93,24 @@ export async function createInvoice(
 export async function voidInvoice(id: string, _actorId: string): Promise<Invoice> {
   const data = await api.post<{ invoice: Invoice }>(`/invoices/${id}/void`)
   return data.invoice
+}
+
+export async function getInvoice(id: string): Promise<Invoice> {
+  const data = await api.get<{ invoice: Invoice }>(`/invoices/${id}`)
+  return data.invoice
+}
+
+export async function updateInvoice(
+  id: string,
+  patch: { dueDate?: string | null; status?: string },
+): Promise<Invoice> {
+  const data = await api.patch<{ invoice: Invoice }>(`/invoices/${id}`, patch)
+  return data.invoice
+}
+
+export async function getPayment(id: string): Promise<Payment> {
+  const data = await api.get<{ payment: Payment }>(`/payments/${id}`)
+  return data.payment
 }
 
 /* ---------- Payment plans (real API) ---------- */

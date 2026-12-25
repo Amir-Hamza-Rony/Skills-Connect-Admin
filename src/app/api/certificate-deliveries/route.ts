@@ -121,8 +121,10 @@ export const POST = withAuth(WRITE_PERM,
       after: { orderId: String(orderId), deliveryStatus: status },
     });
 
+    // Return the full created record
+    const created = await coll.findOne({ _id: result.insertedId });
     return NextResponse.json(
-      { certificateDelivery: { id: String(result.insertedId), orderId: String(orderId), deliveryStatus: status } },
+      { certificateDelivery: { id: String(created!._id), ...created } },
       { status: 201 },
     );
   },

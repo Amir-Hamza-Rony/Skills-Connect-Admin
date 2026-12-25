@@ -1,4 +1,5 @@
 "use client"
+import { Plus } from "lucide-react"
 import { useEffect, useMemo, useState, type FormEvent } from "react"
 
 import { Badge } from "@/components/ui/badge"
@@ -231,12 +232,13 @@ export function PricingPage() {
             Supplier Pricing
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Wholesale cost per qualification → source → RTO · {routes.length} routes
+            Wholesale cost per qualification → source → RTO · {routes.length} route{routes.length !== 1 ? "s" : ""}
           </p>
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
           <Button size="sm" onClick={() => { setEditing(null); resetForm(); setCreating(true) }}>
+            <Plus className="size-4" aria-hidden />
             Add route
           </Button>
         </div>
@@ -276,7 +278,7 @@ export function PricingPage() {
           {
             key: "cost",
             label: "Wholesale",
-            render: (r) => <span className="font-medium tabular-nums">{aud(r.wholesaleCost)}</span>,
+            render: (r) => <span className="whitespace-nowrap font-medium tabular-nums">{aud(r.wholesaleCost)}</span>,
           },
           {
             key: "effective",
@@ -370,7 +372,7 @@ export function PricingPage() {
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
               <label htmlFor="sr-cost" className="text-sm font-medium">Wholesale cost (AUD)</label>
-              <input id="sr-cost" type="number" min="0" step="1" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="700" className={inputCls} />
+              <input id="sr-cost" type="number" min="0" step="1" value={cost} onChange={(e) => setCost(e.target.value)} placeholder="0.00" className={inputCls} />
             </div>
             <div className="space-y-1.5">
               <label htmlFor="sr-from" className="text-sm font-medium">Effective from</label>

@@ -200,7 +200,7 @@ export default function AvetmissPage() {
 
       <div className="h-1 w-full rounded-full bg-border/50 overflow-hidden">
         <div
-          className="h-full bg-emerald-500 transition-all duration-300"
+          className="h-full bg-primary transition-all duration-300"
           style={{ width: `${progress}%` }}
         />
       </div>
@@ -208,7 +208,7 @@ export default function AvetmissPage() {
       <div className="flex gap-2 text-xs text-muted-foreground mb-4">
         {STEPS.map((s) => (
           <div key={s.id} className="flex items-center gap-1">
-            {s.id < step && <CheckCircle2 className="h-3 w-3 text-emerald-500" aria-hidden />}
+            {s.id < step && <CheckCircle2 className="h-3 w-3 text-primary" aria-hidden />}
             {s.id === step && <Clock className="h-3 w-3 text-primary" aria-hidden />}
             <span className={s.id === step ? "font-semibold text-foreground" : "text-muted-foreground"}>
               {s.title}
@@ -520,7 +520,7 @@ export default function AvetmissPage() {
                       </div>
                     </div>
                     {(form.step4[item.id as keyof FormData["step4"]] as boolean) && (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden />
+                      <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden />
                     )}
                   </div>
                 ))}
@@ -574,7 +574,7 @@ export default function AvetmissPage() {
                       </div>
                     </div>
                     {(form.step5[item.id as keyof FormData["step5"]] as boolean) && (
-                      <CheckCircle2 className="h-4 w-4 text-emerald-500" aria-hidden />
+                      <CheckCircle2 className="h-4 w-4 text-primary" aria-hidden />
                     )}
                   </div>
                 ))}
@@ -621,7 +621,7 @@ export default function AvetmissPage() {
           </div>
         )}
         {saved && (
-          <div className="rounded-md border border-emerald-500/50 bg-emerald-500/10 p-4 text-emerald-700 text-sm">
+          <div className="rounded-md border border-primary/50 bg-primary/10 p-4 text-primary text-sm">
             Step {step} saved.
           </div>
         )}

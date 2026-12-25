@@ -93,18 +93,25 @@ export const GET = withAuth(
     if (status) filter.status = status;
 
     const coll = await collection("commission_records");
-    const [docs, total] = await Promise.all([
-      coll
-        .find(filter)
-        .sort({ createdAt: -1 })
-        .skip((page - 1) * pageSize)
-        .limit(pageSize)
-        .toArray(),
-      coll.countDocuments(filter),
-    ]);
+    // Fetch all matching records, apply the search filter in memory, then
+    // page (same pattern as /api/payments and /api/invoices).
+    const docs = await coll.find(filter).sort({ createdAt: -1 }).toArray();
+    const search = (searchParams.get("search") ?? "").trim();
+    let filtered = docs;
+    if (search) {
+      const q = search.toLowerCase();
+      filtered = docs.filter((d: any) =>
+        [String(d._id), String(d.agentId), String(d.status ?? ""), String(d.tierApplied ?? ""), String(d.periodMonth ?? ""), String(d.periodYear ?? "")]
+          .filter((v) => v !== "")
+          .some((v) => v.toLowerCase().includes(q)),
+      );
+    }
+    const total = filtered.length;
+    const start = (page - 1) * pageSize;
+    const items = filtered.slice(start, start + pageSize);
 
     return NextResponse.json({
-      items: applyFinancialVisibility(auth as any, docs.map(mapDoc)),
+      items: applyFinancialVisibility(auth as any, items.map(mapDoc)),
       total,
       page,
       pageSize,

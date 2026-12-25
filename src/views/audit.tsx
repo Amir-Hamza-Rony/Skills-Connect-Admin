@@ -7,6 +7,7 @@ import { DataTable } from "@/components/data-table"
 import { Skeleton } from "@/components/ui/skeleton"
 import { SearchableSelect } from "@/components/ui/searchable-select"
 import { api } from "@/lib/api"
+import { normalizeAuditValue } from "@/lib/audit-values"
 import { formatDateTime } from "@/lib/format"
 import { listUserDirectory } from "@/lib/store"
 import type { UserRef } from "@/lib/types"
@@ -24,65 +25,148 @@ interface AuditEventDTO {
   action: string
   before: unknown
   after: unknown
+  changes?: unknown
 }
 
 function isPlainObject(v: unknown): v is Record<string, unknown> {
   return typeof v === "object" && v !== null && !Array.isArray(v)
 }
 
-function shortValue(v: unknown): string {
+/** Snapshot fields that are bookkeeping noise for a human-readable diff. */
+const INTERNAL_KEYS = new Set(["_id", "id", "createdAt", "updatedAt", "__v"])
+const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}/
+
+function valuesEqual(a: unknown, b: unknown): boolean {
+  if (a === b) return true
+  if (a === null || b === null || typeof a !== "object" || typeof b !== "object") return false
+  if (Array.isArray(a) || Array.isArray(b)) {
+    if (!Array.isArray(a) || !Array.isArray(b) || a.length !== b.length) return false
+    return a.every((item, index) => valuesEqual(item, b[index]))
+  }
+  const ao = a as Record<string, unknown>
+  const bo = b as Record<string, unknown>
+  const aKeys = Object.keys(ao)
+  const bKeys = Object.keys(bo)
+  if (aKeys.length !== bKeys.length) return false
+  return aKeys.every(
+    (key) => Object.prototype.hasOwnProperty.call(bo, key) && valuesEqual(ao[key], bo[key]),
+  )
+}
+
+function shortValue(value: unknown): string {
+  const v = normalizeAuditValue(value)
   if (v === null || v === undefined) return "—"
-  if (typeof v === "string") return v.length > 60 ? `${v.slice(0, 57)}…` : v || "—"
+  if (typeof v === "string") {
+    const s = v.trim()
+    if (!s) return "—"
+    if (ISO_DATE_RE.test(s)) {
+      const formatted = formatDateTime(s, "")
+      if (formatted) return formatted
+    }
+    return s.length > 60 ? `${s.slice(0, 57)}…` : s
+  }
   if (typeof v === "number" || typeof v === "boolean") return String(v)
-  if (Array.isArray(v)) return `[${v.length} item${v.length === 1 ? "" : "s"}]`
+  if (Array.isArray(v)) {
+    if (v.length === 0) return "—"
+    const primitive = v.every(
+      (item) => item === null || ["string", "number", "boolean"].includes(typeof item),
+    )
+    if (primitive && v.length <= 3) return v.map((item) => shortValue(item)).join(", ")
+    return `${v.length} item${v.length === 1 ? "" : "s"}`
+  }
   if (isPlainObject(v)) {
-    const keys = Object.keys(v)
-    return `{${keys.slice(0, 3).join(", ")}${keys.length > 3 ? ", …" : ""}}`
+    const parts = Object.entries(v)
+      .filter(([key, val]) => !INTERNAL_KEYS.has(key) && val !== null && val !== undefined)
+      .slice(0, 3)
+      .map(([key, val]) => `${key}: ${shortValue(val)}`)
+    return parts.length > 0 ? parts.join("; ") : "—"
   }
   return String(v)
 }
 
-/** Human-readable key-level diff; never renders "[object Object]". */
-function ChangeSummary({ before, after }: { before: unknown; after: unknown }) {
+function emptySummary(action: string, before: unknown, after: unknown): string {
+  const act = action.toLowerCase()
+  if (act === "update") return "Updated — no tracked field differences captured"
+  if (act === "create" && before == null && after != null) return "Created — no field details stored"
+  if (act === "delete" && after == null && before != null) return "Deleted — no field details stored"
+  return "No field-level details stored"
+}
+
+/** Human-readable key-level diff; never renders "[object Object]" or raw objects. */
+function ChangeSummary({
+  before: rawBefore,
+  after: rawAfter,
+  action,
+  changes: rawChanges,
+}: {
+  before: unknown
+  after: unknown
+  action: string
+  changes?: unknown
+}) {
+  const before = useMemo(() => normalizeAuditValue(rawBefore), [rawBefore])
+  const after = useMemo(() => normalizeAuditValue(rawAfter), [rawAfter])
+  const changes = useMemo(() => normalizeAuditValue(rawChanges), [rawChanges])
+
   const entries = useMemo(() => {
     const out: Array<{ key: string; from: unknown; to: unknown }> = []
+    // Prefer the explicit field-level diff persisted by the API when present.
+    if (Array.isArray(changes) && changes.length > 0) {
+      for (const item of changes) {
+        if (!isPlainObject(item)) continue
+        const field = typeof item.field === "string" ? item.field : ""
+        if (!field) continue
+        const from = item.from ?? null
+        const to = item.to ?? null
+        if (valuesEqual(from, to)) continue
+        out.push({ key: field, from, to })
+      }
+      if (out.length > 0) return out
+    }
     if (isPlainObject(before) && isPlainObject(after)) {
       const keys = Array.from(new Set([...Object.keys(before), ...Object.keys(after)]))
       for (const key of keys) {
+        if (INTERNAL_KEYS.has(key)) continue
         const a = before[key]
         const b = after[key]
-        if (JSON.stringify(a) === JSON.stringify(b)) continue
+        if (valuesEqual(a, b)) continue
+        if (shortValue(a) === "—" && shortValue(b) === "—") continue
         out.push({ key, from: a, to: b })
       }
       return out
     }
     if (before == null && isPlainObject(after)) {
       for (const [key, val] of Object.entries(after)) {
-        if (key === "id" || key === "createdAt" || key === "updatedAt") continue
+        if (INTERNAL_KEYS.has(key)) continue
+        if (shortValue(val) === "—") continue
         out.push({ key, from: undefined, to: val })
       }
       return out
     }
     if (isPlainObject(before) && after == null) {
       for (const [key, val] of Object.entries(before)) {
+        if (INTERNAL_KEYS.has(key)) continue
+        if (shortValue(val) === "—") continue
         out.push({ key, from: val, to: undefined })
       }
       return out
     }
-    if (before !== after) out.push({ key: "", from: before, to: after })
+    if (!valuesEqual(before, after)) out.push({ key: "", from: before, to: after })
     return out
-  }, [before, after])
+  }, [before, after, changes])
 
   if (entries.length === 0) {
-    return <span className="text-xs text-muted-foreground">No field changes recorded</span>
+    return (
+      <span className="text-xs text-muted-foreground">{emptySummary(action, before, after)}</span>
+    )
   }
-  const shown = entries.slice(0, 4)
+  const shown = entries.slice(0, 6)
   const more = entries.length - shown.length
-  const created = before == null
+  const created = before == null && after != null
   return (
     <div className="space-y-0.5 text-xs">
       {created && (
-        <div className="text-[11px] font-medium text-emerald-600 dark:text-emerald-400">
+        <div className="text-[11px] font-medium text-primary dark:text-primary">
           Created ({entries.length} field{entries.length === 1 ? "" : "s"})
         </div>
       )}
@@ -280,7 +364,14 @@ export function AuditPage() {
               {
                 key: "change",
                 label: "Before → After",
-                render: (e) => <ChangeSummary before={e.before} after={e.after} />,
+                render: (e) => (
+                  <ChangeSummary
+                    before={e.before}
+                    after={e.after}
+                    action={e.action}
+                    changes={e.changes}
+                  />
+                ),
               },
             ]}
           />

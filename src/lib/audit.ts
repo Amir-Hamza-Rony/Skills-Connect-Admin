@@ -12,34 +12,10 @@
  */
 
 import { collection } from "@/lib/db";
-
-const SENSITIVE_KEYS = new Set([
-  "password",
-  "passwordHash",
-  "token",
-  "tokens",
-  "refreshToken",
-  "accessToken",
-  "secret",
-  "jwt",
-  "session",
-]);
+import { normalizeAuditValue } from "@/lib/audit-values";
 
 function sanitizeAudit(value: unknown): unknown {
-  if (value === null || value === undefined) return value;
-  if (Array.isArray(value)) return value.map(sanitizeAudit);
-  if (typeof value === "object") {
-    const out: Record<string, unknown> = {};
-    for (const [key, val] of Object.entries(value as Record<string, unknown>)) {
-      if (SENSITIVE_KEYS.has(key.toLowerCase())) {
-        out[key] = "[REDACTED]";
-      } else {
-        out[key] = sanitizeAudit(val);
-      }
-    }
-    return out;
-  }
-  return value;
+  return normalizeAuditValue(value, { redactSensitive: true });
 }
 
 export interface AuditInput {
@@ -51,6 +27,8 @@ export interface AuditInput {
   before?: unknown;
   after?: unknown;
   snapshots?: unknown;
+  /** Optional explicit field-level diff, e.g. [{ field, from, to }]. */
+  changes?: unknown;
 }
 
 export async function writeAudit(input: AuditInput): Promise<void> {
@@ -65,6 +43,7 @@ export async function writeAudit(input: AuditInput): Promise<void> {
       before: sanitizeAudit(input.before),
       after: sanitizeAudit(input.after),
       snapshots: input.snapshots ? sanitizeAudit(input.snapshots) : null,
+      changes: input.changes ? sanitizeAudit(input.changes) : null,
       createdAt: new Date(),
     });
   } catch (err) {

@@ -39,6 +39,17 @@ export function PriceCategoriesPage() {
   const [deleteConfirmOpen, setDeleteConfirmOpen] = useState<string | null>(null)
   const { toasts, addToast, dismissToast } = useToast()
 
+  /* P0-2: Add category must always open EMPTY. Reset the create-form state when
+   * the Add dialog opens (and on close) so editing a category never leaks into Add. */
+  function resetCreateForm() {
+    setCode("")
+    setName("")
+    setDescription("")
+    setStatus("active")
+    setChannel(null)
+    setError(null)
+  }
+
   useEffect(() => {
     void (async () => setRows(await listPriceCategories()))()
   }, [])
@@ -175,7 +186,7 @@ export function PriceCategoriesPage() {
         </div>
         <div className="flex items-center gap-2">
           <Badge variant="success">Live data</Badge>
-          <Button size="sm" onClick={() => setCreating(true)}>
+          <Button size="sm" onClick={() => { resetCreateForm(); setCreating(true) }}>
             Add category
           </Button>
         </div>
@@ -200,7 +211,7 @@ export function PriceCategoriesPage() {
         emptyMessage="No price categories match the current filters."
         rowLabel={(c) => c.code}
         columns={[
-          { key: "code", label: "Code" },
+          { key: "code", label: "Code", sticky: "left" },
           { key: "name", label: "Name" },
           { key: "description", label: "Description", render: (c) => c.description ?? "—" },
           {
@@ -211,6 +222,11 @@ export function PriceCategoriesPage() {
                 {c.status === "active" ? "Active" : "Inactive"}
               </Badge>
             ),
+          },
+          {
+            key: "channel",
+            label: "Channel",
+            render: (c) => c.channel ?? "—",
           },
           {
             key: "actions",
@@ -225,6 +241,7 @@ export function PriceCategoriesPage() {
                     setName(c.name)
                     setDescription(c.description ?? "")
                     setStatus(c.status)
+                    setChannel(c.channel)
                     setEditing(c)
                   }}
                 >
@@ -252,7 +269,7 @@ export function PriceCategoriesPage() {
 
       <Dialog
         open={creating}
-        onClose={() => setCreating(false)}
+        onClose={() => { resetCreateForm(); setCreating(false) }}
         title="Add price category"
         description="Used to classify client selling prices in the price list."
       >
@@ -264,7 +281,7 @@ export function PriceCategoriesPage() {
                 id="pc-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="FLOOR"
+                placeholder="Category code"
                 className={inputCls}
               />
             </div>
@@ -346,7 +363,7 @@ export function PriceCategoriesPage() {
                 id="ec-code"
                 value={code}
                 onChange={(e) => setCode(e.target.value)}
-                placeholder="FLOOR"
+                placeholder="Category code"
                 className={inputCls}
               />
             </div>
@@ -360,6 +377,19 @@ export function PriceCategoriesPage() {
               >
                 <option value="active">Active</option>
                 <option value="inactive">Inactive</option>
+              </select>
+            </div>
+            <div className="space-y-1.5">
+              <label htmlFor="ec-channel" className="text-sm font-medium">Channel</label>
+              <select
+                id="ec-channel"
+                value={channel ?? ""}
+                onChange={(e) => setChannel((e.target.value as "B2B" | "B2C") || null)}
+                className={inputCls}
+              >
+                <option value="">Unassigned (both)</option>
+                <option value="B2B">B2B (External Broker)</option>
+                <option value="B2C">B2C (In-House Retail)</option>
               </select>
             </div>
           </div>

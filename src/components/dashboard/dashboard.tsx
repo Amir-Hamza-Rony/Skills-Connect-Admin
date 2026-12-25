@@ -23,10 +23,7 @@ import { financeSummary, listInvoices, listQBSync } from "@/lib/fin-store"
 import { grossMargin, listClients, listDocuments, listOrders } from "@/lib/ops-store"
 import type { OrderDocument } from "@/lib/types"
 
-const aud = (n: number) =>
-  n >= 1000
-    ? `AUD ${(n / 1000).toLocaleString("en-AU", { maximumFractionDigits: 1 })}k`
-    : `AUD ${n}`
+const aud = (n: number) => `AUD ${n.toLocaleString("en-AU", { maximumFractionDigits: 0 })}`
 
 interface SectionDef {
   title: string

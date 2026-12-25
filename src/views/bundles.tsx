@@ -16,6 +16,7 @@ import {
   deleteQualification,
   listQualifications,
   qualificationLabel,
+  updateQualification,
 } from "@/lib/store"
 import type { DeliveryMode, Qualification } from "@/lib/types"
 
@@ -37,7 +38,21 @@ export function BundlesPage() {
   const [error, setError] = useState<string | null>(null)
   const [deletingBundleId, setDeletingBundleId] = useState<string | null>(null)
   const [deleteBundleTarget, setDeleteBundleTarget] = useState<Qualification | null>(null)
-  const [bundledCodes, setBundledCodes] = useState<string[]>([])
+    const [bundledCodes, setBundledCodes] = useState<string[]>([])
+  const [viewing, setViewing] = useState<Qualification | null>(null)
+  const [editingBundle, setEditingBundle] = useState<Qualification | null>(null)
+
+  /* P0-2: Add bundle must always open EMPTY. Reset the create-form state when
+   * the Add dialog opens (and on close) so editing a bundle never leaks into Add. */
+  function resetBundleCreateForm() {
+    setCode("")
+    setTitle("")
+    setPkg("")
+    setIndustry("")
+    setDeliveryModes([])
+    setBundledCodes([])
+    setError(null)
+  }
 
   const handleDeliveryModesChange = (e: React.ChangeEvent<HTMLSelectElement>) => {
     setDeliveryModes(Array.from(e.target.selectedOptions).map((o) => o.value as DeliveryMode))
@@ -55,6 +70,17 @@ export function BundlesPage() {
     })
   }, [rows, search])
 
+  function startEdit(q: Qualification) {
+    setCode(q.code)
+    setTitle(q.title)
+    setPkg(q.trainingPackage)
+    setIndustry(q.industry)
+    setDeliveryModes(q.deliveryModes ?? [])
+    setBundledCodes(q.bundledCourseCodes ?? [])
+    setEditingBundle(q)
+    setCreating(true)
+  }
+
   async function onCreate(e: FormEvent) {
     e.preventDefault()
     setError(null)
@@ -64,25 +90,44 @@ export function BundlesPage() {
     }
     setSaving(true)
     try {
-      const created = await createQualification({
+      const patch = {
         code: code.trim().toUpperCase(),
         title: title.trim(),
         trainingPackage: pkg.trim(),
         industry: industry.trim(),
-        status: "current",
+        status: "current" as const,
         isBundle: true,
         bundledCourseCodes: bundledCodes,
         deliveryModes,
-        licensingRefs: [],
-      })
-      setRows((prev) => (prev ? [created, ...prev] : [created]))
+      }
+      const updated = editingBundle
+        ? await updateQualification(editingBundle.id, {
+            code: patch.code,
+            title: patch.title,
+            trainingPackage: patch.trainingPackage,
+            industry: patch.industry,
+            status: patch.status,
+            isBundle: patch.isBundle,
+            bundledCourseCodes: patch.bundledCourseCodes,
+            deliveryModes: patch.deliveryModes,
+          })
+        : await createQualification({ ...patch, licensingRefs: [] })
+      setRows((prev) =>
+        prev
+          ? editingBundle
+            ? prev.map((r) => (r.id === updated.id ? updated : r))
+            : [updated, ...prev]
+          : prev,
+      )
       setCreating(false)
+      setEditingBundle(null)
       setCode("")
       setTitle("")
       setPkg("")
       setIndustry("")
       setDeliveryModes([])
-      addToast({ title: "Bundle created", variant: "success" })
+      setBundledCodes([])
+      addToast({ title: editingBundle ? "Bundle updated" : "Bundle created", variant: "success" })
     } catch (err: any) {
       setError(err?.message ?? "Failed to create bundle. The code may already exist.")
       addToast({ title: "Create failed", description: err?.message ?? "Unknown error", variant: "destructive" })
@@ -144,7 +189,7 @@ export function BundlesPage() {
         <div className="flex flex-wrap items-center gap-2">
           <Badge variant="success">Live data</Badge>
           {canManage() && (
-            <Button size="sm" onClick={() => setCreating(true)}>
+            <Button size="sm" onClick={() => { resetBundleCreateForm(); setCreating(true) }}>
               Add bundle
             </Button>
           )}
@@ -205,6 +250,22 @@ export function BundlesPage() {
             label: "Actions",
             render: (q) => (
               <div className="flex items-center gap-2">
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => setViewing(q)}
+                >
+                  View
+                </Button>
+                {canManage() && (
+                  <Button
+                    size="sm"
+                    variant="outline"
+                    onClick={() => startEdit(q)}
+                  >
+                    Edit
+                  </Button>
+                )}
                 {canManage() && (
                   <Button
                     size="sm"
@@ -223,17 +284,18 @@ export function BundlesPage() {
 
       {canManage() && (
         <Dialog
-          open={creating}
+          open={creating || editingBundle !== null}
           onClose={() => {
+            resetBundleCreateForm()
             setCreating(false)
-            setCode("")
-            setTitle("")
-            setPkg("")
-            setIndustry("")
-            setDeliveryModes([])
+            setEditingBundle(null)
           }}
-          title="Add dual-course bundle"
-          description="A bundle groups two or more component qualifications under one code."
+          title={editingBundle ? "Edit dual-course bundle" : "Add dual-course bundle"}
+          description={
+            editingBundle
+              ? `Editing ${qualificationLabel(editingBundle)}`
+              : "A bundle groups two or more component qualifications under one code."
+          }
         >
           <form onSubmit={onCreate} className="space-y-3">
             <div className="grid gap-3 sm:grid-cols-2">
@@ -243,7 +305,7 @@ export function BundlesPage() {
                   id="b-code"
                   value={code}
                   onChange={(e) => setCode(e.target.value)}
-                  placeholder="CHC33021-CHC43121"
+                  placeholder="Bundle code"
                   className={inputCls}
                 />
               </div>
@@ -266,7 +328,7 @@ export function BundlesPage() {
                 id="b-title"
                 value={title}
                 onChange={(e) => setTitle(e.target.value)}
-                placeholder="Dual Qualification title"
+                placeholder="Bundle title"
                 className={inputCls}
               />
             </div>
@@ -277,7 +339,7 @@ export function BundlesPage() {
                   id="b-pkg"
                   value={pkg}
                   onChange={(e) => setPkg(e.target.value)}
-                  placeholder="CHC Community Services"
+                  placeholder="Training package"
                   className={inputCls}
                 />
               </div>
@@ -287,7 +349,7 @@ export function BundlesPage() {
                   id="b-ind"
                   value={industry}
                   onChange={(e) => setIndustry(e.target.value)}
-                  placeholder="Community Services"
+                  placeholder="Industry"
                   className={inputCls}
                 />
               </div>
@@ -339,12 +401,31 @@ export function BundlesPage() {
                 Cancel
               </Button>
               <Button type="submit" disabled={saving}>
-                {saving ? "Adding…" : "Add bundle"}
+                {saving ? "Saving…" : editingBundle ? "Save bundle" : "Add bundle"}
               </Button>
             </div>
           </form>
         </Dialog>
       )}
+
+      <Dialog
+        open={viewing !== null}
+        onClose={() => setViewing(null)}
+        title="Bundle details"
+        description={viewing ? qualificationLabel(viewing) : undefined}
+      >
+        {viewing && (
+          <div className="space-y-2 text-sm">
+            <div><span className="text-muted-foreground">Code:</span> {viewing.code}</div>
+            <div><span className="text-muted-foreground">Title:</span> {viewing.title}</div>
+            <div><span className="text-muted-foreground">Training Package:</span> {viewing.trainingPackage}</div>
+            <div><span className="text-muted-foreground">Industry:</span> {viewing.industry}</div>
+            <div><span className="text-muted-foreground">Component courses:</span> {(viewing.bundledCourseCodes ?? []).join(", ") || "—"}</div>
+            <div><span className="text-muted-foreground">Mode of Delivery:</span> {(viewing.deliveryModes ?? []).join(", ") || "—"}</div>
+            <div><span className="text-muted-foreground">Status:</span> {viewing.status}</div>
+          </div>
+        )}
+      </Dialog>
 
       <ConfirmDialog
         open={deleteBundleTarget !== null}

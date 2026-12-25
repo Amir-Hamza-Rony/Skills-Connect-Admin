@@ -8,6 +8,7 @@ import { DataTable } from "@/components/data-table"
 import { Dialog } from "@/components/dialog"
 import { Input } from "@/components/ui/input"
 import { Label } from "@/components/ui/label"
+import { SearchableSelect } from "@/components/ui/searchable-select"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   createEnrolmentKit,
@@ -23,6 +24,12 @@ import type { EnrolmentKit, Qualification, Rto } from "@/lib/types"
 
 const inputCls =
   "h-9 w-full rounded-md border border-input bg-background px-3 text-sm outline-none placeholder:text-muted-foreground focus-visible:ring-2 focus-visible:ring-ring"
+
+/** SearchableSelect onChange may deliver a single value or an array. */
+function firstOrEmpty(v: unknown): string {
+  if (Array.isArray(v)) return v[0] ?? ""
+  return typeof v === "string" ? v : ""
+}
 
 export function EnrolmentKitsPage() {
   const [rows, setRows] = useState<EnrolmentKit[] | null>(null)
@@ -292,23 +299,28 @@ export function EnrolmentKitsPage() {
         <form onSubmit={onCreate} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="kit-qual">Qualification ID</Label>
-              <Input
+              <Label htmlFor="kit-qual">Qualification</Label>
+              <SearchableSelect
                 id="kit-qual"
                 value={qualId}
-                onChange={(e) => setQualId(e.target.value)}
-                placeholder="e.g. 64f…"
-                className={inputCls}
+                options={qualifications.map((q) => ({
+                  id: q.id,
+                  label: qualificationLabel(q),
+                }))}
+                onChange={(v) => setQualId(firstOrEmpty(v))}
+                placeholder="Select qualification…"
+                emptyMessage="No qualifications match your search"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="kit-rto">Issuing RTO ID</Label>
-              <Input
+              <Label htmlFor="kit-rto">Issuing RTO</Label>
+              <SearchableSelect
                 id="kit-rto"
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                placeholder="e.g. 64f…"
-                className={inputCls}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(firstOrEmpty(v))}
+                placeholder="Select RTO…"
+                emptyMessage="No RTOs match your search"
               />
             </div>
           </div>
@@ -394,21 +406,28 @@ export function EnrolmentKitsPage() {
         <form onSubmit={(e) => onUpdate(e, editing!)} className="space-y-3">
           <div className="grid gap-3 sm:grid-cols-2">
             <div className="space-y-1.5">
-              <Label htmlFor="ek-qual">Qualification ID</Label>
-              <Input
+              <Label htmlFor="ek-qual">Qualification</Label>
+              <SearchableSelect
                 id="ek-qual"
                 value={qualId}
-                onChange={(e) => setQualId(e.target.value)}
-                className={inputCls}
+                options={qualifications.map((q) => ({
+                  id: q.id,
+                  label: qualificationLabel(q),
+                }))}
+                onChange={(v) => setQualId(firstOrEmpty(v))}
+                placeholder="Select qualification…"
+                emptyMessage="No qualifications match your search"
               />
             </div>
             <div className="space-y-1.5">
-              <Label htmlFor="ek-rto">Issuing RTO ID</Label>
-              <Input
+              <Label htmlFor="ek-rto">Issuing RTO</Label>
+              <SearchableSelect
                 id="ek-rto"
                 value={rtoId}
-                onChange={(e) => setRtoId(e.target.value)}
-                className={inputCls}
+                options={rtos.map((r) => ({ id: r.id, label: rtoLabel(r) }))}
+                onChange={(v) => setRtoId(firstOrEmpty(v))}
+                placeholder="Select RTO…"
+                emptyMessage="No RTOs match your search"
               />
             </div>
           </div>

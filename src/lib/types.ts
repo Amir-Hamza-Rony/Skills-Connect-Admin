@@ -699,6 +699,12 @@ export interface Invoice {
   status: InvoiceStatus
   external?: InvoiceExternalState | null
   createdAt: string
+  /** Present on the single-invoice GET and in list items (server-mapped). */
+  issueDate?: string
+  lineItems?: InvoiceLineItem[]
+  history?: StatusChange[]
+  qbReference?: string | null
+  qbSyncStatus?: string
 }
 
 export type InstalmentStatus =
@@ -738,6 +744,7 @@ export interface Payment {
   reference: string
   allocatedAmount: number
   status: "Allocated" | "Partially Allocated" | "Unallocated" | "Refunded" | "Void"
+  verificationStatus?: "Unverified" | "Verified" | "Failed"
 }
 
 export type QBSyncStatus = "Not Synced" | "Pending" | "Synced" | "Failed"
@@ -787,6 +794,7 @@ export interface PriceList {
   priceCategoryId: string
   amount: number
   currency: Currency
+  channel: "B2B" | "B2C" | null
   effectiveFrom: string
   effectiveTo: string | null
   status: PriceListStatus

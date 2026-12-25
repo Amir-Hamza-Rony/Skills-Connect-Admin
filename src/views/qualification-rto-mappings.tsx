@@ -258,7 +258,7 @@ export function QualificationRtoMappingsPage() {
                     setQualificationId(m.qualificationId)
                     setRtoId(m.rtoId)
                     setMStatus(m.status)
-                    setEffectiveFrom(m.effectiveFrom)
+                    setEffectiveFrom(m.effectiveFrom ? String(m.effectiveFrom).slice(0, 10) : "")
                     setEffectiveTo(m.effectiveTo ?? "")
                     setEditing(m)
                   }}

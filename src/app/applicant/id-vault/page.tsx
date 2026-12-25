@@ -60,8 +60,8 @@ function PointsBadge({ points }: { points: number }) {
     <span className={cn(
       "inline-flex items-center rounded-full px-3 py-1 text-xs font-semibold",
       reached
-        ? "bg-emerald-100 text-emerald-700 border border-emerald-200"
-        : "bg-amber-100 text-amber-700 border border-amber-200",
+        ? "bg-primary/10 text-primary border border-primary/30"
+        : "bg-secondary text-secondary-foreground border border-border",
     )}>
       {points} / 100 points
     </span>
@@ -159,16 +159,16 @@ export default function IdVaultPage() {
             className="h-full transition-all duration-500"
             style={{
               width: `${Math.min(totalPoints(), 100)}%`,
-              backgroundColor: reached ? "#10b981" : "#f59e0b",
+              backgroundColor: reached ? "var(--primary)" : "var(--muted)",
             }}
           />
         </div>
         {reached ? (
-          <p className="mt-2 text-xs text-emerald-600 flex items-center gap-1">
+          <p className="mt-2 text-xs text-primary flex items-center gap-1">
             <ShieldCheck className="h-3 w-3" aria-hidden /> ID verified — you can proceed to RECEIVED status.
           </p>
         ) : (
-          <p className="mt-2 text-xs text-amber-600 flex items-center gap-1">
+          <p className="mt-2 text-xs text-muted-foreground flex items-center gap-1">
             <AlertCircle className="h-3 w-3" aria-hidden /> {100 - totalPoints()} more points needed.
           </p>
         )}
@@ -181,7 +181,7 @@ export default function IdVaultPage() {
           const isVerified = current?.status === "verified"
           const isRejected = current?.status === "rejected"
           return (
-            <Card key={doc.id} className={cn("border-l-2", isVerified ? "border-emerald-500" : isRejected ? "border-rose-500" : "border-border")}>
+            <Card key={doc.id} className={cn("border-l-2", isVerified ? "border-primary" : isRejected ? "border-destructive" : "border-border")}>
               <CardHeader className="px-3 py-2 flex flex-row items-start justify-between gap-2">
                 <div className="flex items-center gap-2">
                   <doc.icon className="h-4 w-4" aria-hidden />
@@ -196,12 +196,12 @@ export default function IdVaultPage() {
                   <p className="text-xs text-muted-foreground mb-2">Uploaded — awaiting staff verification.</p>
                 )}
                 {isVerified && (
-                  <p className="text-xs text-emerald-600 mb-2 flex items-center gap-1">
+                  <p className="text-xs text-primary mb-2 flex items-center gap-1">
                     <CheckCircle2 className="h-3 w-3" aria-hidden /> Verified
                   </p>
                 )}
                 {isRejected && (
-                  <p className="text-xs text-rose-600 mb-2 flex items-center gap-1">
+                  <p className="text-xs text-destructive mb-2 flex items-center gap-1">
                     <AlertCircle className="h-3 w-3" aria-hidden /> Rejected — re-upload required.
                   </p>
                 )}
@@ -236,7 +236,7 @@ export default function IdVaultPage() {
         </div>
       )}
       {success && (
-        <div className="rounded-md border border-emerald-500/50 bg-emerald-500/10 p-4 text-emerald-700 text-sm">
+        <div className="rounded-md border border-primary/50 bg-primary/10 p-4 text-primary text-sm">
           {success}
         </div>
       )}

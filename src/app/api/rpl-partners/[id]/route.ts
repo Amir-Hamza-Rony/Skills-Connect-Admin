@@ -1,7 +1,7 @@
 /**
  * GET /api/rpl-partners/[id] — get an RTO partner
  * PATCH /api/rpl-partners/[id] — update an RTO partner
- * DELETE /api/rpl-partners/[id] — deactivate an RTO partner (soft delete via status)
+ * DELETE /api/rpl-partners/[id] — delete an RTO partner (audit-logged)
  *
  * Requires `rplPartners.view` (get) or `rplPartners.manage` (update/delete).
  *
@@ -104,7 +104,7 @@ export const PATCH = withAuth(WRITE_PERM,
       );
     }
 
-    const before = { partnerCode: existing.partnerCode, companyName: existing.companyName, status: existing.status };
+    const { _id: _beforeId, ...before } = existing as Record<string, unknown>;
     const update: Record<string, unknown> = { updatedAt: new Date() };
 
     if (body.partnerCode !== undefined) {
@@ -151,6 +151,7 @@ export const PATCH = withAuth(WRITE_PERM,
     await coll.updateOne({ _id: masterId }, { $set: update });
     const updated = await coll.findOne({ _id: masterId });
 
+    const { _id: _afterId, ...after } = (updated ?? {}) as Record<string, unknown>;
     await writeAudit({
       actorId: auth.userId,
       actorEmail: auth.email,
@@ -158,7 +159,7 @@ export const PATCH = withAuth(WRITE_PERM,
       entityId: String(masterId),
       action: "update",
       before,
-      after: { partnerCode: updated?.partnerCode, companyName: updated?.companyName, status: updated?.status },
+      after,
     });
 
     return NextResponse.json({ rplPartner: mapDoc(updated!) });
@@ -181,20 +182,22 @@ export const DELETE = withAuth(WRITE_PERM,
       );
     }
 
-    // Soft delete: set status to inactive instead of removing the record,
-    // preserving historical references on orders.
-    await coll.updateOne({ _id: masterId }, { $set: { status: "inactive", updatedAt: new Date() } });
+    await coll.deleteOne({ _id: masterId });
 
     await writeAudit({
       actorId: auth.userId,
       actorEmail: auth.email,
       entityType: "rpl_partner",
       entityId: String(masterId),
-      action: "deactivate",
-      before: { status: existing.status },
-      after: { status: "inactive" },
+      action: "delete",
+      before: {
+        partnerCode: existing.partnerCode ?? null,
+        companyName: existing.companyName ?? existing.legalName ?? null,
+        status: existing.status ?? null,
+      },
+      after: null,
     });
 
-    return NextResponse.json({ ok: true });
+    return NextResponse.json({ ok: true, id: String(masterId) });
   },
 );

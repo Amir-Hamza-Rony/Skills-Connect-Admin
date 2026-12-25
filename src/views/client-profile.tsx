@@ -5,6 +5,7 @@ import { useParams } from "next/navigation"
 
 import { Badge } from "@/components/ui/badge"
 import { Button, buttonVariants } from "@/components/ui/button"
+import { ApplicantEditDialog } from "@/components/applicant-edit-dialog"
 import { Skeleton } from "@/components/ui/skeleton"
 import {
   CertificateBadge,
@@ -32,6 +33,7 @@ import {
 import { financeSummary, listInvoices, listPayments } from "@/lib/fin-store"
 import { createCommunication, listCommunications } from "@/lib/queues"
 import {
+  agentLabel,
   listAgents,
   listQualifications,
   listRtos,
@@ -107,7 +109,9 @@ export function ClientProfilePage() {
   const [uploadDocType, setUploadDocType] = useState("Identity (passport / licence)")
   const [uploadDocFile, setUploadDocFile] = useState<File | null>(null)
   const [uploadDocOrderId, setUploadDocOrderId] = useState("")
+  const [editOpen, setEditOpen] = useState(false)
   const canAudit = hasPermission(permissions, "audit.view")
+  const canManageClients = hasPermission(permissions, "clients.manage")
 
   useEffect(() => {
     void (async () => {
@@ -255,12 +259,22 @@ export function ClientProfilePage() {
             {clientDisplayName(client)}
           </h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            {client.preferredName} · {primaryPhone(client) || "No phone"} · {primaryEmail(client)}
+            {client.preferredName || client.givenNames || client.legalName} · {primaryPhone(client) || "No phone"} · {primaryEmail(client)}
+          </p>
+          <p className="mt-0.5 text-xs text-muted-foreground">
+            Sales agent: {client.sourceAgentId ? agentLabel(agentById.get(client.sourceAgentId)) : "—"}
           </p>
         </div>
-        <Badge variant={client.status === "Active" ? "success" : "warning"}>
-          {client.status}
-        </Badge>
+        <div className="flex items-center gap-2">
+          <Badge variant={client.status === "Active" ? "success" : "warning"}>
+            {client.status}
+          </Badge>
+          {canManageClients && (
+            <Button size="sm" variant="outline" onClick={() => setEditOpen(true)}>
+              Edit
+            </Button>
+          )}
+        </div>
       </div>
 
       {/* Financial strip */}
@@ -443,7 +457,7 @@ export function ClientProfilePage() {
                 <p role="alert" className="pt-2 text-sm text-destructive">{uploadDocError}</p>
               )}
               {uploadDocSuccess && (
-                <p role="status" className="pt-2 text-sm text-emerald-700 dark:text-emerald-400">{uploadDocSuccess}</p>
+                <p role="status" className="pt-2 text-sm text-primary dark:text-primary">{uploadDocSuccess}</p>
               )}
               <div className="flex justify-end pt-3">
                 <Button type="submit" size="sm" disabled={uploadingDoc || !uploadDocFile}>
@@ -605,6 +619,14 @@ export function ClientProfilePage() {
           </div>
         )}
       </div>
+
+      <ApplicantEditDialog
+        open={editOpen}
+        client={client}
+        agents={agents}
+        onClose={() => setEditOpen(false)}
+        onSaved={(updated) => setClient(updated)}
+      />
     </div>
   )
 }

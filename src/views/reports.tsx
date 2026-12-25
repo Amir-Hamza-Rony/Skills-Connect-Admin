@@ -156,14 +156,14 @@ export function ReportsPage() {
         <div>
           <h1 className="text-xl font-bold tracking-tight sm:text-2xl">Reports</h1>
           <p className="mt-0.5 text-sm text-muted-foreground">
-            Revenue, collections, margin, pipeline · {finance.orders} orders · {finance.clients} clients
+            Revenue, collections, margin, pipeline · {finance.orders} orders · {finance.clients} clients with orders
           </p>
         </div>
         <Badge variant="success">Live data</Badge>
       </div>
 
       {failedSections.length > 0 && (
-        <div role="alert" className="rounded-xl border border-amber-500/40 bg-amber-500/10 px-4 py-3 text-sm text-amber-700 dark:text-amber-300">
+        <div role="alert" className="rounded-xl border border-destructive/20 bg-destructive/5 px-4 py-3 text-sm text-destructive">
           Some report sections could not be loaded and are shown with empty figures:{" "}
           {failedSections.join(", ")}.
         </div>
@@ -184,7 +184,7 @@ export function ReportsPage() {
         <ReportCard title="Revenue by qualification">
           <Rows
             rows={revenue.byQualification.map((r) => ({
-              label: safeString(r.name, "Unknown qualification"),
+              label: safeString(r.name, "—"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}
@@ -194,7 +194,7 @@ export function ReportsPage() {
         <ReportCard title="Agent performance (sales)">
           <Rows
             rows={revenue.byAgent.map((r) => ({
-              label: safeString(r.name, "Unknown agent"),
+              label: safeString(r.name, "—"),
               detail: `${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.revenue),
             }))}
@@ -204,7 +204,7 @@ export function ReportsPage() {
         <ReportCard title="Margin by qualification">
           <Rows
             rows={margin.byQualification.map((r) => ({
-              label: safeString(r.name, "Unknown qualification"),
+              label: safeString(r.name, "—"),
               detail: `${r.percent}% margin · ${r.orders} order${r.orders === 1 ? "" : "s"}`,
               value: aud(r.margin),
             }))}

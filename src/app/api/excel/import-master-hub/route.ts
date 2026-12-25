@@ -305,6 +305,14 @@ async function processRtoDirectorySheet(ws: any, ctx: RtoDirectoryCtx) {
         }, { session: ctx.session });
         ctx.existingMappingKeys.add(mapKey);
         ctx.result.mappingsCreated++;
+      } else {
+        // An active supplier route is about to be created for this pair, so an
+        // existing inactive mapping must be activated to avoid blocking orders.
+        await ctx.mappingColl.updateOne(
+          { qualificationId: qualDoc._id, rtoId: rtoDoc._id, status: { $ne: "active" } },
+          { $set: { status: "active", updatedAt: ctx.now } },
+          { session: ctx.session },
+        );
       }
     }
 

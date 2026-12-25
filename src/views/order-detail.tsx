@@ -303,7 +303,7 @@ export function OrderDetailPage() {
             </Link>
           </p>
           <h1 className="mt-0.5 text-xl font-bold tracking-tight sm:text-2xl">
-            {currentQual ? qualificationLabel(currentQual) : "Unknown qualification"}
+            {currentQual ? qualificationLabel(currentQual) : "—"}
           </h1>
         </div>
         <OrderStatusBadge status={order.status} />
@@ -516,10 +516,10 @@ export function OrderDetailPage() {
               role="tab"
               aria-selected={tab === t}
               onClick={() => setTab(t)}
-              className={`whitespace-nowrap rounded-md px-3 py-1.5 text-sm font-medium outline-none transition-colors focus-visible:ring-2 focus-visible:ring-ring ${
+              className={`whitespace-nowrap border-b-2 border-b-transparent rounded-xl px-3 py-1.5 text-sm font-medium outline-none transition-colors duration-200 focus-visible:ring-2 focus-visible:ring-ring ${
                 tab === t
-                  ? "bg-accent text-accent-foreground"
-                  : "text-muted-foreground hover:bg-accent/60 hover:text-foreground"
+                  ? "border-primary text-foreground bg-primary/10 shadow-sm"
+                  : "border-transparent text-muted-foreground hover:text-foreground hover:bg-primary/5"
               }`}
             >
               {t}
@@ -594,7 +594,7 @@ export function OrderDetailPage() {
                   <p role="alert" className="pt-2 text-sm text-destructive">{uploadError}</p>
                 )}
                 {uploadSuccess && (
-                  <p role="status" className="pt-2 text-sm text-emerald-700 dark:text-emerald-400">{uploadSuccess}</p>
+                  <p role="status" className="pt-2 text-sm text-primary dark:text-primary">{uploadSuccess}</p>
                 )}
                 <div className="flex justify-end pt-3">
                   <Button type="submit" size="sm" disabled={uploading || !uploadFile}>

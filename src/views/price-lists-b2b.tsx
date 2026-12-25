@@ -96,7 +96,7 @@ export function PriceListsB2BPage() {
       const label = `${(q?.code ?? "")} ${(q?.title ?? "")} ${(c?.code ?? "")} ${(c?.name ?? "")}`.toLowerCase()
       if (search && !label.includes(search.toLowerCase())) return false
       if (statusFilter && p.status !== statusFilter) return false
-      if (c?.channel !== 'B2B') return false
+      if ((p.channel ?? c?.channel) !== 'B2B') return false
       return true
     })
   }, [rows, search, statusFilter, qualById, catById])
@@ -119,6 +119,11 @@ export function PriceListsB2BPage() {
       setError("Qualification, price category, amount, and effective date are required.")
       return
     }
+    const selectedCat = catById.get(priceCategoryId)
+    if (!selectedCat || selectedCat.channel !== "B2B") {
+      setError("Price category must be marked channel B2B for the External Broker list.")
+      return
+    }
     const amt = Number(amount)
     if (!Number.isFinite(amt) || amt < 0) {
       setError("Amount must be a non-negative number.")
@@ -134,6 +139,7 @@ export function PriceListsB2BPage() {
         effectiveFrom,
         effectiveTo: effectiveTo || null,
         status,
+        channel: "B2B",
       })
       setRows((prev) => (prev ? [created, ...prev] : [created]))
       setCreating(false)
@@ -217,13 +223,12 @@ export function PriceListsB2BPage() {
         </div>
       )}
 
-      <div className="rounded-xl border bg-amber-50 p-4 mb-4 dark:bg-amber-500/10">
-        <h2 className="pb-1 text-sm font-semibold text-amber-900 dark:text-amber-200">
+      <div className="rounded-xl border border-primary/20 bg-primary/5 p-4 mb-4">
+        <h2 className="pb-1 text-sm font-semibold text-primary">
           B2B channel view
         </h2>
-        <p className="text-sm text-amber-800 dark:text-amber-300">
+        <p className="text-sm text-muted-foreground">
           Showing only price lists whose price category is marked channel "B2B".
-          Price categories without a channel are shown to all channels.
         </p>
       </div>
 
@@ -238,19 +243,22 @@ export function PriceListsB2BPage() {
             className={inputCls}
           />
         </div>
-        <select
+        <SearchableSelect
           aria-label="Filter by status"
+          options={[
+            { id: "", label: "All statuses" },
+            { id: "active", label: "Active" },
+            { id: "draft", label: "Draft" },
+            { id: "inactive", label: "Inactive" },
+          ]}
           value={statusFilter}
-          onChange={(e) =>
-            setStatusFilter(e.target.value as "active" | "inactive" | "draft" | "")
-          }
-          className={`${inputCls} md:w-48`}
-        >
-          <option value="">All statuses</option>
-          <option value="active">Active</option>
-          <option value="draft">Draft</option>
-          <option value="inactive">Inactive</option>
-        </select>
+          onChange={(v) => {
+            const next = v === null || v === undefined ? "" : (Array.isArray(v) ? (v[0] ?? "") : String(v))
+            setStatusFilter(next as "active" | "inactive" | "draft" | "")
+          }}
+          placeholder="All statuses…"
+          className="md:w-48"
+        />
       </div>
 
       <DataTable<PriceList>
@@ -261,6 +269,7 @@ export function PriceListsB2BPage() {
           {
             key: "qualification",
             label: "Qualification",
+            sticky: "left",
             render: (p) => {
               const q = qualById.get(p.qualificationId)
               return q ? qualificationLabel(q) : "—"
@@ -351,11 +360,14 @@ export function PriceListsB2BPage() {
                 id="b2b-pl-cat"
                 aria-label="Price category"
                 value={priceCategoryId}
-                options={cats.map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
+                options={cats
+                  .filter((c) => c.channel === "B2B")
+                  .map((c) => ({ id: c.id, label: `${c.code} — ${c.name}` }))}
                 onChange={(v) =>
                   setPriceCategoryId(Array.isArray(v) ? (v[0] ?? "") : (v ?? ""))
                 }
                 placeholder="Select category…"
+                emptyMessage="No price categories match your search"
               />
             </div>
           </div>

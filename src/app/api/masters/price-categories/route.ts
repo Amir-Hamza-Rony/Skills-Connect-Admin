@@ -12,6 +12,7 @@ import {
   isPriceCategoryCodeUnique,
 } from "@/lib/pricing-validation";
 import { writeAudit } from "@/lib/audit";
+import { canViewPriceAndRevenue, canViewB2BWholesale } from "@/lib/financial-visibility";
 
 const PERMISSION = "pricing.manage";
 
@@ -22,6 +23,7 @@ function mapDoc(d: any) {
     name: d.name,
     description: d.description,
     status: d.status,
+    channel: d.channel ?? null,
     createdAt: d.createdAt,
     updatedAt: d.updatedAt,
   };
@@ -50,6 +52,19 @@ export const GET = withAuth(
 
     const filter: Record<string, unknown> = {};
     if (status) filter.status = status;
+
+    // Channel (tier) visibility, mirroring the price-lists endpoint: B2C
+    // categories only for roles that may view B2C retail prices; B2B
+    // categories only for roles that may view B2B wholesale prices.
+    const authUser = auth as any;
+    const allowedChannels: string[] = [];
+    if (canViewPriceAndRevenue(authUser)) allowedChannels.push("B2C");
+    if (canViewB2BWholesale(authUser)) allowedChannels.push("B2B");
+    if (allowedChannels.length === 0) {
+      filter.channel = { $in: [] };
+    } else if (allowedChannels.length === 1) {
+      filter.channel = { $in: allowedChannels };
+    }
 
     const coll = await collection("price_categories");
     const [docs, total] = await Promise.all([
@@ -125,6 +140,13 @@ export const POST = withAuth(
     if (!["active", "inactive"].includes(status)) {
       return NextResponse.json(
         { error: { code: "BAD_REQUEST", message: "Invalid status." } },
+        { status: 400 },
+      );
+    }
+
+    if (body.channel !== undefined && body.channel !== null && !["B2B", "B2C"].includes(String(body.channel))) {
+      return NextResponse.json(
+        { error: { code: "BAD_REQUEST", message: "Invalid channel." } },
         { status: 400 },
       );
     }

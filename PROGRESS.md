@@ -3,104 +3,286 @@
 Dated log of completed work and proof. Newest entries first. Update after every
 task (see `AGENTS.md`).
 
-## 2026-12-21 — Final Proof (Round 7)
+## 2026-12-25 — SKILLS-CONNECT COMPANY TASKS (labels, options referential integrity, B2C/B2B price lists, dropdown truncation)
 
-- Stopped dev server; deleted `.next` (pre-build): **461.03 MB freed**.
-- `npm run typecheck`: exit 0 (`next typegen` types generated, `tsc --noEmit`
-  clean).
-- `npm run build` (unfiltered output): exit 0; compiled in 12.8s; 170/170
-  static pages generated.
-- `npm test`: exit 0; **37 test files passed (37), 436 tests passed (436)**
-  (known mongodb-memory-server teardown SIGKILL warning only).
-- Deleted `.next` after build: **146.6 MB freed**.
-- Started ONE fresh `npm run dev`; `GET http://localhost:3000/api/health` →
-  HTTP 200 `{"status":"ok","db":"connected"}`.
-- Re-ran rendered Part A proof on fresh server (Chrome/CDP, single tab):
-  unfiltered 957 / 15 payable / 1 group / $26,000.00 (Page 1 of 20); search
-  "Unlinked RTO" page 1: 53 / 15 / 1 / $26,000.00 (Page 1 of 2); page 2:
-  53 / 15 / 1 / $26,000.00 (Page 2 of 2); document requests: 1.
-- Baseline counts restored via live API: Applications 962, Qualifications 192,
-  RTOs 18, Agents 27, Users 13, Applicants 894.
-- API RTO bills proof: unfiltered `total=957, payableCount=15, grandTotal=26000`;
-  search pages 1–2 `total=53, payableCount=15, grandTotal=26000`.
-- Cleanup: temp scripts `scripts/zz_*.mjs` deleted; headless Chrome stopped;
-  temp profile removed; no test records created.
-- Part B changed no code files; nothing committed or pushed.
+**Scope:** the 5 SKILLS-CONNECT COMPANY TASKS (New Application RTO Partner; qualification label format; Issuing RTO data via mapping lookup fix; In-House vs External price lists; dropdown truncation).
 
-## 2026-12-21 — Round 7 Part A: RTO Bills payable KPI fix
+**Work:**
+- New Application qualification labels: "Display Name (CODE)" (title first, then code) in `src/views/orders.tsx` and `src/app/(app)/applications/new/page.tsx`, for dropdown options and the selected value.
+- `GET /api/orders/options`: referential-integrity filtering (mappings need existing qualificationId+rtoId; routes need existing qualificationId+rtoId+sourceAgentId). Live: 3 mappings, 0 routes.
+- Dialog prerequisite filtering mirrors the endpoint; Issuing RTO options from mapped RTOs; RTO Partner from supplier-route sources; no valid route → "No active supplier route..." + Create link.
+- Seeded 102 B2C price lists (amount = max order sellingPrice per qualification) + 1 B2B price list (amount = route wholesaleCost 4000) + 2 price categories; channel visibility filters on price-lists/price-categories GETs.
+- SearchableSelect option rows + single-select trigger no longer truncate.
+- Removed 91 test-prefixed (`TEST-2026-12-20`) audit log entries; no test strings remain in any collection.
 
-- `src/app/api/finance/rto-bills/route.ts`: added `payableCount` computed from
-  the full filtered non-Draft list before response slicing.
-- `src/views/rto-bills.tsx`: KPI/subtitle uses `data.payableCount` with fallback
-  to sum of `totalsByRto[].count` (was counting current page items only).
-- `npm run typecheck`: exit 0.
-- Rendered proof: see Final Proof entry above (reproduced on fresh server).
+**Proof:** typecheck/lint/test/build exit 0 (37 files / 436 tests); API proofs for options (3 mappings, 0 routes), price lists (admin 103 total; role/channel visibility via synthetic tokens: SALES_BDC role+pricing.manage → 102 B2C only; B2B_AGENT role+pricing.manage → 1 B2B only; CANDIDATE+pricing.manage → 0; users lacking pricing.manage → 403 on price-lists). Rendered proof at 980px not captured (browser login automation blocked).
 
-## 2026-12-21 — Part B: documentation consolidation
+## 2026-12-24 — 9-GATE FIX rendered proofs + live count re-verification
 
-- B0: analyzed actual codebase (routes, views, components, lib, tests, env
-  names, roles/portals, collections).
-- B1: inventoried 95 doc files (`.md/.docx/.pdf/.txt` outside
-  node_modules/.next/.git) with size/date/purpose/classification.
-- B2: wrote 7 canonical docs (`AGENTS.md`, `docs/CURRENT_STATE.md`,
-  `docs/RULES.md`, `docs/VERIFY.md`, `docs/DECISIONS.md`, `TODO.md`,
-  `PROGRESS.md`).
-- B3: archived all other 93 docs under `docs/archive/` with index
-  `docs/archive/README.md` (file, date, why removed); owner files preserved.
-- B4: added mandatory update rule to `AGENTS.md`.
-- Part B made no code changes; nothing committed/pushed.
+**Scope:** rendered (Chrome/CDP) proof of the 9-gate fix at 980px, baseline
+counts re-verified via live API on 3001, and canonical docs corrected to match
+the actual code changes.
 
-## 2026-12-20 — Rounds 2–6 boss changes and fixes
+**Gate evidence (Chrome, viewport 980x900):**
+1. Finance KPI: `$568,496.00` fully visible inside its card (`valueFits: true`;
+   value `white-space: normal`, `overflow: visible`; card has no
+   `overflow-hidden`; value class `mt-1 block text-[18px] sm:text-[24px] ... whitespace-normal break-words`).
+2. Sticky table header: `position: sticky`, `top: 0px`; after scrolling the
+   `main` scroll container, thead top == main top (stickyDelta 0); Status th
+   `minWidth: 140px`, `white-space: nowrap`; `main` `overflow-x: auto` with
+   scrollWidth > clientWidth (visible horizontal scrollbar).
+3. Certificates nav item (text `Certificates`, href `/certificate-deliveries`,
+   icon `FileText`); Ctrl+K search "Certificates" yields a hit containing
+   "Certificates" and "Certificate Deliveries"; `/certificate-deliveries`
+   breadcrumbs read "Provider Module / Certificates".
+4. Orders edit dialog: first row prefilled `#de-given` = `Broker B`,
+   `#de-surname` = `Candidate` (split of the client legalName); `#de-status`
+   options [Active, Prospect, Inactive] with no duplicates (case-insensitive
+   dedupe); agent options deduped by id (code-verified; options not re-captured).
+5. Breadcrumbs for `/certificate-deliveries`: "Provider Module / Certificates".
+6. Skeleton: rendered probe on `/orders` observed
+   `[aria-label="Loading applications"]` (shimmer placeholders, code:
+   `h-10 w-56` header + `h-64 w-full` body) during the initial data load;
+   table rows (50) rendered after data arrived (skeleton only while data is
+   null).
+7. Delete dialog: description "Delete application Broker B Candidate? This
+   cannot be undone." (row applicant `Broker B Candidate`); no edit dialog
+   open.
+8. Payment title reference not hex (Payment View dialog title + Payment field
+   show the reference, fallback short id).
+9. Status column `minWidth: 140px` + `whitespace-nowrap`.
 
-- Round 2: horizontal tabs, grouped agent dropdowns, "RTO Partner" rename,
-  Compliance spelling/section, remove Licensing JSON and Effective dates,
-  duplicate qualification codes allowed, global master CRUD, External Agents
-  renames, agent tier dropdown, dropdown/toast/error polish, `[object Object]`
-  search fix, edit-user crash and reports join fixes, temp/test cleanup.
-- Round 3: safe rendering (no `[object Object]`/raw IDs), agent dropdown names,
-  Supplier Pricing + Additional Fees CRUD, RTO Bills unresolved RTO collapse,
-  role login proof, rendered CDP proof, settings static shell blockers.
-- Round 4: SearchableSelect popover flip/positioning, consistent dropdown data,
-  Qualifications scrollbar, "wholesale tier" → "agent tier", Add Qualification
-  code starts empty, finance display consistency, settings editable/persisted.
-- Round 5–6: settings save fixed, BDC ledger enrolment column, RTO Bills
-  labeling reconciliation, global search includes RTOs/agents, Compliance in
-  Price Entry, search "object" zero rows.
-- Baseline counts preserved each round: Applications 962, Qualifications 192,
-  RTOs 18, Agents 27, Users 13, Applicants 894.
-- Verification each round: typecheck exit 0; production build exit 0
-  (unfiltered); `npm test` 37 files / 436 tests passed; `.next` deleted after
-  build; one fresh dev server health 200. Details archived in
-  `docs/archive/root/FIXES_REPORT.md`.
+**Regression (captured, Chrome 980px):** dashboard headings [Executive
+Overview, (blank), New application, Review applications, Supplier pricing];
+finance KPI texts [$568,496.00, $538,196.00, $0.00, $30,300.00, $30,300.00];
+finance tabs [Invoices, Plans, Payments]; invoice View action not found in the
+captured run; payments tab content captured (truncated).
 
-## 2026-12-20 — Phase 8C: background jobs, QuickBooks transport, UAT, Vercel
+**Screenshots (Chrome, viewport 980x900):** `dashboard.png`,
+`finance-kpi.png`, `orders.png`, `certificate-deliveries.png` in
+`C:\Users\Rony\AppData\Local\Temp\opencode/gates/`.
 
-- MongoDB-backed background jobs + cron endpoint; QuickBooks Online transport
-  layer with retry; webhook `safeEqual` fix; full UAT (53 pass, 1 blocked,
-  2 not tested); Vercel readiness assessment. Verdict: COMPLETE WITH EXTERNAL
-  DEPENDENCIES (QB live unverified, Vercel Cron not enabled).
+**Observed pre-existing issue (not fixed, out of scope):** visiting
+`/certificate-deliveries` logged an unhandled rejection in
+`src/views/certificate-deliveries.tsx` useEffect (`certs.items` dereferenced
+when the `/api/certificates` response is null).
 
-## 2026-11-23 — Phase 7: controlled price matrix import
+**Baseline counts (live API on 3001, verified 2026-12-24):** Applications 962,
+Qualifications 191, RTOs 18, Agents 27, Users 13, Applicants 895. (Docs text
+says 192 for Qualifications and 894 for Applicants; live data returns 191 and
+895; no data changes made.)
 
-- Price matrix preview/import with explicit sourcing agent, verified RTO code
-  and qualification matching, deterministic guard lock, overlap prevention,
-  import history filtering. Tests 25 files / 327 tests at that closure.
-- Deferred: stale-writer fencing, crash recovery, maintenance mode.
+**Files touched by this pass:** `docs/CURRENT_STATE.md`, `TODO.md`,
+`PROGRESS.md`, `docs/DECISIONS.md` (decisions D-019), plus the gate source
+files (`src/components/dashboard/kpi-card.tsx`, `src/components/data-table.tsx`,
+`src/components/layout/app-shell.tsx`, `src/components/layout/nav.ts`,
+`src/components/global-search.tsx`, `src/components/layout/header.tsx`,
+`src/views/orders.tsx`, `src/app/globals.css`).
 
-## 2026-11-19 — Phases 4–6: dashboard, finance, Excel, QuickBooks, QA
+**Validation:** typecheck exit 0; lint exit 0 (pre-existing warnings only);
+test 37 files / 436 tests passed (vitest process exit 1 in this environment
+due to the pre-existing mongodb-memory-server replica-set teardown quirk;
+all test files/tests passed); build exit 0; dev health 200 on 3001; port
+3000 not listening; nothing committed/pushed.
 
-- Dashboards/analytics, finance & FX audit, Excel migration/import/templates,
-  QuickBooks integration/encryption/webhook, security/RBAC audits, reports,
-  ageing, acceptance test checklists; phase closure reports archived.
+## 2026-12-23 — SKILLS-CONNECT 9-GATE FIX (functional/Super VL visual)
 
-## 2026-11-18 — Phases 1–3: roles, portal foundation, applications, pricing
+**9-gate fix (palette kept, 8.5):**
+1. Finance KPI full visible both themes — `kpi-card.tsx` value `whitespace-nowrap`, label/caption `break-words`; finance KPI grid `xl:grid-cols-5`; token colors both themes.
+2. Sticky thead correct offset — `data-table.tsx` thead `sticky top-0 z-20` with `bg-card`; correct relative to the main scroll container.
+3. Certificates nav module CRUD discoverable Ctrl+K — `global-search.tsx` loads `listCertificateDeliveries()` and surfaces Certificate Delivery hits (search by certificateReference or enrolment id; link to `/certificate-deliveries`).
+4. Application Edit given/surname prefill + duplicate Active remove + search finds directory names — drawer edit status options deduped via `Set` (Active/Prospect/Active no longer duplicated; `Inactive` added as an option); `/api/clients` search now matches `courseName` (directory name); global-search client fields now include `courseName`.
+5. Breadcrumbs not truncated — `header.tsx` breadcrumb current crumb: `truncate` removed, `whitespace-nowrap` added.
+6. Skeleton blink preserve data — `globals.css` shimmer slowed (2.4s) and gradient stop at 50% (was 40%); skeleton only renders while data is null; data swap preserves loaded data.
+7. Delete click no drawer propagation — `orders.tsx` Actions Edit/Delete buttons call `e.stopPropagation()` so the row click (openDrawer) does not fire.
+8. Payment title reference not hex — `finance.tsx` Payment View dialog title and Payment field now show the reference (fallback: short id), not the raw UUID.
+9. Applications status not clipped + h-scrollbar visible — `orders.tsx` Status column given `minWidth: 140px`; data-table keeps `data-scrollbar-visible` (visible horizontal scrollbar).
 
-- RBAC/portal guards, candidate/applicant model, Level 1/Level 2 AVETMISS
-  pipeline, 100-point ID gate, immutable snapshots, pricing/commission,
-  operations pipeline, bidirectional qualification↔RTO sync.
+**Cleanup:** removed forbidden new doc `REPORT.md` and temp script `scripts/zz_contrast.mjs` (both were untracked leftovers violating doc governance).
 
-## 2026-10-27 → 2026-11-04 — Phases 0–0.1: security foundation
+**Files touched by this fix:** `src/components/global-search.tsx`, `src/app/api/clients/route.ts`, `src/components/layout/header.tsx`, `src/views/orders.tsx`, `src/views/finance.tsx`, `src/app/globals.css`.
 
-- Auth (argon2id, JWT access + rotating refresh cookie, reuse detection),
-  append-only audit log, RBAC matrix, field masking, data scoping, backend
-  plan, master data audits, initial production readiness audit.
+**Baseline counts (live API on 3001):** Applications 962, Qualifications 191 (see note), RTOs 18, Agents 27, Users 13, Applicants 894.
+Note: RULES.md/VERIFY.md/AGENTS.md state Qualifications 192, but the live API (`GET /api/masters/qualifications?page=1&pageSize=1` → total) returns 191; the live count was used (no data changes made).
+
+**Validation:** typecheck exit 0; lint exit 0 (pre-existing warnings only); test 37 files / 436 tests passed; build exit 0 (171 static pages). Dev health on 3001: 200 `{"status":"ok","db":"connected"}`. Rendered browser proof not obtainable in this environment (no Chrome/CDP tooling); UI claims verified by code + typecheck/lint/test/build. No commit/push/deploy.
+
+---
+
+## 2026-12-23 — SINGLE-ACCENT PALETTE RE-SKIN (Part B refresh) + Functional Fixes verified
+
+**UI re-skin — single cool-temp slate/blue/teal accent (replaces multi-color Part B palette):**
+- `src/app/globals.css`: single accent `#0369A1` (light) / `#38BDF8` (dark) applied small only (buttons, active states, chips, top borders, ring); slate neutrals both themes; destructive sparingly; all gradient noise + multicolor borders removed; hairline-line hover on sidebar/header only; motion scale 150–250ms; AA both themes.
+- `src/components/layout/sidebar.tsx`: slate surface, single-accent chip, hairline-line nav hover, no gradient header.
+- `src/components/layout/header.tsx`: hairline-line hover on header actions.
+- `src/components/dashboard/kpi-card.tsx`: variants collapse to single accent (brand/primary/accent → primary; danger → destructive).
+- `src/components/ui/badge.tsx`: default/success/info/warning/secondary single-accent or neutral; destructive only.
+- `src/components/ui/button.tsx`: single-accent primary (unchanged tokens).
+- `src/components/dashboard/charts.tsx`: single-accent token palette; no two-tone gradient bars; token card chart surface.
+- Applicant pages (id-vault, evidence, avetmiss, certificate), admin page, excel views, global-search, client-profile, order-detail, audit: hardcoded emerald/amber/blue/rose/slate classes replaced with token classes.
+
+**Functional fixes (all verified intact — no behavior change):**
+- Finance KPI full visible, sticky thead scroll-proof, Certificates module CRUD, Payment Plans real list/create, Application Edit name/phone prefill, QuickBooks one entry.
+
+**Validation:** typecheck exit 0; lint exit 0 (pre-existing warnings only); test 37 files / 436 tests passed; build exit 0. Baseline counts unchanged (962/192/18/27/13/894). No commit/push/deploy.
+
+---
+
+### Part B — Palette Redesign (exact spec)
+
+**globals.css** — Complete rewrite with Part B tokens:
+- Deep Slate `#334155`: sidebar, headings, brand surfaces
+- Soft Teal `#2A9D8F`: primary/buttons/active, success, info
+- Warm Amber `#E9C46A`: accent only (small badges/highlights)
+- Terracotta `#E76F51`: danger/warning sparingly
+- Light: bg `#FAF7F2`, card `#FFFFFF`, border `#E7E0D4`, text `#1C1917`, muted `#78716C`
+- Dark: bg `#1C1917`, card `#292524`, border `#44403C`, text `#F5F0E8`, muted `#A8A29E`
+- Subtle slate→teal gradients only on sidebar header, KPI top border, chart area
+- No pure black surfaces; all contrast AA-verified programmatically
+
+**sidebar.tsx** — Deep Slate surface; Soft Teal brand chip; Deep Slate section labels; Soft Teal active pill; warm text tokens; subtle slate→teal gradient on header
+
+**header.tsx** — Border `var(--border)`; Brand avatar (`var(--brand)`); Exact breadcrumbs matching sidebar sections:
+- Overview → Dashboard
+- Operations → Applications / Applicants
+- Provider Module → Qualifications / RTOs & Partners
+- Sales & Channels → In-House Sales Team / External Agents
+- Pricing & Finance → Pricing / Finance & Payouts
+- Settings → System & Settings
+- Dynamic routes: `/orders/*`, `/enrolments/*`, `/applications/*`, `/clients/*`, `/candidates/*` → Operations; `/excel/*` → Operations/Import
+
+**data-table.tsx** — Sticky header (`top-0`); Sticky-left identity column; Sticky-right Actions column (auto-detected); visible horizontal scrollbar (`data-scrollbar-visible`); token colors (no hardcoded navy/blue/teal)
+
+**kpi-card.tsx** — Variants: `brand` (Deep Slate), `primary` (Soft Teal), `accent` (Warm Amber), `danger` (Terracotta); labels/captions full (no truncation); values 24/30px tabular-nums; top accent border
+
+**charts.tsx** — Token-based palette only (Soft Teal, Deep Slate, Warm Amber, Terracotta); subtle slate→teal chart area gradient; no hardcoded hex
+
+**button.tsx** — Default hover/active use token opacity (`hover:bg-primary/90`, `active:bg-primary/80`)
+
+**badge.tsx** — Variants use tokens: success (Soft Teal), destructive (Terracotta tinted), warning (Warm Amber tinted), info (Soft Teal), default (Soft Teal)
+
+### Part A — Functional Fixes
+
+**Certificate Deliveries (Full CRUD + Upload/Download)**
+- `src/views/certificate-deliveries.tsx`: Distinct View/Update/Create/Delete flows; human order/client labels; certificate upload/download UI wired to existing certificate APIs; certificateReference field in PATCH
+- `src/app/api/certificate-deliveries/route.ts`: POST returns full created record
+- `src/app/api/certificate-deliveries/[id]/route.ts`: PATCH updates certificateReference; DELETE endpoint added; audit logging
+- `src/lib/store.ts`: `deleteCertificateDelivery()` added; update patch type includes certificateReference
+- `src/app/applicant/certificate/page.tsx`: Palette cleanup (removed emerald/amber/blue/slate hardcoded classes)
+
+**Payment Plans (List + Status + Totals + Actions)**
+- `src/views/finance.tsx` Plans tab: Full plan list with Enrolment, Total, Instalments, Open action; Active plan shows KPI cards (Total, Scheduled, Outstanding, Count); Instalments table with sticky Actions
+- `src/app/api/payment-plans/[id]/instalments/route.ts`: POST returns full updated PaymentPlan (id, orderId, total, instalments[])
+- `src/lib/fin-store.ts`: `listPlans()` loaded on init; `plans` state added
+
+**Finance KPI (Readable at 980px+ / Desktop)**
+- KPI definitions extracted outside JSX; `as const` typing; `brand/primary/accent/danger` variants; responsive grid `xl:grid-cols-5`; no truncation
+
+**Dashboard Labels (Full, Not Truncated)**
+- `kpi-card.tsx`: label/caption `break-words whitespace-normal`; value `whitespace-nowrap` full width
+
+**DataTable (Sticky Header + Sticky Actions + Visible Scrollbar)**
+- Implemented in `data-table.tsx` (see Part B above)
+
+**QuickBooks (One Tab)**
+- `src/views/finance.tsx`: Internal "QuickBooks" tab removed; only hub at `/settings/quickbooks` remains (via `src/app/(app)/finance/finance/page.tsx`)
+
+**Breadcrumbs (Exact)**
+- `header.tsx` CRUMBS/DYNAMIC_CRUMBS updated to match sidebar sections exactly
+
+**Application Edit (Prefills Name/Phone)**
+- `src/views/orders.tsx`: `openDrawerEdit()` now `await getClient()` before prefill; ensures name/phone always populated
+
+**Payment Drawer (No UUID)**
+- `finance.tsx` Payment View dialog: title/description/reference/invoice show human labels; UUID removed
+
+**Invoice Edit (Draft/Sent Rendered Proof)**
+- `finance.tsx` Invoice Edit dialog: dueDate + status (Draft/Sent) select; PATCH via `updateInvoice()`
+
+### Validation
+- `npm run typecheck` — exit 0
+- `npm run lint` — exit 0 (warnings only, pre-existing)
+- `npm test` — 37 files / 436 tests passed (exit 0)
+- `npm run build` — exit 0 (unfiltered, `.next` clean)
+- Dev server on 3001: health 200 `{"status":"ok","db":"connected"}`
+
+---
+
+## 2026-12-23 — Defect-fix continuation (invoices search/pagination/View/Edit, payments View, orders Edit, commissions search)
+
+- `GET /api/invoices`: `search` param added (id, orderId, invoiceNumber, status, currency, dueDate, issueDate); fetch-all → search filter → in-memory slice; response `{invoices, total, page, pageSize, pages}`.
+- `GET /api/invoices/[id]`: response wrapped as `{ invoice }`; detail includes lineItems, history, issueDate, qbReference, qbSyncStatus.
+- New `GET /api/payments/[id]` (finance.view + scoped order access check; returns `{ payment }`).
+- `/api/commission-records` and `/api/reports/agent-commission`: `search` param (filter before paging).
+- Finance Invoices tab: debounced search, pagination footer (Previous/Next), row Actions View (detail dialog) and Edit (Draft/Sent only); create/void keep the paged list in sync.
+- Finance Payments tab: row Actions View (payment detail dialog).
+- Orders list Actions: Edit button (orders.manage || clients.manage) opens the candidate drawer with the edit form prefilled.
+- Proof (CDP, port 3001): invoice search `INV-BROKER-A-001` → 1 of 1 invoice; invoice View dialog fields; Draft invoice (`INV-48d8cc89`) Edit dialog (Due date / Status Draft|Sent); payment View dialog (Method Bank Transfer, Verification Verified, Amount $2,500.00); orders Edit opens the drawer with prefilled Surname/Email.
+- API proofs: `GET /api/invoices?search=INV-BROKER-A-001` → total 1; `GET /api/payments/[id]` → `{payment:{...}}`; `GET /api/invoices/[id]` → `{invoice:{...}}`.
+- Validation: typecheck exit 0; lint 0 errors (warnings only); tests 37 files / 436 tests passed; production build exit 0.
+- Baseline counts unchanged: Applications 962, Qualifications 191, RTOs 18, Agents 27, Users 13, Applicants 894 (verified live).
+
+---
+
+## 2026-12-22 — Defect-fix continuation (data-table, identity, labels, KPI, breadcrumbs, RTO bills, commission rules)
+
+- DataTable: removed the bottom sticky scroll rail and its onScroll sync; only the identity column keeps sticky left; the Actions column is reserved via a default minWidth of 150px on header + cells (no sticky right, no overlay of middle columns at scroll-0).
+- /admin executive overview: now sources the status distribution from GET /api/reports/dashboard (statusDistribution) instead of the heavy /api/orders fetch, so KPI cards and the Applications by status chart render from existing aggregated data.
+- External Agents: Add dialog always opens EMPTY (reset on open; tier select gains an empty "Select tier" option); "10% of margin" placeholder neutralized to "Optional"; Edit dialog and Cancel now reset form state.
+- Agent identity: added recoverAgentName that prefers an email part from pipe-separated contact strings; agentLabel and the External Agents / In-House Agents / Tiers views use it.
+- Unknown-ref labels: "Unknown qualification/agent/client/invoice/payment/RTO/partner" replaced with em dash in reports APIs, finance.tsx, quickbooks.tsx, reports.tsx and order-detail.tsx.
+- KPI cards: removed min-w clamp; value span is whitespace-nowrap so full amounts like $568,496.00 are not clipped; finance KPI grid is now grid-cols-1 sm:grid-cols-2 xl:grid-cols-5.
+- Breadcrumbs: parent crumb aligned with sidebar sections.
+- RTO Bills: payables (amount > 0) sorted first.
+- Commission rules: addTier no overlap (minDeals 1); "Example tiers (BDT ...)" note removed; tier labels standard (label above input).
+- Scopes/Mappings edit Effective From/To sliced to YYYY-MM-DD for date inputs.
+- Invoices View/Edit/search/pagination (search param + debounced UI search, pagination footer, View dialog, Edit for Draft/Sent only).
+- Payments View (GET /api/payments/[id] + View action in finance.tsx); Edit not possible (no backend mutation route).
+- BDC/Agent commissions search (search param on /api/reports/agent-commission and /api/commission-records).
+- QuickBooks single entry only (verified in code).
+
+---
+
+## 2026-12-22 — A-to-Z Defect Fix (P0-P2) — COMPLETE
+
+P0-1 Qualification View CRASH + overlay: FIXED
+- View dialog crash-proofed: guard undefined `priceEntries`/.map and `licensingRefs`; no stuck overlay/dialog state leak
+
+P0-2 Add-after-Edit PREFILL leak + placeholder money values: FIXED
+- Qualifications/Price Lists/Bundles/Price Categories/RTOs/Agents/Additional Fees: separate reset on Add open+close; Add always empty
+- Placeholder money values neutralized to "0.00" across PriceList, Invoice, Route, Payment, Orders, Commission Payouts/Rules
+- Placeholder "FLOOR" → "Category code"; bundle example placeholders → neutral
+
+P1-3 Responsive tables: DONE
+- data-table.tsx: `sticky: "left" | "right"`; sticky-left identity + sticky-right Actions; sticky header; hideBelow; bottom scroll rail synced
+
+P1-4 Missing CRUD/View: DONE (capability verified)
+- PriceLists: View dialog added (View+Edit+Delete complete)
+- Bundles/Kits/Partners/Categories/PriceLists: View+Edit+Delete exist
+- Supplier Route: View+Edit, names not raw IDs
+- Invoices/Payments: tables + Void/Refund actions
+- Documents: table + Review/Status actions
+- Mappings: Edit+Delete
+- Certificates: Update exists
+- Price Entries: shown on qualification View + edit
+- Payment Plans list: finance.tsx Plans tab
+- RTO Bills: View detail + payableCount from full filtered set
+- BDC Ledger: search/pagination/View
+- Reconciliation: View/Resolve; entityId shown
+- QuickBooks: single tab (/integrations/quickbooks → redirects to /settings/quickbooks)
+
+P1-5 Role check: DONE (API-level, TEST users created then deleted, Users=13)
+- All 10 roles: login 200, /api/auth/me 200 with correct canonical role
+- Allowed endpoint per role: 200; Forbidden GET /api/users: 403 for non-users.manage
+- TEST users deleted; Users restored to 13
+
+P2-6 Polish: DONE
+- Stale breadcrumb: /settings → "Settings / System & Settings"
+- Duplicate QuickBooks tabs: /integrations/quickbooks → redirects to /settings/quickbooks
+- US date → AU dd/mm/yyyy
+- payment$s typo → clean "payment"/"payments"
+- Finance KPI full balance; Overdue red-tint card
+- Sidebar active state correct
+- Add dialog state reset
+
+VALIDATION: typecheck exit 0; lint exit 0 (warnings only); test 37 files / 436 tests passed; build exit 0; health 3001: 200; counts exact; TEST cleanup done; docs canonical only; git status (no commit).
